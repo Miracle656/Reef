@@ -1,3 +1,4 @@
+// (SuiNS recipient tests are at the end of this file.)
 import { describe, expect, it } from "vitest";
 import { Transaction } from "@mysten/sui/transactions";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
@@ -168,5 +169,77 @@ describe("explorer links", () => {
   it("point at the wallet's own network", () => {
     expect(wallet.explorerTxUrl("mainnet", "abc")).toBe("https://suiscan.xyz/mainnet/tx/abc");
     expect(wallet.explorerAddressUrl("testnet", ME)).toBe(`https://suiscan.xyz/testnet/account/${ME}`);
+  });
+});
+
+describe("who a payment goes to: an address or a .sui name", () => {
+  const ADDR = "0x1eb7c57e3f2bd0fc6cb9dcffd143ea957e4d98f805c358733f76dee0667fe0b1";
+  const resolver = (answer: (name: string) => string | null) => {
+    const asked: string[] = [];
+    const client: wallet.NameResolver = {
+      core: {
+        resolveNameServiceAddress: async ({ name }) => {
+          asked.push(name);
+          return { address: answer(name) };
+        },
+      },
+    };
+    return { client, asked };
+  };
+  const refusal = async (p: Promise<unknown>) => {
+    try {
+      await p;
+    } catch (e) {
+      return e;
+    }
+    throw new Error("expected a refusal");
+  };
+
+  it("tells a name from an address", () => {
+    for (const v of ["alice.sui", " Alice.SUI ", "@alice", "pay@alice", "shop.alice.sui"]) expect(wallet.looksLikeName(v), v).toBe(true);
+    for (const v of ["", ADDR, "0xabc", "alice", "0xalice.sui"]) expect(wallet.looksLikeName(v), v).toBe(false);
+  });
+
+  it("passes a full address through without asking the network", async () => {
+    const { client, asked } = resolver(() => null);
+    expect(await wallet.resolveRecipient(client, ` ${ADDR} `)).toEqual({ address: ADDR, name: null });
+    expect(asked).toEqual([]);
+  });
+
+  it("looks a name up, tidied, and keeps it beside the address", async () => {
+    const { client, asked } = resolver(() => ADDR);
+    expect(await wallet.resolveRecipient(client, "  Adeniyi.SUI ")).toEqual({ address: ADDR, name: "adeniyi.sui" });
+    expect(await wallet.resolveRecipient(client, "@adeniyi")).toEqual({ address: ADDR, name: "@adeniyi" });
+    expect(asked).toEqual(["adeniyi.sui", "@adeniyi"]);
+  });
+
+  it("refuses a name nobody holds, a name that isn't one, and anything that is neither", async () => {
+    const none = resolver(() => null);
+    const a = await refusal(wallet.resolveRecipient(none.client, "nobody-here.sui"));
+    expect(a).toBeInstanceOf(wallet.WalletInputError);
+    expect((a as Error).message).toMatch(/No wallet is registered under nobody-here\.sui/);
+
+    const bad: wallet.NameResolver = { core: { resolveNameServiceAddress: async () => Promise.reject(new Error("invalid domain: Name Service: Only lowercase letters, numbers, and hyphens are allowed")) } };
+    const b = await refusal(wallet.resolveRecipient(bad, "bad name.sui"));
+    expect(b).toBeInstanceOf(wallet.WalletInputError);
+    expect((b as Error).message).toMatch(/isn't a valid \.sui name/);
+
+    const c = await refusal(wallet.resolveRecipient(none.client, "alice"));
+    expect(c).toBeInstanceOf(wallet.WalletInputError);
+    expect((c as Error).message).toMatch(/Enter a \.sui name or a full Sui address/);
+    const d = await refusal(wallet.resolveRecipient(none.client, "0xabc"));
+    expect(d).toBeInstanceOf(wallet.WalletInputError);
+  });
+
+  it("says the lookup failed, not that the name is wrong, when the network is down", async () => {
+    const down: wallet.NameResolver = { core: { resolveNameServiceAddress: async () => Promise.reject(new Error("fetch failed")) } };
+    const e = await refusal(wallet.resolveRecipient(down, "alice.sui"));
+    expect(e).not.toBeInstanceOf(wallet.WalletInputError);
+    expect((e as Error).message).toMatch(/Couldn't look that name up/);
+  });
+
+  it("won't send to something a name points at that isn't a full address", async () => {
+    const { client } = resolver(() => "0x1234");
+    expect(await refusal(wallet.resolveRecipient(client, "alice.sui"))).toBeInstanceOf(wallet.WalletInputError);
   });
 });

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { wallet } from "@umbra/core";
-import { sendErrorMessage, useWalletSend, type PreparedSend } from "@/lib/wallet";
+import { sendErrorMessage, useWalletSend, walletClient, type PreparedSend } from "@/lib/wallet";
 import { toast } from "./toaster";
 import { Button, Card, Input, Spinner } from "./ui";
 
@@ -45,6 +45,8 @@ export function WalletSend({
   const [symbol, setSymbol] = useState(() => (balances.find((b) => b.total > 0n) ?? balances[0])?.coin.symbol ?? "");
   const [amount, setAmount] = useState("");
   const [recipient, setRecipient] = useState("");
+  /** the .sui name the reviewed address was looked up from, if a name was typed */
+  const [toName, setToName] = useState<string | null>(null);
   const [step, setStep] = useState<Step>({ name: "form" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,19 +59,22 @@ export function WalletSend({
   async function review() {
     setError(null);
     let value: bigint;
-    let to: string;
+    let to: wallet.Recipient;
     try {
       value = wallet.toBaseUnits(amount, coin.decimals);
       if (value <= 0n) throw new wallet.WalletInputError("Enter an amount");
       if (value > selected!.total) throw new wallet.WalletInputError(`You only have ${amountText(coin, selected!.total)}`);
-      to = wallet.parseRecipient(recipient);
     } catch (e) {
       setError(sendErrorMessage(e));
       return;
     }
     setBusy(true);
     try {
-      setStep({ name: "review", prepared: await prepare(address, { coin, amount: value, recipient: to }) });
+      // A .sui name is looked up here; the address it points to is what is reviewed and signed.
+      if (!walletClient) throw new Error("The wallet isn't available here");
+      to = await wallet.resolveRecipient(walletClient, recipient);
+      setToName(to.name);
+      setStep({ name: "review", prepared: await prepare(address, { coin, amount: value, recipient: to.address }) });
     } catch (e) {
       setError(sendErrorMessage(e));
     } finally {
@@ -94,6 +99,7 @@ export function WalletSend({
   function reset() {
     setAmount("");
     setRecipient("");
+    setToName(null);
     setError(null);
     setStep({ name: "form" });
   }
@@ -109,7 +115,7 @@ export function WalletSend({
           </span>
           <div>
             <h2 className="text-lg font-bold">Sent {amountText(step.prepared.coin, step.prepared.amount)}</h2>
-            <p className="font-mono text-xs text-ink-faint">to {step.prepared.recipient.slice(0, 10)}…{step.prepared.recipient.slice(-6)}</p>
+            <p className="font-mono text-xs text-ink-faint">to {toName ? `${toName} (` : ""}{step.prepared.recipient.slice(0, 10)}…{step.prepared.recipient.slice(-6)}{toName ? ")" : ""}</p>
           </div>
         </div>
         <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -135,7 +141,9 @@ export function WalletSend({
         <div className="mt-3 divide-y divide-[color:var(--glass-border)]">
           <Row label="You send">{amountText(p.coin, p.amount)}</Row>
           <Row label="To">
+            {toName ? <span className="block text-[15px] font-bold">{toName}</span> : null}
             <code className="break-all font-mono text-[12.5px] font-medium leading-relaxed">{p.recipient}</code>
+            {toName ? <span className="mt-1 block text-xs text-ink-faint">The address this name points to right now. Check it is who you mean.</span> : null}
           </Row>
           {/* A paid transfer can still net out to zero: merging many small coins refunds more storage than the fee costs. */}
           <Row label="Network fee">{p.fee === 0n ? "None" : `${wallet.formatAmount(p.fee, 9, 6)} SUI`}</Row>
@@ -230,7 +238,7 @@ export function WalletSend({
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
-          placeholder="0x… Sui address"
+          placeholder="name.sui or 0x… address"
           value={recipient}
           onChange={(e) => {
             setRecipient(e.target.value);

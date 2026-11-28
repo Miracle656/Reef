@@ -216,6 +216,55 @@ export function parseRecipient(value: string): string {
   return normalizeSuiAddress(v);
 }
 
+/** Who a payment is going to: the address, and the name that was typed for it if one was. */
+export interface Recipient {
+  address: string;
+  /** the SuiNS name as typed, tidied (`alice.sui`, `@alice`); null when an address was typed */
+  name: string | null;
+}
+
+/** Whether what was typed is meant as a SuiNS name (`alice.sui`, `@alice`, `pay@alice`) and not an address. */
+export function looksLikeName(value: string): boolean {
+  const v = value.trim().toLowerCase();
+  if (!v || v.startsWith("0x")) return false;
+  return v.endsWith(".sui") || v.includes("@");
+}
+
+/** The one thing name lookup needs from a Sui client. */
+export interface NameResolver {
+  core: { resolveNameServiceAddress(options: { name: string }): Promise<{ address?: string | null }> };
+}
+
+/**
+ * Turn what was typed in "To" into an address: a full address as it is, or a
+ * SuiNS name looked up on the network. The address a name points to is what
+ * gets shown for review and signed, so a name is never trusted past that
+ * screen. Throws {@link WalletInputError} with a sentence for the screen.
+ */
+export async function resolveRecipient(client: NameResolver, value: string): Promise<Recipient> {
+  if (!looksLikeName(value)) {
+    try {
+      return { address: parseRecipient(value), name: null };
+    } catch {
+      throw new WalletInputError("Enter a .sui name or a full Sui address (0x followed by 64 characters)");
+    }
+  }
+  const name = value.trim().toLowerCase();
+  let found: string | null | undefined;
+  try {
+    found = (await client.core.resolveNameServiceAddress({ name })).address;
+  } catch (e) {
+    // The network's own "that isn't a name" is about what was typed; anything else is the network.
+    if (/invalid|only lowercase|not allowed|label|domain/i.test(e instanceof Error ? e.message : String(e))) {
+      throw new WalletInputError(`"${name}" isn't a valid .sui name`);
+    }
+    throw new Error("Couldn't look that name up right now. Try again, or paste the address.");
+  }
+  if (!found) throw new WalletInputError(`No wallet is registered under ${name}`);
+  // Whatever came back goes through the same check as a typed address.
+  return { address: parseRecipient(found), name };
+}
+
 export interface SendParams {
   sender: string;
   coin: WalletCoin;
