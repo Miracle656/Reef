@@ -5,15 +5,16 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
-import { createSuiClient, passkey, wallet } from "@umbra/core";
+import { passkey, wallet } from "@umbra/core";
 import { useAuth } from "@/lib/auth";
 import { walletConfig } from "@/lib/config";
+import { walletClient } from "@/lib/wallet-client";
 import { passkeyMessage, walletPasskeyProvider } from "@/lib/passkey";
 import { useBalances } from "@/lib/wallet-data";
 import { cardStyle, useWalletTheme } from "@/lib/wallet-theme";
 import { MONO, Spinner } from "@/components/ui";
 
-const client = walletConfig ? createSuiClient(walletConfig) : null;
+const client = walletClient;
 /** kept back from a SUI balance so the transfer can pay its own fee */
 const SUI_FEE_RESERVE = 20_000_000n;
 

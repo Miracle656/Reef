@@ -2,10 +2,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import * as AuthSession from "expo-auth-session";
 import * as WebBrowser from "expo-web-browser";
 import * as SecureStore from "expo-secure-store";
-import { createSuiClient, passkey } from "@umbra/core";
+import { passkey } from "@umbra/core";
 import { GOOGLE_CLIENT_ID, NETWORK, OAUTH_REDIRECT_URL, WALLET_ONLY, WALLET_PREVIEW, isAuthConfigured, walletConfig } from "./config";
 import { enokiFlow } from "./enoki";
 import { passkeyMessage, passkeysSupported, walletPasskeyProvider } from "./passkey";
+import { walletClient } from "./wallet-client";
 
 /** Where the phone remembers which passkey wallet is open. Nothing in it is secret. */
 const WALLET_KEY = "reef.wallet.passkey";
@@ -106,7 +107,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const made = await passkey.createPasskey(provider);
       step = "check";
       const signature = await passkey.signPasskeyCheck(made, provider);
-      await passkey.confirmPasskey(createSuiClient(walletConfig), made, signature);
+      await passkey.confirmPasskey(walletClient!, made, signature);
       await SecureStore.setItemAsync(WALLET_KEY, passkey.serializePasskeyWallet(made));
       setPasskeyWallet(made);
       setAddress(made.address);

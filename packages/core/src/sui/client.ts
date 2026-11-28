@@ -6,6 +6,16 @@ import type { UmbraConfig } from "../config";
  * off on public fullnodes in 2026, so everything goes through the transport-
  * agnostic core API (`client.core` / `ClientWithCoreApi`) over gRPC-web.
  */
-export function createSuiClient(cfg: Pick<UmbraConfig, "network" | "fullnodeUrl">): SuiGrpcClient {
-  return new SuiGrpcClient({ baseUrl: cfg.fullnodeUrl, network: cfg.network });
+export function createSuiClient(
+  cfg: Pick<UmbraConfig, "network" | "fullnodeUrl">,
+  options: {
+    /**
+     * The `fetch` to make requests with. A browser's and Node's own are fine and
+     * are the default. React Native's is not: gRPC-web sends and reads raw bytes,
+     * which it mishandles, so the phone app passes Expo's (`expo/fetch`).
+     */
+    fetch?: typeof globalThis.fetch;
+  } = {},
+): SuiGrpcClient {
+  return new SuiGrpcClient({ baseUrl: cfg.fullnodeUrl, network: cfg.network, ...(options.fetch ? { fetch: options.fetch } : {}) });
 }
