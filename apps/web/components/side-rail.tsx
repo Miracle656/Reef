@@ -103,7 +103,7 @@ function useNav() {
   const msgUnread = useUnreadMessages(social ? account?.address : undefined);
   const profileHref = profile.data ? `/u/${profile.data.handle}` : "/onboarding";
   const walletOnlyItems: Item[] = [
-    { href: "/wallet", label: "Home", active: pathname === "/wallet" || /^\/wallet\/(?!activity|send|receive|swap|cashout)/.test(pathname), icon: <HomeIcon /> },
+    { href: "/wallet", label: "Home", active: pathname === "/wallet" || /^\/wallet\/(?!activity|send|receive|swap|cashout|earn)/.test(pathname), icon: <HomeIcon /> },
     { href: "/settings", label: "Profile", active: pathname.startsWith("/settings"), icon: <UserIcon /> },
   ];
   if (!social) return { account, profile, profileHref, items: walletOnlyItems, social };

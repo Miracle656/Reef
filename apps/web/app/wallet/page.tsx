@@ -287,6 +287,24 @@ export default function WalletPage() {
           ) : null}
         </div>
 
+        {/* ---- earn: lend the dollars out (mainnet only) ---- */}
+        {walletConfig.network === "mainnet" ? (
+          <Link
+            href={`/wallet/earn${viewOnly ? window.location.search : ""}`}
+            className="reef-rise wtile lift flex items-center justify-between gap-4 rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-4"
+            style={rise(3)}
+          >
+            <span className="block">
+              <span className="block font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">Earn</span>
+              <span className="mt-1.5 block text-[20px] font-black leading-tight tracking-tight">Put your dollars to work</span>
+              <span className="mt-1 block text-xs text-ink-soft">Lend them on NAVI for a rate that moves. Take them back when you like.</span>
+            </span>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#16c784] text-[#04240f]">
+              <ArrowRight />
+            </span>
+          </Link>
+        ) : null}
+
         {/* ---- what is in the wallet ---- */}
         <div className="reef-rise wtile rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-2" style={rise(3)}>
           <div className="flex items-end justify-between px-3 pb-1 pt-3">

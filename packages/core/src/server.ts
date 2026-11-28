@@ -8,3 +8,5 @@ export * from "./cashout/linq";
 export * from "./cashout/mock-linq";
 export * from "./cashout/service";
 export * from "./cashout/store";
+// earn: NAVI's rates, positions and unsigned deposit/withdraw transactions (brings NAVI's SDK)
+export * from "./earn/navi";

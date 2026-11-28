@@ -10,7 +10,7 @@ import { wallet } from "@umbra/core";
 import { useAuth } from "@/lib/auth";
 import { walletConfig } from "@/lib/config";
 import { useBalances, useHistory, usePrices } from "@/lib/wallet-data";
-import { cardStyle, useWalletTheme } from "@/lib/wallet-theme";
+import { cardStyle, toggleWalletTheme, useWalletTheme } from "@/lib/wallet-theme";
 import { ActivityRow } from "@/components/activity-row";
 import { toast } from "@/components/toaster";
 import { MONO, Spinner } from "@/components/ui";
@@ -87,6 +87,9 @@ export function WalletScreen() {
               </Text>
               <Ionicons name="copy-outline" size={13} color="#fff" />
             </Pressable>
+            <Pressable accessibilityLabel={t.dark ? "Switch to light" : "Switch to dark"} onPress={() => toggleWalletTheme(t.dark)} hitSlop={8} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,.16)", alignItems: "center", justifyContent: "center" }}>
+              <Ionicons name={t.dark ? "sunny-outline" : "moon-outline"} size={17} color="#fff" />
+            </Pressable>
           </View>
 
           <Text style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: 2.2, color: "rgba(255,255,255,.82)", marginTop: 30 }}>AVAILABLE TO SPEND</Text>
@@ -152,6 +155,20 @@ export function WalletScreen() {
               </Pressable>
             ))}
           </View>
+
+          {/* ---- earn: lend the dollars out ---- */}
+          {walletConfig.network === "mainnet" ? (
+            <Pressable onPress={() => router.push("/earn" as never)} style={{ ...cardStyle(t), padding: 16, flexDirection: "row", alignItems: "center", gap: 14 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: 1.8, color: t.faint }}>EARN</Text>
+                <Text style={{ fontFamily: "Expose-Black", fontSize: 19, color: t.ink, marginTop: 4 }}>Put your dollars to work</Text>
+                <Text style={{ fontSize: 12, color: t.soft, marginTop: 2 }}>Lend them on NAVI for a rate that moves. Take them back when you like.</Text>
+              </View>
+              <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: "#16c784", alignItems: "center", justifyContent: "center" }}>
+                <Ionicons name="arrow-forward" size={19} color="#04240f" />
+              </View>
+            </Pressable>
+          ) : null}
 
           {/* ---- coins ---- */}
           <View style={{ ...cardStyle(t), padding: 8 }}>

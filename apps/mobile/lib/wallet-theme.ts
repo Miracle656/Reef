@@ -1,4 +1,6 @@
+import { useSyncExternalStore } from "react";
 import { useColorScheme } from "react-native";
+import * as SecureStore from "expo-secure-store";
 
 /** The wallet's colours on a phone, in light and in dark. The same two palettes as the web wallet. */
 export interface WalletTheme {
@@ -48,9 +50,45 @@ const dark: WalletTheme = {
   danger: "#ef6a60",
 };
 
-/** Follows the phone's own light or dark setting. */
+/**
+ * The person's own choice of light or dark, when they have made one. Kept on
+ * the phone so it holds across restarts; with no choice the app follows the
+ * phone's setting.
+ */
+type Choice = "light" | "dark" | null;
+const THEME_KEY = "reef.theme";
+let choice: Choice = null;
+const listeners = new Set<() => void>();
+const tell = () => listeners.forEach((l) => l());
+
+void SecureStore.getItemAsync(THEME_KEY)
+  .then((saved) => {
+    if (saved === "light" || saved === "dark") {
+      choice = saved;
+      tell();
+    }
+  })
+  .catch(() => undefined);
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+
+/** The phone's setting, unless the person has chosen light or dark themselves. */
 export function useWalletTheme(): WalletTheme {
-  return useColorScheme() === "dark" ? dark : light;
+  const system = useColorScheme();
+  const mine = useSyncExternalStore(subscribe, () => choice);
+  return (mine ?? system) === "dark" ? dark : light;
+}
+
+/** Switch between light and dark from the theme showing now, and remember it. */
+export function toggleWalletTheme(showingDark: boolean) {
+  choice = showingDark ? "light" : "dark";
+  tell();
+  void SecureStore.setItemAsync(THEME_KEY, choice).catch(() => undefined);
 }
 
 /** A card in the wallet's style for this theme. */

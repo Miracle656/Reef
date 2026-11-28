@@ -9,7 +9,7 @@ import { wallet } from "@umbra/core";
 import { useAuth } from "@/lib/auth";
 import { walletConfig } from "@/lib/config";
 import { useBalances, usePrices } from "@/lib/wallet-data";
-import { cardStyle, useWalletTheme, type WalletTheme } from "@/lib/wallet-theme";
+import { cardStyle, toggleWalletTheme, useWalletTheme, type WalletTheme } from "@/lib/wallet-theme";
 import { toast } from "@/components/toaster";
 import { MONO } from "@/components/ui";
 import { NAV_SPACE, WalletNav } from "@/components/wallet-nav";
@@ -95,6 +95,8 @@ export default function Profile() {
           </View>
         ) : null}
 
+        <Row t={t} title={t.dark ? "Light mode" : "Dark mode"} hint="How the wallet looks on this phone" glyph={t.dark ? "sunny-outline" : "moon-outline"} onPress={() => toggleWalletTheme(t.dark)} />
+        <Row t={t} title="Earn" hint="Lend your dollars on NAVI" glyph="trending-up-outline" onPress={() => router.push("/earn" as never)} />
         <Row t={t} title="Cash out" hint="Naira, to your bank account" glyph="arrow-forward" onPress={() => router.push("/cashout" as never)} />
         <Row t={t} title="Activity" hint="Everything that has come in and gone out" glyph="receipt-outline" onPress={() => router.replace("/activity" as never)} />
         <Row t={t} title="See it on Sui" hint="This wallet on the public explorer" glyph="open-outline" onPress={() => void Linking.openURL(wallet.explorerAddressUrl(walletConfig!.network, address))} />
