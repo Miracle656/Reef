@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { wallet } from "@umbra/core";
 import { AppShell } from "@/components/app-shell";
+import { CoinIcon } from "@/components/coin-icon";
 import { CopyButton } from "@/components/copy-button";
 import { PasskeySignIn } from "@/components/passkey-sign-in";
 import { SignInButton } from "@/components/sign-in-button";
@@ -16,7 +17,6 @@ import { SIGN_IN, walletConfig } from "@/lib/config";
 import { useUsdPrices, useWalletBalances, useWalletOwner } from "@/lib/wallet";
 import { WALLET_OPEN_EVENT, type WalletPanel } from "@/lib/wallet-nav";
 
-const ICONS: Record<string, string> = { USDC: "/usdc.png", SUI: "/sui.png" };
 const HIDE_KEY = "reef:wallet:hide-balance";
 
 // The swap screen brings the DeepBook SDK with it, so it is fetched only when opened.
@@ -30,20 +30,6 @@ const WalletSwap = dynamic(() => import("@/components/wallet-swap").then((m) => 
     </Card>
   ),
 });
-
-function CoinIcon({ symbol }: { symbol: string }) {
-  const src = ICONS[symbol];
-  return (
-    <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full border border-[color:var(--glass-border)] bg-surface-muted text-[13px] font-black text-ink">
-      {src ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" className="h-full w-full object-cover" />
-      ) : (
-        "$"
-      )}
-    </span>
-  );
-}
 
 const stroke = { fill: "none", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round" } as const;
 function ArrowDown() {

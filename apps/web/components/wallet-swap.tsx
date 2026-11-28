@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { swap, wallet } from "@umbra/core";
 import { swapErrorMessage, swapMarket, useSwapRules, useWalletSwap, type PreparedSwap, type SwapEstimate } from "@/lib/wallet-swap";
+import { CoinIcon } from "./coin-icon";
 import { toast } from "./toaster";
 import { Button, Card, Spinner } from "./ui";
 
@@ -12,20 +13,12 @@ type Step =
   | { name: "review"; prepared: PreparedSwap }
   | { name: "done"; received: bigint; exact: boolean; digest: string };
 
-const ICONS: Record<string, string> = { USDC: "/usdc.png", SUI: "/sui.png" };
 
 /** The coin a side of the swap is in: its icon and ticker in a pill. */
 function CoinChip({ symbol }: { symbol: string }) {
   return (
     <span className="inline-flex items-center gap-2 rounded-full border border-[color:var(--glass-border)] bg-surface-glass py-1 pl-1 pr-3 text-sm font-bold backdrop-blur-xl">
-      <span className="grid h-7 w-7 place-items-center overflow-hidden rounded-full bg-surface-muted">
-        {ICONS[symbol] ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={ICONS[symbol]} alt="" className="h-full w-full object-cover" />
-        ) : (
-          "$"
-        )}
-      </span>
+      <CoinIcon symbol={symbol} size={28} />
       {symbol}
     </span>
   );
