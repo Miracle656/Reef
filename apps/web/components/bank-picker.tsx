@@ -6,40 +6,32 @@ import { cashout } from "@umbra/core";
 /** The banks most people here are paid into: one tap, no searching. */
 const POPULAR = ["100004", "100033", "090405", "090267", "058", "044"];
 
-/** A colour per bank for its badge. These are plain coloured initials, not the banks' own logos. */
-const TINT: Record<string, string> = {
-  "044": "#f58220",
-  "214": "#5c2d91",
-  "070": "#0c2d83",
-  "011": "#0b3d91",
-  "058": "#dd4f05",
-  "090267": "#40196d",
-  "090405": "#0357ee",
-  "100004": "#1dcf9f",
-  "100033": "#6c2bd9",
-  "076": "#8b1a8b",
-  "039": "#0033a1",
-  "232": "#d1202f",
-  "033": "#d81e05",
-  "035": "#990d81",
-  "057": "#e3000f",
-};
-
+/**
+ * A bank's logo, from /public/banks/<code>.png (the files are from
+ * nigerianbanks.xyz, saved here so the page asks no other site for them).
+ * A bank added to the list without a logo file shows its initials instead.
+ */
 function BankBadge({ bank, size = 36 }: { bank: cashout.Bank; size?: number }) {
-  const initials = bank.name
-    .replace(/[^A-Za-z ]/g, "")
-    .split(" ")
-    .map((w) => w[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+  const [missing, setMissing] = useState(false);
+  const box = { width: size, height: size };
+  if (missing) {
+    const initials = bank.name
+      .replace(/[^A-Za-z ]/g, "")
+      .split(" ")
+      .map((w) => w[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase();
+    return (
+      <span aria-hidden className="grid shrink-0 place-items-center rounded-full bg-surface-muted font-black text-ink" style={{ ...box, fontSize: size * 0.36 }}>
+        {initials}
+      </span>
+    );
+  }
   return (
-    <span
-      aria-hidden
-      className="grid shrink-0 place-items-center rounded-full font-black text-white"
-      style={{ width: size, height: size, fontSize: size * 0.36, background: TINT[bank.code] ?? "#3a3a42" }}
-    >
-      {initials}
+    <span aria-hidden className="block shrink-0 overflow-hidden rounded-full border border-[color:var(--glass-border)] bg-white" style={box}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={`/banks/${bank.code}.png`} alt="" loading="lazy" className="h-full w-full object-cover" onError={() => setMissing(true)} />
     </span>
   );
 }
