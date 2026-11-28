@@ -4,68 +4,47 @@ import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useQuery } from "@tanstack/react-query";
-import { createSuiClient, wallet, type activity } from "@umbra/core";
+import { wallet, type activity } from "@umbra/core";
 import { useAuth } from "@/lib/auth";
 import { WALLET_API_URL, walletConfig } from "@/lib/config";
+import { useBalances, useHistory, usePrices } from "@/lib/wallet-data";
+import { cardStyle, useWalletTheme } from "@/lib/wallet-theme";
 import { toast } from "@/components/toaster";
-import { MONO, Spinner, card } from "@/components/ui";
+import { MONO, Spinner } from "@/components/ui";
+import { Waves } from "@/components/waves";
 
 const ICON: Record<string, number> = { USDC: require("../assets/usdc.png"), USDSUI: require("../assets/usdc.png"), SUI: require("../assets/sui.png") };
-const client = walletConfig ? createSuiClient(walletConfig) : null;
-
-type WireItem = Omit<activity.ActivityItem, "changes"> & { changes: { symbol: string; decimals: number; amount: string }[] };
 
 const TITLE: Record<activity.ActivityKind, string> = { in: "Received", out: "Sent", swap: "Swapped", fee: "Network fee", cashout: "Cashed out" };
 const TINT: Record<activity.ActivityKind, string> = { in: "#16c784", out: "#ff8a5b", swap: "#18c2c2", fee: "#9a9aa6", cashout: "#ffd166" };
 const GLYPH: Record<activity.ActivityKind, keyof typeof Ionicons.glyphMap> = { in: "arrow-down", out: "arrow-up", swap: "swap-horizontal", fee: "remove", cashout: "business" };
 
 /**
- * The wallet on a phone: the balance, the coins, the address to get paid at,
- * and recent history. The same account as the web wallet at intodreef.xyz (the
- * same passkey gives the same address), read from the same network.
+ * The wallet on a phone: the balance on moving water, the coins, the address to
+ * get paid at, and recent history. The same account as the web wallet at
+ * intodreef.xyz (the same passkey gives the same address). Light or dark with
+ * the phone.
  *
- * Sending, swapping and cash-out are not on the phone yet: they are on the web
- * wallet, which this links to.
+ * Send is a screen here (app/send.tsx). Swap and cash-out open the web wallet
+ * until they are built for the phone.
  */
 export function WalletScreen() {
   const { address, signOut } = useAuth();
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const t = useWalletTheme();
   const [showAddress, setShowAddress] = useState(false);
 
-  const balances = useQuery({
-    queryKey: ["wallet-balances", address],
-    enabled: Boolean(address && client && walletConfig),
-    refetchInterval: 20_000,
-    queryFn: () => wallet.getWalletBalances(client!, address!, walletConfig!.coins),
-  });
-  const prices = useQuery({
-    queryKey: ["usd-prices"],
-    refetchInterval: 60_000,
-    queryFn: async (): Promise<wallet.UsdPrices> => {
-      try {
-        const body = (await (await fetch(`${WALLET_API_URL}/api/prices`)).json()) as { sui?: string | null };
-        return typeof body.sui === "string" && /^\d+$/.test(body.sui) ? { SUI: BigInt(body.sui) } : {};
-      } catch {
-        return {};
-      }
-    },
-  });
-  const history = useQuery({
-    queryKey: ["wallet-activity", address],
-    enabled: Boolean(address),
-    refetchInterval: 45_000,
-    queryFn: async () => {
-      const res = await fetch(`${WALLET_API_URL}/api/activity?owner=${address}`);
-      if (!res.ok) throw new Error("History can't be read right now.");
-      return ((await res.json()) as { items: WireItem[] }).items.filter((i) => i.kind !== "fee").slice(0, 8);
-    },
-  });
+  const balances = useBalances(address);
+  const prices = usePrices();
+  const history = useHistory(address);
 
   if (!address || !walletConfig) return null;
   const value = balances.data ? wallet.walletValue(balances.data, prices.data) : null;
-  const [whole, cents] = value ? wallet.formatAmount(value.total, 6).split(".") : ["—", undefined];
+  const [whole, cents] = value ? wallet.formatAmount(value.total, 6).split(".") : [null, undefined];
+  const label = { fontFamily: MONO, fontSize: 10.5, letterSpacing: 1.8, color: t.faint, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 4 } as const;
 
   const copy = async () => {
     await Clipboard.setStringAsync(address);
@@ -73,19 +52,20 @@ export function WalletScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#e7e4dc" }}>
+    <View style={{ flex: 1, backgroundColor: t.background }}>
       <StatusBar style="light" />
       <ScrollView
         contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}
-        refreshControl={<RefreshControl refreshing={balances.isFetching} onRefresh={() => void Promise.all([balances.refetch(), history.refetch()])} />}
+        refreshControl={<RefreshControl tintColor={t.accent} refreshing={balances.isRefetching} onRefresh={() => void Promise.all([balances.refetch(), history.refetch()])} />}
       >
-        {/* ---- the balance ---- */}
+        {/* ---- the balance, on water ---- */}
         <LinearGradient
-          colors={["#0a84ff", "#0a63e6", "#0a3fae"]}
-          start={{ x: 0.2, y: 0 }}
-          end={{ x: 0.8, y: 1 }}
-          style={{ paddingTop: insets.top + 14, paddingHorizontal: 20, paddingBottom: 24, borderBottomLeftRadius: 34, borderBottomRightRadius: 34 }}
+          colors={t.hero}
+          start={{ x: 0.85, y: 0 }}
+          end={{ x: 0.2, y: 1 }}
+          style={{ paddingTop: insets.top + 14, paddingHorizontal: 20, paddingBottom: 26, borderBottomLeftRadius: 34, borderBottomRightRadius: 34, overflow: "hidden" }}
         >
+          <Waves colors={t.waves} />
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             <Image source={require("../assets/reef-wordmark.png")} style={{ width: 74, height: 21, resizeMode: "contain", tintColor: "#fff" }} />
             <View style={{ flex: 1 }} />
@@ -98,26 +78,28 @@ export function WalletScreen() {
           </View>
 
           <Text style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: 2.2, color: "rgba(255,255,255,.82)", marginTop: 30 }}>AVAILABLE TO SPEND</Text>
-          <View style={{ flexDirection: "row", alignItems: "flex-start", marginTop: 6 }}>
+          <View style={{ flexDirection: "row", alignItems: "flex-start", marginTop: 6, minHeight: 78 }}>
             <Text style={{ fontFamily: "Expose-Black", fontSize: 28, color: "#fff", marginTop: 10 }}>$</Text>
-            <Text style={{ fontFamily: "Expose-Black", fontSize: 72, lineHeight: 76, color: "#fff", letterSpacing: -2 }}>{whole}</Text>
+            {whole !== null ? (
+              <Text style={{ fontFamily: "Expose-Black", fontSize: 72, lineHeight: 76, color: "#fff", letterSpacing: -2 }}>{whole}</Text>
+            ) : (
+              // still loading: a quiet bar where the number will be, not a zero
+              <View style={{ width: 120, height: 14, borderRadius: 7, backgroundColor: "rgba(255,255,255,.35)", marginTop: 34, marginLeft: 8 }} />
+            )}
             {cents ? <Text style={{ fontFamily: "Expose-Black", fontSize: 28, color: "rgba(255,255,255,.9)", marginTop: 10 }}>.{cents}</Text> : null}
           </View>
           {balances.isError ? (
-            <Text onPress={() => balances.refetch()} style={{ color: "#fff", marginTop: 8, fontSize: 13 }}>
+            <Text onPress={() => balances.refetch()} style={{ color: "#fff", marginTop: 4, fontSize: 13 }}>
               Couldn&apos;t load your balance. Tap to try again.
             </Text>
           ) : null}
 
-          <View style={{ flexDirection: "row", gap: 10, marginTop: 22 }}>
+          <View style={{ flexDirection: "row", gap: 10, marginTop: 20 }}>
             <Pressable onPress={() => setShowAddress((v) => !v)} style={{ flex: 1, height: 54, borderRadius: 27, backgroundColor: "#fff", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
               <Ionicons name="arrow-down" size={18} color="#0b0b0f" />
               <Text style={{ fontFamily: "Expose-Black", fontSize: 16, color: "#0b0b0f" }}>Receive</Text>
             </Pressable>
-            <Pressable
-              onPress={() => void Linking.openURL(`${WALLET_API_URL}/wallet?open=send`)}
-              style={{ flex: 1, height: 54, borderRadius: 27, backgroundColor: "#0b0b0f", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}
-            >
+            <Pressable onPress={() => router.push("/send" as never)} style={{ flex: 1, height: 54, borderRadius: 27, backgroundColor: "#0b0b0f", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
               <Ionicons name="paper-plane-outline" size={17} color="#fff" />
               <Text style={{ fontFamily: "Expose-Black", fontSize: 16, color: "#fff" }}>Send</Text>
             </Pressable>
@@ -126,49 +108,73 @@ export function WalletScreen() {
 
         <View style={{ paddingHorizontal: 16, gap: 12, marginTop: 14 }}>
           {showAddress ? (
-            <View style={{ ...card, borderRadius: 26, padding: 18 }}>
-              <Text style={{ fontFamily: "Expose-Bold", fontSize: 17, color: "#15151a" }}>Receive</Text>
-              <Text style={{ fontSize: 13.5, color: "#3a3a42", marginTop: 4 }}>
-                Share this address to get paid in {walletConfig.coins.map((c) => c.symbol).join(", ")} on Sui.
-              </Text>
-              <Text selectable style={{ fontFamily: MONO, fontSize: 12.5, lineHeight: 19, color: "#15151a", backgroundColor: "#e0dbd0", padding: 12, borderRadius: 14, marginTop: 12 }}>
+            <View style={{ ...cardStyle(t), padding: 18 }}>
+              <Text style={{ fontFamily: "Expose-Bold", fontSize: 17, color: t.ink }}>Receive</Text>
+              <Text style={{ fontSize: 13.5, color: t.soft, marginTop: 4 }}>Share this address to get paid in {walletConfig.coins.map((c) => c.symbol).join(", ")} on Sui.</Text>
+              <Text selectable style={{ fontFamily: MONO, fontSize: 12.5, lineHeight: 19, color: t.ink, backgroundColor: t.muted, padding: 12, borderRadius: 14, marginTop: 12, overflow: "hidden" }}>
                 {address}
               </Text>
-              <Pressable onPress={copy} style={{ alignSelf: "flex-start", marginTop: 12, backgroundColor: "#15151a", paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999 }}>
+              <Pressable onPress={copy} style={{ alignSelf: "flex-start", marginTop: 12, backgroundColor: t.accent, paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999 }}>
                 <Text style={{ fontFamily: "Expose-Bold", color: "#fff", fontSize: 14 }}>Copy address</Text>
               </Pressable>
-              <Text style={{ fontSize: 12.5, color: "#3a3a42", marginTop: 12, lineHeight: 18 }}>
-                Use the Sui network only. Money sent to this address on another network can&apos;t be recovered.
-              </Text>
+              <Text style={{ fontSize: 12.5, color: t.soft, marginTop: 12, lineHeight: 18 }}>Use the Sui network only. Money sent to this address on another network can&apos;t be recovered.</Text>
             </View>
           ) : null}
 
-          <Text style={{ fontSize: 12.5, lineHeight: 18, color: "#3a3a42", paddingHorizontal: 4 }}>
-            Sending, swapping and cashing out open in the web wallet for now: it is the same wallet, opened with the same passkey.
-          </Text>
+          {/* ---- what isn't on the phone yet ---- */}
+          <View style={{ flexDirection: "row", gap: 12 }}>
+            {(
+              [
+                ["Swap", "SUI to dollars", "swap-horizontal", "/wallet/swap", "#18c2c2"],
+                ["Cash out", "Naira, to your bank", "business-outline", "/wallet/cashout", "#ff8a5b"],
+              ] as const
+            ).map(([title, hint, glyph, path, tint]) => (
+              <Pressable key={title} onPress={() => void Linking.openURL(`${WALLET_API_URL}${path}`)} style={{ ...cardStyle(t), flex: 1, padding: 14, gap: 10 }}>
+                <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: tint, alignItems: "center", justifyContent: "center" }}>
+                  <Ionicons name={glyph} size={18} color="#15151a" />
+                </View>
+                <View>
+                  <Text style={{ fontFamily: "Expose-Black", fontSize: 16, color: t.ink }}>{title}</Text>
+                  <Text style={{ fontSize: 12, color: t.soft, marginTop: 2 }}>{hint} · opens the web wallet</Text>
+                </View>
+              </Pressable>
+            ))}
+          </View>
 
           {/* ---- coins ---- */}
-          <View style={{ ...card, borderRadius: 26, padding: 8 }}>
-            <Text style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: 1.8, color: "#9a9aa6", paddingHorizontal: 12, paddingTop: 12, paddingBottom: 4 }}>YOUR COINS</Text>
+          <View style={{ ...cardStyle(t), padding: 8 }}>
+            <Text style={label}>YOUR COINS</Text>
             {balances.isLoading ? (
               <View style={{ padding: 16 }}>
                 <Spinner />
               </View>
+            ) : balances.isError ? (
+              <Text onPress={() => balances.refetch()} style={{ padding: 14, fontSize: 13.5, color: t.soft }}>
+                Your coins can&apos;t be read right now. Your money isn&apos;t affected. Tap to try again.
+              </Text>
             ) : (
               (balances.data ?? []).map((b) => {
                 const worth = b.coin.stable ? (b.total * 1_000_000n) / 10n ** BigInt(b.coin.decimals) : value?.priced[b.coin.symbol];
                 return (
                   <View key={b.coin.symbol} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingVertical: 11 }}>
-                    <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-                      <Image source={ICON[b.coin.symbol]} style={b.coin.symbol === "SUI" ? { width: 26, height: 26, resizeMode: "contain" } : { width: 44, height: 44 }} />
+                    <View style={{ width: 44, height: 44 }}>
+                      <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+                        <Image source={ICON[b.coin.symbol]} style={b.coin.symbol === "SUI" ? { width: 26, height: 26, resizeMode: "contain" } : { width: 44, height: 44 }} />
+                      </View>
+                      {b.coin.symbol === "USDSUI" ? (
+                        // Sui Dollar: the dollar logo with a small Sui badge at its base
+                        <View style={{ position: "absolute", right: -3, bottom: -3, width: 21, height: 21, borderRadius: 11, backgroundColor: "#fff", borderWidth: 2, borderColor: t.card, alignItems: "center", justifyContent: "center" }}>
+                          <Image source={ICON.SUI} style={{ width: 10, height: 10, resizeMode: "contain" }} />
+                        </View>
+                      ) : null}
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ fontFamily: "Expose-Bold", fontSize: 16, color: "#15151a" }}>{b.coin.name}</Text>
-                      <Text style={{ fontSize: 12, color: "#9a9aa6" }}>{b.coin.gasless ? "No fee to send" : b.coin.symbol}</Text>
+                      <Text style={{ fontFamily: "Expose-Bold", fontSize: 16, color: t.ink }}>{b.coin.name}</Text>
+                      <Text style={{ fontSize: 12, color: t.faint }}>{b.coin.gasless ? "No fee to send" : b.coin.symbol}</Text>
                     </View>
                     <View style={{ alignItems: "flex-end" }}>
-                      <Text style={{ fontFamily: "Expose-Bold", fontSize: 16, color: "#15151a" }}>{worth !== undefined ? `$${wallet.formatAmount(worth, 6)}` : "—"}</Text>
-                      <Text style={{ fontFamily: MONO, fontSize: 11.5, color: "#9a9aa6" }}>
+                      <Text style={{ fontFamily: "Expose-Bold", fontSize: 16, color: t.ink }}>{worth !== undefined ? `$${wallet.formatAmount(worth, 6)}` : "$ --"}</Text>
+                      <Text style={{ fontFamily: MONO, fontSize: 11.5, color: t.faint }}>
                         {wallet.formatAmount(b.total, b.coin.decimals, b.coin.stable ? 2 : 4)} {b.coin.symbol}
                       </Text>
                     </View>
@@ -179,18 +185,18 @@ export function WalletScreen() {
           </View>
 
           {/* ---- history ---- */}
-          <View style={{ ...card, borderRadius: 26, padding: 8 }}>
-            <Text style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: 1.8, color: "#9a9aa6", paddingHorizontal: 12, paddingTop: 12, paddingBottom: 4 }}>ACTIVITY</Text>
+          <View style={{ ...cardStyle(t), padding: 8 }}>
+            <Text style={label}>ACTIVITY</Text>
             {history.isLoading ? (
               <View style={{ padding: 16 }}>
                 <Spinner />
               </View>
             ) : history.isError ? (
-              <Text onPress={() => history.refetch()} style={{ padding: 14, fontSize: 13.5, color: "#3a3a42" }}>
+              <Text onPress={() => history.refetch()} style={{ padding: 14, fontSize: 13.5, color: t.soft }}>
                 Your history can&apos;t be read right now. Your money isn&apos;t affected. Tap to try again.
               </Text>
             ) : (history.data ?? []).length === 0 ? (
-              <Text style={{ padding: 14, fontSize: 13.5, color: "#3a3a42" }}>Nothing yet. Payments you get, send or swap will show up here.</Text>
+              <Text style={{ padding: 14, fontSize: 13.5, color: t.soft }}>Nothing yet. Payments you get, send or swap will show up here.</Text>
             ) : (
               (history.data ?? []).map((item) => {
                 const first = item.changes[0];
@@ -205,14 +211,14 @@ export function WalletScreen() {
                       <Ionicons name={GLYPH[item.kind]} size={20} color="#15151a" />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ fontFamily: "Expose-Bold", fontSize: 16, color: "#15151a" }}>{TITLE[item.kind]}</Text>
-                      <Text style={{ fontSize: 12, color: "#9a9aa6" }}>
+                      <Text style={{ fontFamily: "Expose-Bold", fontSize: 16, color: t.ink }}>{TITLE[item.kind]}</Text>
+                      <Text style={{ fontSize: 12, color: t.faint }}>
                         {item.kind === "cashout" ? "To your bank · " : ""}
                         {item.at ? new Date(item.at).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : ""}
                       </Text>
                     </View>
                     {first ? (
-                      <Text style={{ fontFamily: "Expose-Bold", fontSize: 15, color: amount > 0n ? "#16c784" : "#15151a" }}>
+                      <Text style={{ fontFamily: "Expose-Bold", fontSize: 15, color: amount > 0n ? "#16c784" : t.ink }}>
                         {amount < 0n ? "−" : "+"}
                         {wallet.formatAmount(amount < 0n ? -amount : amount, first.decimals, first.symbol === "SUI" ? 4 : 2)} {first.symbol}
                       </Text>
@@ -223,10 +229,10 @@ export function WalletScreen() {
             )}
           </View>
 
-          <Text onPress={signOut} style={{ textAlign: "center", fontFamily: "Expose-Bold", fontSize: 14, color: "#3a3a42", paddingVertical: 10 }}>
+          <Text onPress={signOut} style={{ textAlign: "center", fontFamily: "Expose-Bold", fontSize: 14, color: t.soft, paddingVertical: 10 }}>
             Sign out
           </Text>
-          <Text style={{ textAlign: "center", fontSize: 12, color: "#9a9aa6", lineHeight: 17, paddingHorizontal: 20 }}>
+          <Text style={{ textAlign: "center", fontSize: 12, color: t.faint, lineHeight: 17, paddingHorizontal: 20 }}>
             Signing out only makes this phone forget the wallet. Your passkey and your money stay where they are.
           </Text>
         </View>

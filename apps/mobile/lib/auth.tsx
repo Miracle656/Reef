@@ -24,6 +24,8 @@ type AuthState = {
   createWallet: () => Promise<void>;
   /** Open a wallet whose passkey is already on this phone (two prompts). */
   openWallet: () => Promise<void>;
+  /** the open passkey wallet, for signing; null in the Google app and in a development preview */
+  passkeyWallet: passkey.PasskeyWallet | null;
   /** Re-read the Enoki session into state (used by the /auth deep-link route). */
   refresh: () => Promise<void>;
 };
@@ -40,12 +42,14 @@ const oauthRedirectUrl = OAUTH_REDIRECT_URL ?? appReturnUrl;
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [address, setAddress] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [passkeyWallet, setPasskeyWallet] = useState<passkey.PasskeyWallet | null>(null);
 
   const refresh = useCallback(async () => {
     if (WALLET_ONLY) {
       const saved = passkey.parsePasskeyWallet(await SecureStore.getItemAsync(WALLET_KEY).catch(() => null));
       // Development only: look at the wallet screens for an address without a passkey (Expo Go has
       // no passkey module). Read-only by nature: there is no key here to sign anything with.
+      setPasskeyWallet(saved);
       setAddress(saved?.address ?? (__DEV__ ? WALLET_PREVIEW : null) ?? null);
       return;
     }
@@ -86,6 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     if (WALLET_ONLY) await SecureStore.deleteItemAsync(WALLET_KEY).catch(() => undefined);
     else await enokiFlow.logout();
+    setPasskeyWallet(null);
     setAddress(null);
   }, []);
 
@@ -103,6 +108,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const signature = await passkey.signPasskeyCheck(made, provider);
       await passkey.confirmPasskey(createSuiClient(walletConfig), made, signature);
       await SecureStore.setItemAsync(WALLET_KEY, passkey.serializePasskeyWallet(made));
+      setPasskeyWallet(made);
       setAddress(made.address);
     } catch (e) {
       throw new Error(passkeyMessage(e, step));
@@ -121,6 +127,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await search.first();
       const found = await search.second();
       await SecureStore.setItemAsync(WALLET_KEY, passkey.serializePasskeyWallet(found));
+      setPasskeyWallet(found);
       setAddress(found.address);
     } catch (e) {
       throw new Error(passkeyMessage(e, "find"));
@@ -130,8 +137,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo<AuthState>(
-    () => ({ address, loading, configured: WALLET_ONLY ? true : isAuthConfigured, signIn, signOut, refresh, mode: WALLET_ONLY ? "passkey" : "google", createWallet, openWallet }),
-    [address, loading, signIn, signOut, refresh, createWallet, openWallet],
+    () => ({ address, loading, configured: WALLET_ONLY ? true : isAuthConfigured, signIn, signOut, refresh, mode: WALLET_ONLY ? "passkey" : "google", createWallet, openWallet, passkeyWallet }),
+    [address, loading, signIn, signOut, refresh, createWallet, openWallet, passkeyWallet],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
