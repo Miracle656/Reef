@@ -8,7 +8,7 @@ import type { HistoryItem } from "@/lib/wallet-data";
 import { cardStyle, useWalletTheme } from "@/lib/wallet-theme";
 import { ActivityRow, dayOf } from "@/components/activity-row";
 import { MONO, Spinner } from "@/components/ui";
-import { ScreenHeader } from "@/components/wallet-kit";
+import { NAV_SPACE, WalletNav } from "@/components/wallet-nav";
 
 const timeOf = (at: number | null) => (at === null ? "" : new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }));
 
@@ -43,10 +43,10 @@ export default function Activity() {
     <View style={{ flex: 1, backgroundColor: t.background }}>
       <StatusBar style={t.dark ? "light" : "dark"} />
       <ScrollView
-        contentContainerStyle={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: insets.bottom + 28, gap: 14 }}
+        contentContainerStyle={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: insets.bottom + NAV_SPACE, gap: 14 }}
         refreshControl={<RefreshControl tintColor={t.accent} refreshing={history.isRefetching && !history.isFetchingNextPage} onRefresh={() => void history.refetch()} />}
       >
-        <ScreenHeader t={t} title="Activity" />
+        <Text style={{ fontFamily: "Expose-Black", fontSize: 28, color: t.ink, paddingHorizontal: 4, paddingTop: 4 }}>Activity</Text>
         <View style={{ ...cardStyle(t), padding: 8 }}>
           <Text style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: 1.8, color: t.faint, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 4 }}>ALL ACTIVITY</Text>
           {history.isLoading ? (
@@ -87,6 +87,7 @@ export default function Activity() {
           ) : null}
         </View>
       </ScrollView>
+      <WalletNav />
     </View>
   );
 }

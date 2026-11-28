@@ -14,6 +14,7 @@ import { cardStyle, useWalletTheme } from "@/lib/wallet-theme";
 import { ActivityRow } from "@/components/activity-row";
 import { toast } from "@/components/toaster";
 import { MONO, Spinner } from "@/components/ui";
+import { NAV_SPACE, WalletNav } from "@/components/wallet-nav";
 import { Waves } from "@/components/waves";
 
 const ICON: Record<string, number> = { USDC: require("../assets/usdc.png"), USDSUI: require("../assets/usdc.png"), SUI: require("../assets/sui.png") };
@@ -29,7 +30,7 @@ const ICON: Record<string, number> = { USDC: require("../assets/usdc.png"), USDS
  * cashout.tsx).
  */
 export function WalletScreen() {
-  const { address, signOut } = useAuth();
+  const { address } = useAuth();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const t = useWalletTheme();
@@ -53,7 +54,7 @@ export function WalletScreen() {
     <View style={{ flex: 1, backgroundColor: t.background }}>
       <StatusBar style="light" />
       <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + NAV_SPACE }}
         refreshControl={<RefreshControl tintColor={t.accent} refreshing={balances.isRefetching} onRefresh={() => void Promise.all([balances.refetch(), history.refetch()])} />}
       >
         {/* ---- the balance, on water ---- */}
@@ -208,14 +209,9 @@ export function WalletScreen() {
             )}
           </View>
 
-          <Text onPress={signOut} style={{ textAlign: "center", fontFamily: "Expose-Bold", fontSize: 14, color: t.soft, paddingVertical: 10 }}>
-            Sign out
-          </Text>
-          <Text style={{ textAlign: "center", fontSize: 12, color: t.faint, lineHeight: 17, paddingHorizontal: 20 }}>
-            Signing out only makes this phone forget the wallet. Your passkey and your money stay where they are.
-          </Text>
         </View>
       </ScrollView>
+      <WalletNav />
     </View>
   );
 }
