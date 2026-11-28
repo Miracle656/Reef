@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { wallet } from "@umbra/core";
 import { sendErrorMessage, useWalletSend, walletClient, type PreparedSend } from "@/lib/wallet";
 import { toast } from "./toaster";
@@ -47,6 +47,31 @@ export function WalletSend({
   const [recipient, setRecipient] = useState("");
   /** the .sui name the reviewed address was looked up from, if a name was typed */
   const [toName, setToName] = useState<string | null>(null);
+  /** what the typed .sui name points to, looked up as it is typed, so a wrong name shows before Review */
+  const [lookup, setLookup] = useState<{ for: string; state: "checking" } | { for: string; state: "found"; address: string } | { for: string; state: "problem"; text: string } | null>(null);
+
+  useEffect(() => {
+    const typed = recipient.trim().toLowerCase();
+    if (!walletClient || !wallet.looksLikeName(typed)) {
+      setLookup(null);
+      return;
+    }
+    let stale = false;
+    setLookup({ for: typed, state: "checking" });
+    // a moment after the typing stops, so a half-typed name isn't looked up letter by letter
+    const wait = setTimeout(async () => {
+      try {
+        const found = await wallet.resolveRecipient(walletClient!, typed);
+        if (!stale) setLookup({ for: typed, state: "found", address: found.address });
+      } catch (e) {
+        if (!stale) setLookup({ for: typed, state: "problem", text: sendErrorMessage(e) });
+      }
+    }, 500);
+    return () => {
+      stale = true;
+      clearTimeout(wait);
+    };
+  }, [recipient]);
   const [step, setStep] = useState<Step>({ name: "form" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -247,6 +272,29 @@ export function WalletSend({
           className="mt-1.5 font-mono text-[13px]"
         />
       </label>
+      {lookup ? (
+        <p aria-live="polite" className={`mt-2 flex items-start gap-2 text-[13px] ${lookup.state === "problem" ? "text-danger" : lookup.state === "found" ? "text-ink" : "text-ink-faint"}`}>
+          {lookup.state === "checking" ? (
+            <>
+              <Spinner /> Looking up {lookup.for}…
+            </>
+          ) : lookup.state === "found" ? (
+            <>
+              <svg className="mt-0.5 h-4 w-4 shrink-0 text-[#16c784]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M20 6 9 17l-5-5" />
+              </svg>
+              <span>
+                <b className="font-bold">{lookup.for}</b> is a registered name. It points to{" "}
+                <span className="font-mono">
+                  {lookup.address.slice(0, 10)}…{lookup.address.slice(-6)}
+                </span>
+              </span>
+            </>
+          ) : (
+            lookup.text
+          )}
+        </p>
+      ) : null}
 
       {coin.gasless ? (
         <p className="mt-3 text-[13px] text-ink-soft">No network fee for {coin.symbol}. You don&apos;t need any SUI to send it.</p>
