@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, Dimensions, Image, View } from "react-native";
+import { Animated, Dimensions, Image, Text, View } from "react-native";
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 const { width, height } = Dimensions.get("window");
@@ -101,6 +101,12 @@ export function Splash({ ready, onDone }: { ready: boolean; onDone: () => void }
           THE SOCIAL LAYER OF SUI
         </Animated.Text>
       </View>
+
+      {/* who makes it, at the foot of the screen, above the reef bed */}
+      <Animated.View style={{ position: "absolute", left: 0, right: 0, bottom: height * 0.085, alignItems: "center", opacity: subOp }}>
+        <Text style={{ fontFamily: "Expose", fontSize: 13, color: "rgba(255,255,255,0.78)" }}>from</Text>
+        <Text style={{ fontFamily: "Expose-Black", fontSize: 19, letterSpacing: 0.4, color: "#ffffff", marginTop: 2 }}>Divinity Labs</Text>
+      </Animated.View>
     </Animated.View>
   );
 }

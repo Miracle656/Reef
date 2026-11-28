@@ -121,6 +121,9 @@ export function Welcome({
           <Text style={{ fontFamily: MONO, fontSize: 10, letterSpacing: 0.8, color: "rgba(255,255,255,.78)", textAlign: "center", lineHeight: 17, marginTop: 2 }}>
             No password · no seed phrase · self-custodial{"\n"}opens with your fingerprint, face or screen lock
           </Text>
+          <Text style={{ fontFamily: "Expose", fontSize: 12, color: "rgba(255,255,255,.75)", marginTop: 6 }}>
+            from <Text style={{ fontFamily: "Expose-Black", color: "#fff" }}>Divinity Labs</Text>
+          </Text>
         </View>
       ) : (
         <View style={{ width: "100%", alignItems: "center", gap: 16 }}>
