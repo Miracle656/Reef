@@ -35,6 +35,10 @@ export function WalletScreen() {
   const router = useRouter();
   const t = useWalletTheme();
   const [showAddress, setShowAddress] = useState(false);
+  // The balance card runs up behind the status bar on purpose. Once it has scrolled away, what
+  // follows must not slide under the clock: a strip of the page's own colour covers that area.
+  const [heroHeight, setHeroHeight] = useState(0);
+  const [pastHero, setPastHero] = useState(false);
 
   const balances = useBalances(address);
   const prices = usePrices();
@@ -52,13 +56,19 @@ export function WalletScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.background }}>
-      <StatusBar style="light" />
+      <StatusBar style={pastHero && !t.dark ? "dark" : "light"} />
       <ScrollView
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          const past = heroHeight > 0 && e.nativeEvent.contentOffset.y > heroHeight - insets.top - 6;
+          if (past !== pastHero) setPastHero(past);
+        }}
         contentContainerStyle={{ paddingBottom: insets.bottom + NAV_SPACE }}
         refreshControl={<RefreshControl tintColor={t.accent} refreshing={balances.isRefetching} onRefresh={() => void Promise.all([balances.refetch(), history.refetch()])} />}
       >
         {/* ---- the balance, on water ---- */}
         <LinearGradient
+          onLayout={(e) => setHeroHeight(e.nativeEvent.layout.height)}
           colors={t.hero}
           start={{ x: 0.85, y: 0 }}
           end={{ x: 0.2, y: 1 }}
@@ -211,6 +221,7 @@ export function WalletScreen() {
 
         </View>
       </ScrollView>
+      {pastHero ? <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, backgroundColor: t.background }} /> : null}
       <WalletNav />
     </View>
   );
