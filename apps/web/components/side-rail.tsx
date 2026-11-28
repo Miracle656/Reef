@@ -11,6 +11,7 @@ import { MSGS_SEEN_EVENT, readMsgsSeen } from "@/lib/msg-seen";
 import { trpc } from "@/lib/trpc";
 import { openWalletPanel } from "@/lib/wallet-nav";
 import { ComposeModal } from "./compose-modal";
+import { ReefMark } from "./reef-mark";
 import { Avatar } from "./ui";
 
 // ── icons ─────────────────────────────────────────────────────────────────────
@@ -135,7 +136,7 @@ export function SideRail() {
       <aside className="group hidden w-[74px] shrink-0 flex-col gap-1.5 self-stretch overflow-hidden rounded-[22px] border border-[color:var(--glass-border)] bg-surface-glass p-3 shadow-[var(--shadow-glass)] backdrop-blur-xl transition-[width] duration-[440ms] ease-[cubic-bezier(.22,1,.36,1)] hover:w-[238px] md:flex">
         {/* brand */}
         <Link href={social ? "/" : "/wallet"} className="mb-1 flex items-center gap-3 rounded-2xl px-1.5 py-1.5">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink text-[18px] font-black text-on-ink">R</span>
+          <ReefMark size={40} className="shrink-0" />
           <span className="reef-lbl text-[24px] font-black tracking-tight">ReeF</span>
         </Link>
 

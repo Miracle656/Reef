@@ -8,6 +8,7 @@ import { AppShell } from "@/components/app-shell";
 import { CoinIcon } from "@/components/coin-icon";
 import { CopyButton } from "@/components/copy-button";
 import { PasskeySignIn } from "@/components/passkey-sign-in";
+import { ReefMark } from "@/components/reef-mark";
 import { SignInButton } from "@/components/sign-in-button";
 import { Badge, Card, Spinner } from "@/components/ui";
 import { WalletActivity } from "@/components/wallet-activity";
@@ -188,7 +189,7 @@ export default function WalletPage() {
         <section className="reef-hero reef-rise relative overflow-hidden rounded-[34px] px-5 pb-6 pt-5" style={rise(0)}>
           <Waves />
           <div className="relative flex items-center gap-2.5">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-[16px] font-black text-[#0a2a66]">R</span>
+            <ReefMark size={40} className="shrink-0 rounded-full ring-2 ring-white/40" />
             <span className="flex min-w-0 items-center gap-1.5 rounded-full bg-white/15 py-1.5 pl-3 pr-2.5 font-mono text-[13px] font-bold backdrop-blur-md [&_button]:text-white/80">
               {address.slice(0, 6)}…{address.slice(-4)}
               <CopyButton value={address} />

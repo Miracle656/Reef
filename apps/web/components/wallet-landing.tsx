@@ -1,5 +1,6 @@
 "use client";
 
+import { ReefMark } from "./reef-mark";
 import { PasskeySignIn } from "./passkey-sign-in";
 
 /**
@@ -11,7 +12,7 @@ export function WalletLanding() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-6 py-16">
       <div className="flex items-center gap-3">
-        <span className="grid h-11 w-11 place-items-center rounded-xl bg-ink text-[20px] font-black text-on-ink">R</span>
+        <ReefMark size={44} />
         <span className="text-[26px] font-black tracking-tight">ReeF</span>
       </div>
 

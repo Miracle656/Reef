@@ -9,6 +9,7 @@ import { useSocialAccount } from "@/lib/account";
 import { umbraConfig } from "@/lib/config";
 import { trpc } from "@/lib/trpc";
 import { ComposeModal } from "./compose-modal";
+import { ReefMark } from "./reef-mark";
 import { Avatar } from "./ui";
 
 function HomeIcon({ className }: { className?: string }) {
@@ -98,7 +99,7 @@ export function BottomNav() {
       <nav className="group fixed bottom-4 top-4 z-20 hidden w-[74px] flex-col rounded-[22px] border border-[color:var(--glass-border)] bg-surface-glass p-3 shadow-[var(--shadow-glass-lg)] backdrop-blur-xl transition-[width] duration-[440ms] ease-[cubic-bezier(.22,1,.36,1)] hover:w-[238px] md:flex left-[max(1rem,calc((100vw-1200px)/2))]">
         {/* brand */}
         <Link href="/" className="mb-3 flex items-center gap-3 overflow-hidden rounded-2xl px-1.5 py-1.5">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink text-[18px] font-black text-on-ink">R</span>
+          <ReefMark size={40} className="shrink-0" />
           <span className="max-w-0 overflow-hidden whitespace-nowrap text-[22px] font-black tracking-tight opacity-0 transition-all duration-300 group-hover:max-w-[8rem] group-hover:opacity-100">ReeF</span>
         </Link>
 
