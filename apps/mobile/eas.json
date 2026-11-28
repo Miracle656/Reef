@@ -18,17 +18,34 @@
       "extends": "base",
       "developmentClient": true,
       "distribution": "internal",
-      "android": { "buildType": "apk" }
+      "android": {
+        "buildType": "apk"
+      }
     },
     "preview": {
       "extends": "base",
       "distribution": "internal",
-      "android": { "buildType": "apk" }
+      "android": {
+        "buildType": "apk"
+      }
     },
     "production": {
       "extends": "base",
       "autoIncrement": true,
-      "android": { "buildType": "apk" }
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "wallet": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUI_NETWORK": "mainnet",
+        "EXPO_PUBLIC_PASSKEY_RP_ID": "intodreef.xyz",
+        "EXPO_PUBLIC_WALLET_API_URL": "https://intodreef.xyz"
+      }
     }
   },
   "submit": {

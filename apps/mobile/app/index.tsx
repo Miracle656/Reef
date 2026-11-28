@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { buildCreatePostTx, type Post } from "@umbra/core";
 import { palette } from "@umbra/ui";
-import { INDEXER_URL, isConfigured, umbraConfig } from "@/lib/config";
+import { INDEXER_URL, WALLET_ONLY, isConfigured, umbraConfig } from "@/lib/config";
 import { useAuth } from "@/lib/auth";
 import { useGasless } from "@/lib/gasless";
 import { pickImage, uploadImage, type PickedImage } from "@/lib/media";
@@ -15,9 +15,11 @@ import { Button, Field, Spinner } from "@/components/ui";
 import { PostCard } from "@/components/post-card";
 import { BottomNav } from "@/components/bottom-nav";
 import { Welcome } from "@/components/welcome";
+import { WalletScreen } from "@/components/wallet-screen";
 import { useUnreadNotifications } from "@/lib/notifications";
 
-export default function Home() {
+/** The full (testnet) app's home: the feed. */
+function Home() {
   const { address, configured, signIn, signOut, loading } = useAuth();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -149,4 +151,15 @@ export default function Home() {
       <BottomNav />
     </View>
   );
+}
+
+/** The wallet build's home: sign in with a passkey, then the wallet. Nothing here calls the (testnet) indexer. */
+function WalletHome() {
+  const { address, loading, createWallet, openWallet } = useAuth();
+  if (!address) return <Welcome onGoogle={() => undefined} loading={loading} configured passkey={{ create: createWallet, open: openWallet }} />;
+  return <WalletScreen />;
+}
+
+export default function Index() {
+  return WALLET_ONLY ? <WalletHome /> : <Home />;
 }

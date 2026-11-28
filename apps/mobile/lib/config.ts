@@ -1,10 +1,26 @@
 import Constants from "expo-constants";
-import { parseSponsorMode, testnetConfig, type SuiNetwork, type UmbraConfig } from "@umbra/core";
+import { parseSponsorMode, testnetConfig, wallet, type SuiNetwork, type UmbraConfig } from "@umbra/core";
 
 const PACKAGE_ID = process.env.EXPO_PUBLIC_UMBRA_PACKAGE_ID ?? "0x0";
 const REGISTRY_ID = process.env.EXPO_PUBLIC_UMBRA_REGISTRY_ID ?? "0x0";
 
 export const NETWORK: SuiNetwork = (process.env.EXPO_PUBLIC_SUI_NETWORK as SuiNetwork) ?? "testnet";
+/**
+ * On mainnet the app is the wallet alone, as on the web (repo CLAUDE.md D-13):
+ * no feed, no indexer, and people sign in with a passkey instead of Google.
+ * EXPO_PUBLIC_WALLET_ONLY=1 shows the same thing on testnet, with test money.
+ */
+export const WALLET_ONLY = NETWORK === "mainnet" || process.env.EXPO_PUBLIC_WALLET_ONLY === "1";
+/** The wallet's coins and node, when this build is the wallet. */
+export const walletConfig = WALLET_ONLY ? wallet.walletConfig(NETWORK === "mainnet" ? "mainnet" : "testnet") : null;
+/** The web address ReeF passkeys belong to. Must match the web wallet's, or they are different wallets. */
+export const PASSKEY_RP_ID = process.env.EXPO_PUBLIC_PASSKEY_RP_ID ?? "intodreef.xyz";
+/** The web wallet: prices and history are read from its API, and what the phone can't do yet opens there. */
+export const WALLET_API_URL = process.env.EXPO_PUBLIC_WALLET_API_URL ?? "https://intodreef.xyz";
+
+/** Development only: an address to show the wallet screens for without signing in (see lib/auth.tsx). */
+export const WALLET_PREVIEW = /^0x[0-9a-fA-F]{64}$/.test(process.env.EXPO_PUBLIC_WALLET_PREVIEW ?? "") ? process.env.EXPO_PUBLIC_WALLET_PREVIEW!.toLowerCase() : null;
+
 /** Address that owns uploaded Walrus blobs so the indexer can renew them (#7). */
 const WALRUS_BLOB_OWNER = process.env.EXPO_PUBLIC_WALRUS_BLOB_OWNER || undefined;
 export const umbraConfig: UmbraConfig = testnetConfig(PACKAGE_ID, REGISTRY_ID, { walrusBlobOwner: WALRUS_BLOB_OWNER });

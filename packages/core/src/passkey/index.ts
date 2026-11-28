@@ -18,6 +18,7 @@ import { PasskeyKeypair, PasskeyPublicKey, findCommonPublicKey, type PasskeyProv
 import { fromBase64, toBase64 } from "@mysten/sui/utils";
 
 export type { PasskeyProvider };
+export { publicKeyFromAttestation } from "./attestation";
 
 /** What the app remembers about a passkey wallet. None of it is secret. */
 export interface PasskeyWallet {
