@@ -13,6 +13,7 @@ import { Button, Card } from "@/components/ui";
 import { forgetCashoutSessions } from "@/lib/cashout";
 import { PASSKEY_RECOVERY, WALLET_ONLY, walletConfig } from "@/lib/config";
 import { passkeyWallet, usePasskeyWallet } from "@/lib/passkey-wallet";
+import { useTheme } from "@/lib/theme";
 
 /** Settings for the full testnet app: recovery passkey, linked wallets, Google sign-out. */
 function SocialSettings({ mounted }: { mounted: boolean }) {
@@ -36,7 +37,7 @@ function SocialSettings({ mounted }: { mounted: boolean }) {
 /** One line of the profile list: what it is, a word about it, and where it goes. */
 function Row({ title, hint, children, ...props }: { title: string; hint: string; children: React.ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button type="button" className="lift flex w-full items-center justify-between gap-4 rounded-[22px] border-2 border-ink bg-surface px-5 py-4 text-left" {...props}>
+    <button type="button" className="lift flex w-full items-center justify-between gap-4 rounded-[22px] border-2 border-ink dark:border-white/10 bg-surface px-5 py-4 text-left" {...props}>
       <span className="min-w-0">
         <span className="block text-[16px] font-bold leading-tight">{title}</span>
         <span className="mt-0.5 block text-[13px] text-ink-soft">{hint}</span>
@@ -53,6 +54,7 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
   const wallet = usePasskeyWallet();
   const router = useRouter();
   const [passkeyOpen, setPasskeyOpen] = useState(false);
+  const theme = useTheme();
 
   if (!mounted) return <AppShell title="Profile">{null}</AppShell>;
   if (!wallet) {
@@ -77,7 +79,7 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
   return (
     <AppShell title="Profile">
       <div className="mx-auto max-w-xl space-y-3 pb-4">
-        <div className="relative overflow-hidden rounded-[26px] border-2 border-ink bg-ink p-5 text-on-ink">
+        <div className="relative overflow-hidden rounded-[26px] border-2 border-ink dark:border-white/10 bg-ink p-5 text-on-ink dark:bg-surface dark:text-ink">
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
               <p className="text-[22px] font-black leading-tight tracking-tight">Your wallet</p>
@@ -97,7 +99,7 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
 
         <div className="grid grid-cols-3 gap-3">
           {facts.map(([big, small]) => (
-            <div key={small} className="rounded-[22px] border-2 border-ink bg-surface px-2 py-3 text-center">
+            <div key={small} className="rounded-[22px] border-2 border-ink dark:border-white/10 bg-surface px-2 py-3 text-center">
               <p className="text-[17px] font-black leading-tight">{big}</p>
               <p className="mt-0.5 text-xs text-ink-soft">{small}</p>
             </div>
@@ -121,6 +123,12 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
             </p>
           </Card>
         ) : null}
+
+        <Row title={theme.dark ? "Light mode" : "Dark mode"} hint="How the wallet looks on this device" onClick={theme.toggle}>
+          <svg {...icon}>
+            <path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" />
+          </svg>
+        </Row>
 
         <Row title="Cash out" hint="Naira, to your bank account" onClick={() => router.push("/wallet?open=cashout")}>
           <svg {...icon}>
@@ -172,7 +180,7 @@ function CopyAddress({ value }: { value: string }) {
           /* clipboard blocked */
         }
       }}
-      className="mt-3 inline-flex h-9 items-center gap-2 rounded-full bg-[color:color-mix(in_srgb,var(--on-ink)_16%,transparent)] px-4 text-sm font-bold"
+      className="mt-3 inline-flex h-9 items-center gap-2 rounded-full bg-white/15 px-4 text-sm font-bold"
     >
       {copied ? "Copied" : "Copy"}
     </button>

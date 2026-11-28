@@ -215,14 +215,14 @@ export function MobileNav() {
         aria-label={it.label}
         aria-current={it.active ? "page" : undefined}
         className={`grid h-11 w-11 shrink-0 place-items-center rounded-full transition-colors [&>svg]:h-[21px] [&>svg]:w-[21px] ${
-          it.active ? "bg-surface text-ink" : "text-on-ink opacity-70 hover:opacity-100"
+          it.active ? "bg-surface text-ink dark:bg-background" : "text-on-ink opacity-70 hover:opacity-100 dark:text-ink"
         }`}
       >
         {it.icon}
       </Link>
     );
     return (
-      <nav className="fixed inset-x-3 bottom-4 z-30 mx-auto flex w-fit items-center gap-3 rounded-full bg-ink p-2 shadow-[var(--glass-shadow-lg)] md:hidden">
+      <nav className="fixed inset-x-3 bottom-4 z-30 mx-auto flex w-fit items-center gap-3 rounded-full bg-ink p-2 shadow-[var(--glass-shadow-lg)] dark:border dark:border-white/10 dark:bg-surface-muted md:hidden">
         {home ? tab(home) : null}
         <button
           type="button"
