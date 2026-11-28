@@ -1,20 +1,25 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { wallet, type activity } from "@umbra/core";
 import { Spinner } from "./ui";
 
-/** The wallet's recent history from /api/activity. */
+type Wire = Omit<activity.ActivityItem, "changes"> & { changes: { symbol: string; decimals: number; amount: string }[] };
+
+/** The wallet's history from /api/activity, a page at a time (newest first). */
 function useActivity(address: string, network: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ["wallet-activity", network, address],
     staleTime: 15_000,
     refetchInterval: 45_000,
-    queryFn: async (): Promise<activity.ActivityItem[]> => {
-      const res = await fetch(`/api/activity?owner=${address}`);
+    initialPageParam: null as string | null,
+    getNextPageParam: (last: { older: string | null }) => last.older,
+    queryFn: async ({ pageParam }): Promise<{ items: activity.ActivityItem[]; older: string | null }> => {
+      const res = await fetch(`/api/activity?owner=${address}${pageParam ? `&before=${encodeURIComponent(pageParam)}` : ""}`);
       if (!res.ok) throw new Error("History can't be read right now.");
-      const body = (await res.json()) as { items: (Omit<activity.ActivityItem, "changes"> & { changes: { symbol: string; decimals: number; amount: string }[] })[] };
-      return body.items.map((i) => ({ ...i, changes: i.changes.map((c) => ({ ...c, amount: BigInt(c.amount) })) }));
+      const body = (await res.json()) as { items: Wire[]; older?: string | null };
+      return { items: body.items.map((i) => ({ ...i, changes: i.changes.map((c) => ({ ...c, amount: BigInt(c.amount) })) })), older: body.older ?? null };
     },
   });
 }
@@ -68,14 +73,25 @@ const amountText = (c: activity.ActivityChange, hidden: boolean) => {
 };
 
 /** "Activity": what came in, what went out, what was swapped. Each line opens its receipt on the public explorer. */
-export function WalletActivity({ address, config, hidden }: { address: string; config: wallet.WalletConfig; hidden: boolean }) {
+/**
+ * `preview` is how many lines the wallet home shows, with a link to the page that has all of it.
+ */
+export function WalletActivity({ address, config, hidden, preview }: { address: string; config: wallet.WalletConfig; hidden: boolean; preview?: number }) {
   const history = useActivity(address, config.network);
   // A transaction that only cost its fee moved no money worth a line.
-  const items = (history.data ?? []).filter((i) => i.kind !== "fee").slice(0, 12);
+  const all = (history.data?.pages ?? []).flatMap((p) => p.items).filter((i) => i.kind !== "fee");
+  const items = preview ? all.slice(0, preview) : all;
 
   return (
     <div id="activity" className="wtile rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-2">
-      <p className="px-3 pb-1 pt-3 font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">Activity</p>
+      <div className="flex items-center justify-between px-3 pb-1 pt-3">
+        <p className="font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">{preview ? "Activity" : "All activity"}</p>
+        {preview && all.length > 0 ? (
+          <Link href="/wallet/activity" className="text-[13px] font-bold text-accent hover:underline">
+            See all
+          </Link>
+        ) : null}
+      </div>
       {history.isLoading ? (
         <div className="flex items-center gap-2 p-4 text-sm text-ink-faint">
           <Spinner /> Loading your history…
@@ -124,6 +140,21 @@ export function WalletActivity({ address, config, hidden }: { address: string; c
           );
         })
       )}
+      {!preview && items.length > 0 ? (
+        history.hasNextPage ? (
+          <button
+            type="button"
+            onClick={() => history.fetchNextPage()}
+            disabled={history.isFetchingNextPage}
+            className="mx-auto my-2 flex h-11 items-center gap-2 rounded-full bg-surface-muted px-6 text-sm font-bold disabled:opacity-60"
+          >
+            {history.isFetchingNextPage ? <Spinner /> : null}
+            {history.isFetchingNextPage ? "Loading…" : "Show older"}
+          </button>
+        ) : (
+          <p className="px-3 py-3 text-center text-xs text-ink-faint">That is everything.</p>
+        )
+      ) : null}
     </div>
   );
 }

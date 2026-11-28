@@ -1,5 +1,5 @@
 /**
- * GET /api/activity?owner=0x…: the wallet's recent history (money in, money
+ * GET /api/activity?owner=0x…[&before=cursor]: the wallet's history, a page at a time (money in, money
  * out, swaps), newest first.
  *
  *   kind is in | out | swap | fee | cashout (a send to one of this wallet's own cash-out addresses)
@@ -30,17 +30,22 @@ export async function GET(request: Request) {
   } catch {
     return Response.json({ error: "owner must be a Sui address" }, { status: 400, headers: NO_STORE });
   }
+  // Where an older page starts: an opaque cursor the service handed out earlier.
+  const before = new URL(request.url).searchParams.get("before");
+  if (before !== null && !/^[A-Za-z0-9+/=_-]{1,400}$/.test(before)) {
+    return Response.json({ error: "before isn't a cursor" }, { status: 400, headers: NO_STORE });
+  }
   try {
-    const [read, deposits] = await Promise.all([
-      activity.readActivity(walletConfig, owner, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) }),
+    const [page, deposits] = await Promise.all([
+      activity.readActivityPage(walletConfig, owner, { before, signal: AbortSignal.timeout(READ_TIMEOUT_MS) }),
       // Which sends were cash-outs. History still shows (as plain sends) if this can't be read.
       getCashout()
         .then((c) => (c.ok ? c.service.depositAddresses(owner) : []))
         .catch(() => [] as string[]),
     ]);
-    const items = activity.markCashouts(read, deposits);
+    const items = activity.markCashouts(page.items, deposits);
     const body = items.map((i) => ({ ...i, changes: i.changes.map((c) => ({ ...c, amount: c.amount.toString() })) }));
-    return Response.json({ items: body }, { headers: KEEP });
+    return Response.json({ items: body, older: page.older }, { headers: KEEP });
   } catch (e) {
     console.error("[activity] couldn't read history:", e instanceof Error ? e.message : e);
     return Response.json({ error: "History can't be read right now." }, { status: 502, headers: NO_STORE });

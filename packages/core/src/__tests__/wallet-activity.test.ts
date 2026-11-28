@@ -79,4 +79,23 @@ describe("a wallet's history", () => {
     const broken = (async () => new Response(JSON.stringify({ errors: [{ message: "busy" }] }))) as unknown as typeof fetch;
     await expect(activity.readActivity(mainnet, ME, { fetch: broken })).rejects.toThrow(/busy/);
   });
+
+  it("reads history a page at a time, handing back where the older page starts", async () => {
+    const asked: unknown[] = [];
+    const node = { ...tx(FRIEND, [change(ME, "USDC", "1000000")]), digest: "P1" };
+    const answer = (pageInfo: object) =>
+      (async (_url: unknown, init?: { body?: unknown }) => {
+        asked.push(JSON.parse(String(init?.body)).variables);
+        return new Response(JSON.stringify({ data: { transactions: { pageInfo, nodes: [node] } } }));
+      }) as unknown as typeof fetch;
+    const first = await activity.readActivityPage(mainnet, ME, { fetch: answer({ startCursor: "CUR", hasPreviousPage: true }) });
+    expect(first.older).toBe("CUR");
+    expect(first.items.map((i) => i.digest)).toEqual(["P1"]);
+    const lastPage = await activity.readActivityPage(mainnet, ME, { before: "CUR", fetch: answer({ startCursor: "X", hasPreviousPage: false }) });
+    expect(lastPage.older).toBeNull();
+    expect(asked).toEqual([
+      { owner: ME, last: 20, before: null },
+      { owner: ME, last: 20, before: "CUR" },
+    ]);
+  });
 });

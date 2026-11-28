@@ -111,29 +111,53 @@ export function markCashouts(items: ActivityItem[], depositAddresses: readonly s
   return items.map((i) => (i.kind === "out" && i.counterparty && known.has(i.counterparty) ? { ...i, kind: "cashout" as const } : i));
 }
 
-const QUERY = `query Activity($owner: SuiAddress!, $last: Int!) {
-  transactions(last: $last, filter: { affectedAddress: $owner }) {
+const QUERY = `query Activity($owner: SuiAddress!, $last: Int!, $before: String) {
+  transactions(last: $last, before: $before, filter: { affectedAddress: $owner }) {
+    pageInfo { startCursor hasPreviousPage }
     nodes { digest sender { address } effects { status timestamp balanceChanges { nodes { owner { address } amount coinType { repr } } } } }
   }
 }`;
 
-/** The last few things that happened to `owner`'s coins, newest first. Throws if the service can't be read. */
-export async function readActivity(config: WalletConfig, owner: string, options: { limit?: number; signal?: AbortSignal; fetch?: typeof fetch } = {}): Promise<ActivityItem[]> {
+export interface ActivityPage {
+  /** newest first */
+  items: ActivityItem[];
+  /** pass as `before` to read the page of older history; null when there is none */
+  older: string | null;
+}
+
+/**
+ * One page of what happened to `owner`'s coins, newest first, and where the
+ * page before it starts. Throws if the service can't be read.
+ */
+export async function readActivityPage(
+  config: WalletConfig,
+  owner: string,
+  options: { limit?: number; before?: string | null; signal?: AbortSignal; fetch?: typeof fetch } = {},
+): Promise<ActivityPage> {
   const address = normalizeSuiAddress(owner);
   // The service allows only so many balance lookups per request: 20 transactions fit.
   const last = Math.min(Math.max(options.limit ?? 20, 1), 20);
   const res = await (options.fetch ?? fetch)(`https://graphql.${config.network}.sui.io/graphql`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query: QUERY, variables: { owner: address, last } }),
+    body: JSON.stringify({ query: QUERY, variables: { owner: address, last, before: options.before ?? null } }),
     signal: options.signal,
   });
   if (!res.ok) throw new Error(`activity: the service answered ${res.status}`);
-  const body = (await res.json()) as { data?: { transactions?: { nodes?: RawActivity[] | null } | null } | null; errors?: { message?: string }[] };
-  const nodes = body.data?.transactions?.nodes;
-  if (!nodes) throw new Error(`activity: ${body.errors?.[0]?.message ?? "no answer"}`);
-  return nodes
+  const body = (await res.json()) as {
+    data?: { transactions?: { pageInfo?: { startCursor?: string | null; hasPreviousPage?: boolean | null } | null; nodes?: RawActivity[] | null } | null } | null;
+    errors?: { message?: string }[];
+  };
+  const page = body.data?.transactions;
+  if (!page?.nodes) throw new Error(`activity: ${body.errors?.[0]?.message ?? "no answer"}`);
+  const items = page.nodes
     .map((n) => activityFrom(n, address, config.coins))
     .filter((a): a is ActivityItem => a !== null)
     .reverse();
+  return { items, older: page.pageInfo?.hasPreviousPage && page.pageInfo.startCursor ? page.pageInfo.startCursor : null };
+}
+
+/** The last few things that happened to `owner`'s coins, newest first. Throws if the service can't be read. */
+export async function readActivity(config: WalletConfig, owner: string, options: { limit?: number; signal?: AbortSignal; fetch?: typeof fetch } = {}): Promise<ActivityItem[]> {
+  return (await readActivityPage(config, owner, options)).items;
 }

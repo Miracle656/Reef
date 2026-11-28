@@ -102,7 +102,7 @@ function useNav() {
   const msgUnread = useUnreadMessages(social ? account?.address : undefined);
   const profileHref = profile.data ? `/u/${profile.data.handle}` : "/onboarding";
   const walletOnlyItems: Item[] = [
-    { href: "/wallet", label: "Home", active: pathname.startsWith("/wallet"), icon: <HomeIcon /> },
+    { href: "/wallet", label: "Home", active: pathname.startsWith("/wallet") && !pathname.startsWith("/wallet/activity"), icon: <HomeIcon /> },
     { href: "/settings", label: "Profile", active: pathname.startsWith("/settings"), icon: <UserIcon /> },
   ];
   if (!social) return { account, profile, profileHref, items: walletOnlyItems, social };
@@ -224,7 +224,14 @@ export function MobileNav() {
     return (
       <nav className="fixed inset-x-3 bottom-4 z-30 mx-auto flex w-fit items-center gap-3 rounded-full bg-ink p-2 shadow-[var(--glass-shadow-lg)] dark:bg-surface-muted dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_18px_40px_-12px_rgba(0,0,0,0.9)] md:hidden">
         {home ? tab(home) : null}
-        <Link href="/wallet#activity" aria-label="Activity" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-on-ink opacity-70 transition-colors hover:opacity-100 dark:text-ink">
+        <Link
+          href="/wallet/activity"
+          aria-label="Activity"
+          aria-current={pathname.startsWith("/wallet/activity") ? "page" : undefined}
+          className={`grid h-11 w-11 shrink-0 place-items-center rounded-full transition-colors ${
+            pathname.startsWith("/wallet/activity") ? "bg-surface text-ink dark:bg-background" : "text-on-ink opacity-70 hover:opacity-100 dark:text-ink"
+          }`}
+        >
           <svg className="h-[21px] w-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z" />
             <path d="M9 8h6M9 12h6" />

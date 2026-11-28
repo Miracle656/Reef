@@ -344,7 +344,7 @@ export default function WalletPage() {
         </div>
 
         <div className="reef-rise" style={rise(4)}>
-          <WalletActivity address={address} config={walletConfig} hidden={hidden} />
+          <WalletActivity address={address} config={walletConfig} hidden={hidden} preview={4} />
         </div>
 
         <p className="px-1 text-xs text-ink-faint">
