@@ -1,25 +1,23 @@
 import { useState } from "react";
-import { Image, Linking, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Image, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { wallet, type activity } from "@umbra/core";
+import { wallet } from "@umbra/core";
 import { useAuth } from "@/lib/auth";
 import { walletConfig } from "@/lib/config";
 import { useBalances, useHistory, usePrices } from "@/lib/wallet-data";
 import { cardStyle, useWalletTheme } from "@/lib/wallet-theme";
+import { ActivityRow } from "@/components/activity-row";
 import { toast } from "@/components/toaster";
 import { MONO, Spinner } from "@/components/ui";
 import { Waves } from "@/components/waves";
 
 const ICON: Record<string, number> = { USDC: require("../assets/usdc.png"), USDSUI: require("../assets/usdc.png"), SUI: require("../assets/sui.png") };
 
-const TITLE: Record<activity.ActivityKind, string> = { in: "Received", out: "Sent", swap: "Swapped", fee: "Network fee", cashout: "Cashed out" };
-const TINT: Record<activity.ActivityKind, string> = { in: "#16c784", out: "#ff8a5b", swap: "#18c2c2", fee: "#9a9aa6", cashout: "#ffd166" };
-const GLYPH: Record<activity.ActivityKind, keyof typeof Ionicons.glyphMap> = { in: "arrow-down", out: "arrow-up", swap: "swap-horizontal", fee: "remove", cashout: "business" };
 
 /**
  * The wallet on a phone: the balance on moving water, the coins, the address to
@@ -39,7 +37,7 @@ export function WalletScreen() {
 
   const balances = useBalances(address);
   const prices = usePrices();
-  const history = useHistory(address);
+  const history = useHistory(address, 4);
 
   if (!address || !walletConfig) return null;
   const value = balances.data ? wallet.walletValue(balances.data, prices.data) : null;
@@ -156,7 +154,7 @@ export function WalletScreen() {
               (balances.data ?? []).map((b) => {
                 const worth = b.coin.stable ? (b.total * 1_000_000n) / 10n ** BigInt(b.coin.decimals) : value?.priced[b.coin.symbol];
                 return (
-                  <View key={b.coin.symbol} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingVertical: 11 }}>
+                  <Pressable key={b.coin.symbol} onPress={() => router.push(`/coin/${b.coin.symbol.toLowerCase()}` as never)} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingVertical: 11 }}>
                     <View style={{ width: 44, height: 44 }}>
                       <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
                         <Image source={ICON[b.coin.symbol]} style={b.coin.symbol === "SUI" ? { width: 26, height: 26, resizeMode: "contain" } : { width: 44, height: 44 }} />
@@ -178,7 +176,8 @@ export function WalletScreen() {
                         {wallet.formatAmount(b.total, b.coin.decimals, b.coin.stable ? 2 : 4)} {b.coin.symbol}
                       </Text>
                     </View>
-                  </View>
+                    <Ionicons name="chevron-forward" size={16} color={t.faint} />
+                  </Pressable>
                 );
               })
             )}
@@ -186,7 +185,12 @@ export function WalletScreen() {
 
           {/* ---- history ---- */}
           <View style={{ ...cardStyle(t), padding: 8 }}>
-            <Text style={label}>ACTIVITY</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+              <Text style={label}>ACTIVITY</Text>
+              <Text onPress={() => router.push("/activity" as never)} style={{ fontFamily: "Expose-Bold", fontSize: 13, color: t.accent, paddingHorizontal: 12, paddingTop: 10 }}>
+                See all
+              </Text>
+            </View>
             {history.isLoading ? (
               <View style={{ padding: 16 }}>
                 <Spinner />
@@ -198,34 +202,9 @@ export function WalletScreen() {
             ) : (history.data ?? []).length === 0 ? (
               <Text style={{ padding: 14, fontSize: 13.5, color: t.soft }}>Nothing yet. Payments you get, send or swap will show up here.</Text>
             ) : (
-              (history.data ?? []).map((item) => {
-                const first = item.changes[0];
-                const amount = first ? BigInt(first.amount) : 0n;
-                return (
-                  <Pressable
-                    key={item.digest}
-                    onPress={() => void Linking.openURL(wallet.explorerTxUrl(walletConfig!.network, item.digest))}
-                    style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingVertical: 11 }}
-                  >
-                    <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: TINT[item.kind], alignItems: "center", justifyContent: "center" }}>
-                      <Ionicons name={GLYPH[item.kind]} size={20} color="#15151a" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontFamily: "Expose-Bold", fontSize: 16, color: t.ink }}>{TITLE[item.kind]}</Text>
-                      <Text style={{ fontSize: 12, color: t.faint }}>
-                        {item.kind === "cashout" ? "To your bank · " : ""}
-                        {item.at ? new Date(item.at).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : ""}
-                      </Text>
-                    </View>
-                    {first ? (
-                      <Text style={{ fontFamily: "Expose-Bold", fontSize: 15, color: amount > 0n ? "#16c784" : t.ink }}>
-                        {amount < 0n ? "−" : "+"}
-                        {wallet.formatAmount(amount < 0n ? -amount : amount, first.decimals, first.symbol === "SUI" ? 4 : 2)} {first.symbol}
-                      </Text>
-                    ) : null}
-                  </Pressable>
-                );
-              })
+              (history.data ?? []).map((item) => (
+                <ActivityRow key={item.digest} t={t} item={item} detail={item.at ? new Date(item.at).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : ""} />
+              ))
             )}
           </View>
 
