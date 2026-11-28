@@ -40,10 +40,10 @@ export default function Activity() {
   const items = (history.data?.pages ?? []).flatMap((p) => p.items).filter((i) => i.kind !== "fee");
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.background }}>
+    <View style={{ flex: 1, backgroundColor: t.background, paddingTop: insets.top }}>
       <StatusBar style={t.dark ? "light" : "dark"} />
       <ScrollView
-        contentContainerStyle={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: insets.bottom + NAV_SPACE, gap: 14 }}
+        contentContainerStyle={{ paddingTop: 10, paddingHorizontal: 16, paddingBottom: insets.bottom + NAV_SPACE, gap: 14 }}
         refreshControl={<RefreshControl tintColor={t.accent} refreshing={history.isRefetching && !history.isFetchingNextPage} onRefresh={() => void history.refetch()} />}
       >
         <Text style={{ fontFamily: "Expose-Black", fontSize: 28, color: t.ink, paddingHorizontal: 4, paddingTop: 4 }}>Activity</Text>

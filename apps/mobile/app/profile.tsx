@@ -54,9 +54,9 @@ export default function Profile() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.background }}>
+    <View style={{ flex: 1, backgroundColor: t.background, paddingTop: insets.top }}>
       <StatusBar style={t.dark ? "light" : "dark"} />
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 14, paddingHorizontal: 16, paddingBottom: insets.bottom + NAV_SPACE, gap: 12 }}>
+      <ScrollView contentContainerStyle={{ paddingTop: 14, paddingHorizontal: 16, paddingBottom: insets.bottom + NAV_SPACE, gap: 12 }}>
         <Text style={{ fontFamily: "Expose-Black", fontSize: 28, color: t.ink, paddingHorizontal: 4 }}>Profile</Text>
 
         <View style={{ borderRadius: 26, padding: 20, backgroundColor: t.dark ? "#121214" : "#15151a", borderWidth: t.dark ? 1 : 0, borderColor: t.cardBorder }}>
