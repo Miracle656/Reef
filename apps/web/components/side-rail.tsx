@@ -222,8 +222,14 @@ export function MobileNav() {
       </Link>
     );
     return (
-      <nav className="fixed inset-x-3 bottom-4 z-30 mx-auto flex w-fit items-center gap-3 rounded-full bg-ink p-2 shadow-[var(--glass-shadow-lg)] dark:border dark:border-white/10 dark:bg-surface-muted md:hidden">
+      <nav className="fixed inset-x-3 bottom-4 z-30 mx-auto flex w-fit items-center gap-3 rounded-full bg-ink p-2 shadow-[var(--glass-shadow-lg)] dark:bg-surface-muted dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_18px_40px_-12px_rgba(0,0,0,0.9)] md:hidden">
         {home ? tab(home) : null}
+        <Link href="/wallet#activity" aria-label="Activity" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-on-ink opacity-70 transition-colors hover:opacity-100 dark:text-ink">
+          <svg className="h-[21px] w-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z" />
+            <path d="M9 8h6M9 12h6" />
+          </svg>
+        </Link>
         <button
           type="button"
           onClick={() => openWalletPanel("send", pathname, (href) => router.push(href))}

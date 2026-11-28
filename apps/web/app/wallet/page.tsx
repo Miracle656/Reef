@@ -9,6 +9,7 @@ import { CopyButton } from "@/components/copy-button";
 import { PasskeySignIn } from "@/components/passkey-sign-in";
 import { SignInButton } from "@/components/sign-in-button";
 import { Badge, Card, Spinner } from "@/components/ui";
+import { WalletActivity } from "@/components/wallet-activity";
 import { WalletCashout } from "@/components/wallet-cashout";
 import { WalletReceive } from "@/components/wallet-receive";
 import { WalletSend } from "@/components/wallet-send";
@@ -86,15 +87,15 @@ function EyeIcon({ off }: { off: boolean }) {
 function Rings({ className }: { className: string }) {
   return (
     <span aria-hidden className={`pointer-events-none absolute grid place-items-center ${className}`}>
-      <span className="absolute h-44 w-44 rounded-full border border-current opacity-[0.12]" />
-      <span className="absolute h-32 w-32 rounded-full border border-current opacity-[0.16]" />
-      <span className="absolute h-20 w-20 rounded-full border border-current opacity-20" />
-      <span className="absolute h-9 w-9 rounded-full border border-current opacity-25" />
+      <span className="absolute h-44 w-44 rounded-full border-2 border-current opacity-[0.10]" />
+      <span className="absolute h-32 w-32 rounded-full border-2 border-current opacity-[0.16]" />
+      <span className="absolute h-20 w-20 rounded-full border-2 border-current opacity-[0.24]" />
+      <span className="absolute h-9 w-9 rounded-full border-2 border-current opacity-[0.32]" />
     </span>
   );
 }
 
-const TILE = "lift relative overflow-hidden rounded-[26px] border-2 border-ink dark:border-white/10 text-left disabled:pointer-events-none disabled:opacity-50";
+const TILE = "lift relative overflow-hidden rounded-[26px] wtile border-2 border-ink text-left disabled:pointer-events-none disabled:opacity-50";
 
 /** One of the small action tiles: a round icon on top, the name underneath. */
 function Tile({
@@ -254,7 +255,7 @@ export default function WalletPage() {
         </div>
 
         {/* ---- the balance ---- */}
-        <div className="relative overflow-hidden rounded-[26px] border-2 border-ink dark:border-white/10 bg-accent p-5 text-on-accent dark:bg-surface dark:text-ink">
+        <div className="relative overflow-hidden rounded-[26px] wtile border-2 border-ink wglow-blue bg-accent p-5 text-on-accent dark:bg-surface dark:text-ink">
           <Rings className="-right-6 top-1/2 h-0 w-0 -translate-x-16 dark:text-accent" />
           <div className="relative flex items-start justify-between gap-3">
             <button type="button" onClick={toggleHidden} aria-pressed={hidden} className="flex items-center gap-2 text-sm font-medium opacity-90 hover:opacity-100">
@@ -263,7 +264,7 @@ export default function WalletPage() {
             <button
               type="button"
               onClick={() => toggle("receive")}
-              className="lift inline-flex h-9 items-center gap-1.5 rounded-full border-2 border-ink dark:border-white/10 bg-surface px-3.5 text-sm font-bold text-ink"
+              className="lift inline-flex h-9 items-center gap-1.5 rounded-full wtile border-2 border-ink bg-surface px-3.5 text-sm font-bold text-ink"
             >
               <PlusIcon /> Add
             </button>
@@ -309,7 +310,7 @@ export default function WalletPage() {
             onClick={() => toggle("send")}
             aria-expanded={panel === "send"}
             disabled={!balances.data}
-            className={`${TILE} col-span-3 flex min-h-[196px] flex-col justify-between bg-ink p-5 text-on-ink dark:bg-surface dark:text-ink ${panel === "send" ? "ring-4 ring-[color:color-mix(in_srgb,var(--accent)_45%,transparent)]" : ""}`}
+            className={`${TILE} col-span-3 flex min-h-[196px] wglow-blue-low flex-col justify-between bg-ink p-5 text-on-ink dark:bg-surface dark:text-ink ${panel === "send" ? "ring-4 ring-[color:color-mix(in_srgb,var(--accent)_45%,transparent)]" : ""}`}
           >
             <Rings className="right-12 top-1/2 h-0 w-0 dark:text-accent" />
             <span className="relative grid h-11 w-11 place-items-center rounded-full bg-accent text-on-accent">
@@ -324,13 +325,13 @@ export default function WalletPage() {
             <Tile
               label="Receive"
               icon={<ArrowDown />}
-              tone="bg-[color:color-mix(in_srgb,var(--coral)_38%,var(--surface))] text-ink dark:bg-[color:color-mix(in_srgb,var(--coral)_16%,var(--surface))]"
+              tone="bg-[color:color-mix(in_srgb,var(--coral)_38%,var(--surface))] text-ink wglow-coral dark:bg-surface"
               chip="bg-coral text-[#15151a]"
               active={panel === "receive"}
               onClick={() => toggle("receive")}
             />
             {canSwap ? (
-              <Tile label="Swap" icon={<SwapIcon />} tone="bg-surface text-ink" chip="bg-aqua text-[#15151a]" active={panel === "swap"} onClick={() => toggle("swap")} />
+              <Tile label="Swap" icon={<SwapIcon />} tone="bg-surface text-ink wglow-aqua" chip="bg-aqua text-[#15151a]" active={panel === "swap"} onClick={() => toggle("swap")} />
             ) : null}
           </div>
         </div>
@@ -341,7 +342,7 @@ export default function WalletPage() {
             onClick={() => toggle("cashout")}
             aria-expanded={panel === "cashout"}
             disabled={!balances.data}
-            className={`${TILE} flex w-full items-center justify-between gap-4 bg-coral p-5 text-[#15151a] dark:bg-[color:color-mix(in_srgb,var(--coral)_20%,var(--surface))] dark:text-ink ${panel === "cashout" ? "ring-4 ring-[color:color-mix(in_srgb,var(--accent)_45%,transparent)]" : ""}`}
+            className={`${TILE} flex w-full items-center justify-between gap-4 bg-coral p-5 text-[#15151a] wglow-coral dark:bg-surface dark:text-ink ${panel === "cashout" ? "ring-4 ring-[color:color-mix(in_srgb,var(--accent)_45%,transparent)]" : ""}`}
           >
             <span className="block">
               <span className="block text-[22px] font-black leading-tight tracking-tight">Cash out</span>
@@ -372,7 +373,7 @@ export default function WalletPage() {
         </div>
 
         {/* ---- what is in the wallet ---- */}
-        <div className="rounded-[26px] border-2 border-ink dark:border-white/10 bg-surface p-2">
+        <div className="rounded-[26px] wtile border-2 border-ink bg-surface p-2">
           <div className="flex items-end justify-between px-3 pb-1 pt-3">
             <p className="text-xs font-bold uppercase tracking-wide text-ink-faint">Your coins</p>
             {test ? <Badge>Test money</Badge> : null}
@@ -405,6 +406,8 @@ export default function WalletPage() {
             })
           )}
         </div>
+
+        <WalletActivity address={address} config={walletConfig} hidden={hidden} />
 
         <p className="px-1 text-xs text-ink-faint">
           <a href={wallet.explorerAddressUrl(walletConfig.network, address)} target="_blank" rel="noreferrer" className="hover:underline">

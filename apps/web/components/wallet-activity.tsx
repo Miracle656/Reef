@@ -1,0 +1,109 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { wallet, type activity } from "@umbra/core";
+import { Spinner } from "./ui";
+
+/** The wallet's recent history from /api/activity. */
+function useActivity(address: string, network: string) {
+  return useQuery({
+    queryKey: ["wallet-activity", network, address],
+    staleTime: 15_000,
+    refetchInterval: 45_000,
+    queryFn: async (): Promise<activity.ActivityItem[]> => {
+      const res = await fetch(`/api/activity?owner=${address}`);
+      if (!res.ok) throw new Error("History can't be read right now.");
+      const body = (await res.json()) as { items: (Omit<activity.ActivityItem, "changes"> & { changes: { symbol: string; decimals: number; amount: string }[] })[] };
+      return body.items.map((i) => ({ ...i, changes: i.changes.map((c) => ({ ...c, amount: BigInt(c.amount) })) }));
+    },
+  });
+}
+
+const TITLE: Record<activity.ActivityKind, string> = { in: "Received", out: "Sent", swap: "Swapped", fee: "Network fee" };
+const CHIP: Record<activity.ActivityKind, string> = {
+  in: "bg-[#16c784] text-[#04240f]",
+  out: "bg-coral text-[#15151a]",
+  swap: "bg-aqua text-[#15151a]",
+  fee: "bg-surface-muted text-ink-soft",
+};
+const PATH: Record<activity.ActivityKind, string> = {
+  in: "M12 5v14M6 13l6 6 6-6",
+  out: "M12 19V5M6 11l6-6 6 6",
+  swap: "M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7",
+  fee: "M5 12h14",
+};
+
+const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+
+function when(at: number | null): string {
+  if (at === null) return "";
+  const mins = Math.floor((Date.now() - at) / 60_000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins} min ago`;
+  if (mins < 24 * 60) return `${Math.floor(mins / 60)} hr ago`;
+  return new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+const amountText = (c: activity.ActivityChange, hidden: boolean) => {
+  const size = c.amount < 0n ? -c.amount : c.amount;
+  // small SUI amounts (fees) need more places than dollars do
+  const places = c.symbol === "SUI" ? 4 : 2;
+  return `${c.amount < 0n ? "−" : "+"}${hidden ? "••••" : wallet.formatAmount(size, c.decimals, places)} ${c.symbol}`;
+};
+
+/** "Activity": what came in, what went out, what was swapped. Each line opens its receipt on the public explorer. */
+export function WalletActivity({ address, config, hidden }: { address: string; config: wallet.WalletConfig; hidden: boolean }) {
+  const history = useActivity(address, config.network);
+  // A transaction that only cost its fee moved no money worth a line.
+  const items = (history.data ?? []).filter((i) => i.kind !== "fee").slice(0, 12);
+
+  return (
+    <div id="activity" className="wtile rounded-[26px] border-2 border-ink bg-surface p-2">
+      <p className="px-3 pb-1 pt-3 text-xs font-bold uppercase tracking-wide text-ink-faint">Activity</p>
+      {history.isLoading ? (
+        <div className="flex items-center gap-2 p-4 text-sm text-ink-faint">
+          <Spinner /> Loading your history…
+        </div>
+      ) : history.isError ? (
+        <p className="p-4 text-sm text-ink-soft">
+          Your history can&apos;t be read right now. Your money isn&apos;t affected.{" "}
+          <button type="button" className="font-semibold underline" onClick={() => history.refetch()}>
+            Try again
+          </button>
+        </p>
+      ) : items.length === 0 ? (
+        <p className="p-4 text-sm text-ink-soft">Nothing yet. Payments you get, send or swap will show up here.</p>
+      ) : (
+        items.map((item) => {
+          const [first, second] = item.changes;
+          return (
+            <a
+              key={item.digest}
+              href={wallet.explorerTxUrl(config.network, item.digest)}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-3 rounded-2xl px-3 py-3 transition-colors hover:bg-[color:color-mix(in_srgb,var(--ink)_5%,transparent)]"
+            >
+              <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${CHIP[item.kind]}`}>
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d={PATH[item.kind]} />
+                </svg>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] font-bold leading-tight">{TITLE[item.kind]}</span>
+                <span className="block truncate text-xs text-ink-faint">
+                  {item.counterparty ? `${item.kind === "in" ? "From" : "To"} ${short(item.counterparty)} · ` : ""}
+                  {when(item.at)}
+                </span>
+              </span>
+              <span className="text-right">
+                {first ? <span className={`block text-[15px] font-bold leading-tight ${first.amount > 0n ? "text-[#16c784]" : ""}`}>{amountText(first, hidden)}</span> : null}
+                {second ? <span className="block font-mono text-xs text-ink-faint">{amountText(second, hidden)}</span> : null}
+              </span>
+            </a>
+          );
+        })
+      )}
+    </div>
+  );
+}
