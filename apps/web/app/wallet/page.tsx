@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { wallet } from "@umbra/core";
 import { AppShell } from "@/components/app-shell";
 import { CoinIcon } from "@/components/coin-icon";
@@ -12,29 +12,14 @@ import { ReefMark } from "@/components/reef-mark";
 import { SignInButton } from "@/components/sign-in-button";
 import { Badge, Card, Spinner } from "@/components/ui";
 import { WalletActivity } from "@/components/wallet-activity";
-import { Sheet, Spark, Waves, useCountUp, useSuiDay } from "@/components/wallet-home";
-import { WalletCashout } from "@/components/wallet-cashout";
-import { WalletReceive } from "@/components/wallet-receive";
-import { WalletSend } from "@/components/wallet-send";
+import { Spark, Waves, useCountUp, useSuiDay } from "@/components/wallet-home";
 import { useCashoutInfo } from "@/lib/cashout";
 import { useTheme } from "@/lib/theme";
 import { SIGN_IN, walletConfig } from "@/lib/config";
 import { useUsdPrices, useWalletBalances, useWalletOwner } from "@/lib/wallet";
-import { WALLET_OPEN_EVENT, type WalletPanel } from "@/lib/wallet-nav";
+import type { WalletPanel } from "@/lib/wallet-nav";
 
 const HIDE_KEY = "reef:wallet:hide-balance";
-
-// The swap screen brings the DeepBook SDK with it, so it is fetched only when opened.
-const WalletSwap = dynamic(() => import("@/components/wallet-swap").then((m) => m.WalletSwap), {
-  ssr: false,
-  loading: () => (
-    <Card className="p-5">
-      <div className="flex items-center gap-2 text-sm text-ink-faint">
-        <Spinner /> Loading…
-      </div>
-    </Card>
-  ),
-});
 
 const stroke = { fill: "none", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round" } as const;
 function ArrowDown() {
@@ -79,12 +64,10 @@ function EyeIcon({ off }: { off: boolean }) {
   );
 }
 
-type Panel = WalletPanel | null;
-
 export default function WalletPage() {
   // The signed-in account lives in the browser: render wallet state after mount.
   const [mounted, setMounted] = useState(false);
-  const [panel, setPanel] = useState<Panel>(null);
+  const router = useRouter();
   const [hidden, setHidden] = useState(false);
   const theme = useTheme();
 
@@ -95,19 +78,14 @@ export default function WalletPage() {
     } catch {
       /* private window: the balance just shows */
     }
-    // The bottom bar's middle button opens a panel: by ?open= from another page, by an event on this one.
-    const fromUrl = new URLSearchParams(window.location.search).get("open");
-    if (fromUrl === "send" || fromUrl === "receive" || fromUrl === "swap" || fromUrl === "cashout") {
-      setPanel(fromUrl);
-      // take only `open` back out of the address bar, leaving anything else there
-      const rest = new URLSearchParams(window.location.search);
-      rest.delete("open");
-      window.history.replaceState(null, "", window.location.pathname + (rest.size ? `?${rest}` : ""));
+    // Old links opened an action with ?open=; each action is a page now.
+    const params = new URLSearchParams(window.location.search);
+    const wanted = params.get("open");
+    if (wanted === "send" || wanted === "receive" || wanted === "swap" || wanted === "cashout") {
+      params.delete("open");
+      router.replace(`/wallet/${wanted}${params.size ? `?${params}` : ""}`);
     }
-    const onOpen = (e: Event) => setPanel((e as CustomEvent<WalletPanel>).detail);
-    window.addEventListener(WALLET_OPEN_EVENT, onOpen);
-    return () => window.removeEventListener(WALLET_OPEN_EVENT, onOpen);
-  }, []);
+  }, [router]);
 
   const { address, viewOnly } = useWalletOwner();
   const balances = useWalletBalances(address);
@@ -173,7 +151,8 @@ export default function WalletPage() {
     );
   }
 
-  const close = () => setPanel(null);
+  // Each action has its own page. (The development preview's ?as= rides along.)
+  const open = (action: WalletPanel) => router.push(`/wallet/${action}${viewOnly ? window.location.search : ""}`);
   const day = suiDay.data;
   const dayMove = day && day.length > 1 ? ((day[day.length - 1]![1] - day[0]![1]) / day[0]![1]) * 100 : null;
   const rate = cashoutOn?.rate ?? null;
@@ -241,10 +220,10 @@ export default function WalletPage() {
           ) : null}
 
           <div className="relative mt-7 grid grid-cols-2 gap-2.5">
-            <button type="button" onClick={() => setPanel("receive")} className="lift inline-flex h-14 items-center justify-center gap-2 rounded-full bg-white text-[16px] font-black text-[#0b0b0f]">
+            <button type="button" onClick={() => open("receive")} className="lift inline-flex h-14 items-center justify-center gap-2 rounded-full bg-white text-[16px] font-black text-[#0b0b0f]">
               <ArrowDown /> Receive
             </button>
-            <button type="button" onClick={() => setPanel("send")} disabled={!balances.data} className="lift inline-flex h-14 items-center justify-center gap-2 rounded-full bg-[#0b0b0f] text-[16px] font-black text-white disabled:opacity-60">
+            <button type="button" onClick={() => open("send")} disabled={!balances.data} className="lift inline-flex h-14 items-center justify-center gap-2 rounded-full bg-[#0b0b0f] text-[16px] font-black text-white disabled:opacity-60">
               <SendIcon /> Send
             </button>
           </div>
@@ -262,7 +241,7 @@ export default function WalletPage() {
           {cashoutOn ? (
             <button
               type="button"
-              onClick={() => setPanel("cashout")}
+              onClick={() => open("cashout")}
               disabled={!balances.data}
               className={`reef-rise wtile lift relative flex min-h-[168px] flex-col justify-between overflow-hidden rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-4 text-left ${canSwap ? "" : "col-span-2"}`}
               style={rise(1)}
@@ -286,7 +265,7 @@ export default function WalletPage() {
           {canSwap ? (
             <button
               type="button"
-              onClick={() => setPanel("swap")}
+              onClick={() => open("swap")}
               className={`reef-rise wtile lift relative flex min-h-[168px] flex-col justify-between overflow-hidden rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-4 text-left ${cashoutOn ? "" : "col-span-2"}`}
               style={rise(2)}
             >
@@ -355,29 +334,6 @@ export default function WalletPage() {
         </p>
       </div>
 
-      {/* ---- every action opens in a sheet ---- */}
-      <Sheet open={panel !== null} onClose={close} label={panel ?? "panel"}>
-        {panel === "receive" ? <WalletReceive address={address} config={walletConfig} /> : null}
-        {panel === "send" && balances.data ? <WalletSend address={address} config={walletConfig} balances={balances.data} viewOnly={viewOnly} /> : null}
-        {panel === "swap" && balances.data && canSwap ? (
-          <WalletSwap address={address} config={walletConfig} balances={balances.data} price={prices.data?.SUI} viewOnly={viewOnly} />
-        ) : null}
-        {panel === "cashout" && balances.data && cashoutOn ? (
-          <WalletCashout
-            address={address}
-            config={walletConfig}
-            balances={balances.data}
-            info={cashoutOn}
-            viewOnly={viewOnly}
-            onSwap={canSwap && suiHeld > 0n ? () => setPanel("swap") : undefined}
-          />
-        ) : null}
-        {panel !== null && panel !== "receive" && !balances.data ? (
-          <div className="flex items-center gap-2 p-5 text-sm text-ink-faint">
-            <Spinner /> Loading your wallet…
-          </div>
-        ) : null}
-      </Sheet>
     </AppShell>
   );
 }

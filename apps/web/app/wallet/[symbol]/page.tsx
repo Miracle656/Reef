@@ -193,7 +193,7 @@ export default function CoinPage() {
           {actions.map((a) => (
             <Link
               key={a}
-              href={`/wallet?open=${a}`}
+              href={`/wallet/${a}`}
               className="wtile lift flex flex-col items-center gap-2 rounded-[22px] border border-[color:var(--glass-border)] bg-surface px-2 py-4 text-sm font-bold"
             >
               <svg className="h-5 w-5 text-accent" viewBox="0 0 24 24" {...stroke}>

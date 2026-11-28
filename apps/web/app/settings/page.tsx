@@ -130,7 +130,7 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
           </svg>
         </Row>
 
-        <Row title="Cash out" hint="Naira, to your bank account" onClick={() => router.push("/wallet?open=cashout")}>
+        <Row title="Cash out" hint="Naira, to your bank account" onClick={() => router.push("/wallet/cashout")}>
           <svg {...icon}>
             <path d="M5 12h14M13 6l6 6-6 6" />
           </svg>
