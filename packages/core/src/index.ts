@@ -21,6 +21,8 @@ export * from "./auth/sponsor-client";
 
 // wallet on the value network: balances + gasless stablecoin transfers
 export * as wallet from "./wallet/index";
+// a wallet's recent history, read from Sui's public GraphQL service
+export * as activity from "./wallet/activity";
 // swap SUI for USDC on DeepBook (pulls in the DeepBook SDK: load it lazily in apps)
 export * as swap from "./wallet/swap";
 

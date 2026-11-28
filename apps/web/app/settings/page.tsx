@@ -37,7 +37,7 @@ function SocialSettings({ mounted }: { mounted: boolean }) {
 /** One line of the profile list: what it is, a word about it, and where it goes. */
 function Row({ title, hint, children, ...props }: { title: string; hint: string; children: React.ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button type="button" className="lift flex w-full items-center justify-between gap-4 rounded-[22px] border-2 border-ink dark:border-white/10 bg-surface px-5 py-4 text-left" {...props}>
+    <button type="button" className="lift flex w-full items-center justify-between gap-4 rounded-[22px] wtile border-2 border-ink bg-surface px-5 py-4 text-left" {...props}>
       <span className="min-w-0">
         <span className="block text-[16px] font-bold leading-tight">{title}</span>
         <span className="mt-0.5 block text-[13px] text-ink-soft">{hint}</span>
@@ -79,7 +79,7 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
   return (
     <AppShell title="Profile">
       <div className="mx-auto max-w-xl space-y-3 pb-4">
-        <div className="relative overflow-hidden rounded-[26px] border-2 border-ink dark:border-white/10 bg-ink p-5 text-on-ink dark:bg-surface dark:text-ink">
+        <div className="relative overflow-hidden rounded-[26px] wtile border-2 border-ink wglow-blue bg-ink p-5 text-on-ink dark:bg-surface dark:text-ink">
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
               <p className="text-[22px] font-black leading-tight tracking-tight">Your wallet</p>
@@ -99,7 +99,7 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
 
         <div className="grid grid-cols-3 gap-3">
           {facts.map(([big, small]) => (
-            <div key={small} className="rounded-[22px] border-2 border-ink dark:border-white/10 bg-surface px-2 py-3 text-center">
+            <div key={small} className="rounded-[22px] wtile border-2 border-ink bg-surface px-2 py-3 text-center">
               <p className="text-[17px] font-black leading-tight">{big}</p>
               <p className="mt-0.5 text-xs text-ink-soft">{small}</p>
             </div>

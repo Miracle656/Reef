@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { activity, wallet } from "../index";
+
+const ME = "0x" + "a".repeat(64);
+const FRIEND = "0x" + "b".repeat(64);
+const POOL = "0x" + "c".repeat(64);
+const mainnet = wallet.walletConfig("mainnet");
+const type = (symbol: string) => mainnet.coins.find((c) => c.symbol === symbol)!.type;
+const change = (address: string, symbol: string, amount: string) => ({ owner: { address }, amount, coinType: { repr: type(symbol) } });
+const tx = (sender: string, changes: ReturnType<typeof change>[], status = "SUCCESS"): activity.RawActivity => ({
+  digest: "D1",
+  sender: { address: sender },
+  effects: { status, timestamp: "2026-11-28T00:11:33.025Z", balanceChanges: { nodes: changes } },
+});
+const read = (raw: activity.RawActivity) => activity.activityFrom(raw, ME, mainnet.coins);
+
+describe("a wallet's history", () => {
+  it("shows money that came in, and who sent it", () => {
+    const got = read(tx(FRIEND, [change(ME, "USDC", "5000000"), change(FRIEND, "USDC", "-5000000")]));
+    expect(got).toMatchObject({ kind: "in", counterparty: FRIEND, at: Date.parse("2026-11-28T00:11:33.025Z") });
+    expect(got!.changes).toEqual([{ symbol: "USDC", decimals: 6, amount: 5_000_000n }]);
+  });
+
+  it("shows money sent, who got it, and leaves the fee out", () => {
+    const got = read(tx(ME, [change(ME, "USDC", "-2500000"), change(ME, "SUI", "-1200000"), change(FRIEND, "USDC", "2500000")]));
+    expect(got).toMatchObject({ kind: "out", counterparty: FRIEND });
+    expect(got!.changes).toEqual([{ symbol: "USDC", decimals: 6, amount: -2_500_000n }]);
+  });
+
+  it("shows SUI sent as SUI sent, fee and all", () => {
+    const got = read(tx(ME, [change(ME, "SUI", "-1001200000"), change(FRIEND, "SUI", "1000000000")]));
+    expect(got).toMatchObject({ kind: "out", counterparty: FRIEND });
+    expect(got!.changes[0]!.amount).toBe(-1_001_200_000n);
+  });
+
+  it("shows a swap as one line: what came in first, then what was paid", () => {
+    const got = read(tx(ME, [change(ME, "SUI", "-1405062000"), change(ME, "USDC", "896500"), change(POOL, "SUI", "1400350000")]));
+    expect(got).toMatchObject({ kind: "swap", counterparty: null });
+    expect(got!.changes.map((c) => [c.symbol, c.amount])).toEqual([
+      ["USDC", 896_500n],
+      ["SUI", -1_405_062_000n],
+    ]);
+  });
+
+  it("calls a transaction that only cost its fee a fee", () => {
+    expect(read(tx(ME, [change(ME, "SUI", "-1200000")]))).toMatchObject({ kind: "fee", counterparty: null });
+  });
+
+  it("names nobody when the money went to more than one address", () => {
+    const got = read(tx(ME, [change(ME, "USDC", "-3000000"), change(FRIEND, "USDC", "1000000"), change(POOL, "USDC", "2000000")]));
+    expect(got).toMatchObject({ kind: "out", counterparty: null });
+  });
+
+  it("leaves out what failed, what moved nothing of ours, and coins the wallet doesn't list", () => {
+    expect(read(tx(FRIEND, [change(ME, "USDC", "5000000")], "FAILURE"))).toBeNull();
+    expect(read(tx(FRIEND, [change(FRIEND, "USDC", "-5000000"), change(POOL, "USDC", "5000000")]))).toBeNull();
+    expect(read(tx(FRIEND, [{ owner: { address: ME }, amount: "7", coinType: { repr: "0x2::other::COIN" } }]))).toBeNull();
+    expect(read({ digest: "D2" })).toBeNull();
+    // a number that isn't one is skipped, not thrown on
+    expect(read(tx(FRIEND, [{ owner: { address: ME }, amount: "lots", coinType: { repr: type("USDC") } }]))).toBeNull();
+  });
+
+  it("reads the service's answer newest first", async () => {
+    const older = { ...tx(FRIEND, [change(ME, "USDC", "1000000")]), digest: "OLD" };
+    const newer = { ...tx(FRIEND, [change(ME, "USDC", "2000000")]), digest: "NEW" };
+    const fake = (async () => new Response(JSON.stringify({ data: { transactions: { nodes: [older, newer] } } }))) as unknown as typeof fetch;
+    const got = await activity.readActivity(mainnet, ME, { fetch: fake });
+    expect(got.map((a) => a.digest)).toEqual(["NEW", "OLD"]);
+    const broken = (async () => new Response(JSON.stringify({ errors: [{ message: "busy" }] }))) as unknown as typeof fetch;
+    await expect(activity.readActivity(mainnet, ME, { fetch: broken })).rejects.toThrow(/busy/);
+  });
+});
