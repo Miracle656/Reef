@@ -1,26 +1,31 @@
+import { useId } from "react";
+
+const DROP = "M0,-98 C10,-80 38,-62 38,-40 A38 38 0 1 1 -38,-40 C-38,-62 -10,-80 0,-98 Z";
+
 /**
- * ReeF's mark: water over a reef, with a coral sun. Drawn here so it is sharp
- * at any size and needs no image file. Used wherever a round badge stood in
- * with the letter R.
+ * ReeF's mark from the brand kit: four drops turned around a centre. The same
+ * drawing as apps/mobile/assets/brand/reef-mark-*.svg, inline so it is sharp at
+ * any size. `tone` is the brand's "ocean" gradient, plain white (on colour), or
+ * whatever the text colour is.
  */
-export function ReefMark({ size = 40, className = "" }: { size?: number; className?: string }) {
+export function ReefMark({ size = 40, tone = "ocean", className = "" }: { size?: number; tone?: "ocean" | "white" | "current"; className?: string }) {
+  const id = useId();
+  const fill = tone === "ocean" ? `url(#${id})` : tone === "white" ? "#ffffff" : "currentColor";
   return (
-    <svg width={size} height={size} viewBox="0 0 40 40" className={className} role="img" aria-label="ReeF">
-      <defs>
-        <linearGradient id="reef-mark-sea" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#0a84ff" />
-          <stop offset="1" stopColor="#0a3fae" />
-        </linearGradient>
-        <clipPath id="reef-mark-round">
-          <circle cx="20" cy="20" r="20" />
-        </clipPath>
-      </defs>
-      <g clipPath="url(#reef-mark-round)">
-        <rect width="40" height="40" fill="url(#reef-mark-sea)" />
-        <circle cx="28.5" cy="11.5" r="4.2" fill="#ff8a5b" />
-        {/* two swells: the near one light, the far one mint */}
-        <path d="M-2 22c4.5-5 9-5 13.5 0s9 5 13.5 0 9-5 13.5 0 4 3 4 3V44H-2z" fill="#7cfcd8" opacity="0.55" />
-        <path d="M-2 28c4.5-4.5 9-4.5 13.5 0s9 4.500 13.5 0 9-4.5 13.5 0 4 3 4 3V44H-2z" fill="#ffffff" />
+    <svg width={size} height={size} viewBox="-100 -100 200 200" className={className} role="img" aria-label="ReeF">
+      {tone === "ocean" ? (
+        <defs>
+          <linearGradient id={id} x1="0" y1="0" x2="0.9" y2="1">
+            <stop offset="0" stopColor="#7CFCD8" />
+            <stop offset="0.5" stopColor="#18C2C2" />
+            <stop offset="1" stopColor="#0A84FF" />
+          </linearGradient>
+        </defs>
+      ) : null}
+      <g fill={fill}>
+        {[0, 90, 180, 270].map((turn) => (
+          <path key={turn} d={DROP} transform={`rotate(${turn})`} />
+        ))}
       </g>
     </svg>
   );

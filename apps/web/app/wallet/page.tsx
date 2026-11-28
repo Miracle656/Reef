@@ -189,7 +189,7 @@ export default function WalletPage() {
         <section className="reef-hero reef-rise relative overflow-hidden rounded-[34px] px-5 pb-6 pt-5" style={rise(0)}>
           <Waves />
           <div className="relative flex items-center gap-2.5">
-            <ReefMark size={40} className="shrink-0 rounded-full ring-2 ring-white/40" />
+            <ReefMark size={36} tone="white" className="shrink-0" />
             <span className="flex min-w-0 items-center gap-1.5 rounded-full bg-white/15 py-1.5 pl-3 pr-2.5 font-mono text-[13px] font-bold backdrop-blur-md [&_button]:text-white/80">
               {address.slice(0, 6)}…{address.slice(-4)}
               <CopyButton value={address} />
