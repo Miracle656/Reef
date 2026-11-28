@@ -60,6 +60,16 @@ describe("a wallet's history", () => {
     expect(read(tx(FRIEND, [{ owner: { address: ME }, amount: "lots", coinType: { repr: type("USDC") } }]))).toBeNull();
   });
 
+  it("calls a send to one of the wallet's cash-out addresses a cash-out", () => {
+    const sent = read(tx(ME, [change(ME, "USDC", "-4990000"), change(POOL, "USDC", "4990000")]))!;
+    const got = read(tx(FRIEND, [change(ME, "USDC", "5000000")]))!;
+    expect(activity.markCashouts([sent, got], [POOL.toUpperCase().replace("0X", "0x")]).map((i) => i.kind)).toEqual(["cashout", "in"]);
+    // a send to anyone else stays a send, and money coming from a deposit address isn't a cash-out
+    expect(activity.markCashouts([sent], [FRIEND])[0]!.kind).toBe("out");
+    expect(activity.markCashouts([got], [FRIEND])[0]!.kind).toBe("in");
+    expect(activity.markCashouts([sent], [])[0]!.kind).toBe("out");
+  });
+
   it("reads the service's answer newest first", async () => {
     const older = { ...tx(FRIEND, [change(ME, "USDC", "1000000")]), digest: "OLD" };
     const newer = { ...tx(FRIEND, [change(ME, "USDC", "2000000")]), digest: "NEW" };
