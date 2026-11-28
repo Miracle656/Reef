@@ -6,6 +6,7 @@ import { cashout, wallet } from "@umbra/core";
 import { activeOrder, CashoutApiError, CashoutLockedError, formatNgn, useCashoutApi, type CashoutInfo } from "@/lib/cashout";
 import { sendErrorMessage, useWalletSend, type PreparedSend } from "@/lib/wallet";
 import { toast } from "./toaster";
+import { BankPicker } from "./bank-picker";
 import { Badge, Button, Card, Input, Spinner } from "./ui";
 
 type LiveInfo = Extract<CashoutInfo, { available: true }>;
@@ -562,24 +563,15 @@ export function WalletCashout({
 
       {/* ---- where to ---- */}
       <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-ink-faint">Pay to</p>
-      <div className="mt-2 grid gap-3 sm:grid-cols-2">
-        <select
-          aria-label="Bank"
+      <div className="mt-2 grid gap-3">
+        <BankPicker
           value={bankCode}
-          onChange={(e) => {
-            setBankCode(e.target.value);
+          onChange={(code) => {
+            setBankCode(code);
             setAccount(null);
             changed();
           }}
-          className="h-11 w-full rounded-2xl border border-[color:var(--glass-border)] bg-surface-glass px-4 text-[15px] text-ink backdrop-blur-xl focus:outline-none focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--accent)_45%,transparent)]"
-        >
-          <option value="">Choose a bank</option>
-          {cashout.BANKS.map((b) => (
-            <option key={b.code} value={b.code}>
-              {b.name}
-            </option>
-          ))}
-        </select>
+        />
         <Input
           inputMode="numeric"
           autoComplete="off"

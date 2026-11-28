@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { wallet } from "@umbra/core";
 import { AppShell } from "@/components/app-shell";
 import { CoinIcon } from "@/components/coin-icon";
@@ -148,7 +149,10 @@ export default function WalletPage() {
     const fromUrl = new URLSearchParams(window.location.search).get("open");
     if (fromUrl === "send" || fromUrl === "receive" || fromUrl === "swap" || fromUrl === "cashout") {
       setPanel(fromUrl);
-      window.history.replaceState(null, "", window.location.pathname);
+      // take only `open` back out of the address bar, leaving anything else there
+      const rest = new URLSearchParams(window.location.search);
+      rest.delete("open");
+      window.history.replaceState(null, "", window.location.pathname + (rest.size ? `?${rest}` : ""));
     }
     const onOpen = (e: Event) => setPanel((e as CustomEvent<WalletPanel>).detail);
     window.addEventListener(WALLET_OPEN_EVENT, onOpen);
@@ -387,7 +391,7 @@ export default function WalletPage() {
               const each = b.coin.symbol === "SUI" ? prices.data?.SUI : undefined;
               const worth = b.coin.stable ? (b.total * 1_000_000n) / 10n ** BigInt(b.coin.decimals) : value?.priced[b.coin.symbol];
               return (
-                <div key={b.coin.symbol} className="flex items-center gap-3 rounded-2xl px-3 py-3">
+                <Link key={b.coin.symbol} href={`/wallet/${b.coin.symbol.toLowerCase()}`} className="flex items-center gap-3 rounded-2xl px-3 py-3 transition-colors hover:bg-[color:color-mix(in_srgb,var(--ink)_5%,transparent)]">
                   <CoinIcon symbol={b.coin.symbol} />
                   <div className="min-w-0 flex-1">
                     <p className="text-[16px] font-bold leading-tight">{b.coin.name}</p>
@@ -401,7 +405,7 @@ export default function WalletPage() {
                       {mask(wallet.formatAmount(b.total, b.coin.decimals, b.coin.stable ? 2 : 4))} {b.coin.symbol}
                     </p>
                   </div>
-                </div>
+                </Link>
               );
             })
           )}
