@@ -8,7 +8,7 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { wallet, type activity } from "@umbra/core";
 import { useAuth } from "@/lib/auth";
-import { WALLET_API_URL, walletConfig } from "@/lib/config";
+import { walletConfig } from "@/lib/config";
 import { useBalances, useHistory, usePrices } from "@/lib/wallet-data";
 import { cardStyle, useWalletTheme } from "@/lib/wallet-theme";
 import { toast } from "@/components/toaster";
@@ -27,8 +27,8 @@ const GLYPH: Record<activity.ActivityKind, keyof typeof Ionicons.glyphMap> = { i
  * intodreef.xyz (the same passkey gives the same address). Light or dark with
  * the phone.
  *
- * Send is a screen here (app/send.tsx). Swap and cash-out open the web wallet
- * until they are built for the phone.
+ * Send, Swap and Cash out are screens of their own (app/send.tsx, swap.tsx,
+ * cashout.tsx).
  */
 export function WalletScreen() {
   const { address, signOut } = useAuth();
@@ -121,21 +121,21 @@ export function WalletScreen() {
             </View>
           ) : null}
 
-          {/* ---- what isn't on the phone yet ---- */}
+          {/* ---- swap and cash out: screens of their own ---- */}
           <View style={{ flexDirection: "row", gap: 12 }}>
             {(
               [
-                ["Swap", "SUI to dollars", "swap-horizontal", "/wallet/swap", "#18c2c2"],
-                ["Cash out", "Naira, to your bank", "business-outline", "/wallet/cashout", "#ff8a5b"],
+                ["Swap", "SUI to dollars", "swap-horizontal", "/swap", "#18c2c2"],
+                ["Cash out", "Naira, to your bank", "business-outline", "/cashout", "#ff8a5b"],
               ] as const
             ).map(([title, hint, glyph, path, tint]) => (
-              <Pressable key={title} onPress={() => void Linking.openURL(`${WALLET_API_URL}${path}`)} style={{ ...cardStyle(t), flex: 1, padding: 14, gap: 10 }}>
+              <Pressable key={title} onPress={() => router.push(path as never)} style={{ ...cardStyle(t), flex: 1, padding: 14, gap: 10 }}>
                 <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: tint, alignItems: "center", justifyContent: "center" }}>
                   <Ionicons name={glyph} size={18} color="#15151a" />
                 </View>
                 <View>
                   <Text style={{ fontFamily: "Expose-Black", fontSize: 16, color: t.ink }}>{title}</Text>
-                  <Text style={{ fontSize: 12, color: t.soft, marginTop: 2 }}>{hint} · opens the web wallet</Text>
+                  <Text style={{ fontSize: 12, color: t.soft, marginTop: 2 }}>{hint}</Text>
                 </View>
               </Pressable>
             ))}

@@ -6,6 +6,7 @@ import { passkey } from "@umbra/core";
 import { GOOGLE_CLIENT_ID, NETWORK, OAUTH_REDIRECT_URL, WALLET_ONLY, WALLET_PREVIEW, isAuthConfigured, walletConfig } from "./config";
 import { enokiFlow } from "./enoki";
 import { passkeyMessage, passkeysSupported, walletPasskeyProvider } from "./passkey";
+import { forgetCashoutSessions } from "./wallet-actions";
 import { walletClient } from "./wallet-client";
 
 /** Where the phone remembers which passkey wallet is open. Nothing in it is secret. */
@@ -89,7 +90,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refresh]);
 
   const signOut = useCallback(async () => {
-    if (WALLET_ONLY) await SecureStore.deleteItemAsync(WALLET_KEY).catch(() => undefined);
+    if (WALLET_ONLY) {
+      await SecureStore.deleteItemAsync(WALLET_KEY).catch(() => undefined);
+      forgetCashoutSessions();
+    }
     else await enokiFlow.logout();
     setPasskeyWallet(null);
     setAddress(null);
