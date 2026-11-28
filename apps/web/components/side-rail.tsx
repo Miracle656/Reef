@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { walrus } from "@umbra/core";
 import { useSignedInAddress } from "@/lib/account";
 import { umbraConfig, WALLET_NETWORK, WALLET_ONLY } from "@/lib/config";
 import { MSGS_SEEN_EVENT, readMsgsSeen } from "@/lib/msg-seen";
 import { trpc } from "@/lib/trpc";
+import { openWalletPanel } from "@/lib/wallet-nav";
 import { ComposeModal } from "./compose-modal";
 import { Avatar } from "./ui";
 
@@ -101,8 +102,8 @@ function useNav() {
   const msgUnread = useUnreadMessages(social ? account?.address : undefined);
   const profileHref = profile.data ? `/u/${profile.data.handle}` : "/onboarding";
   const walletOnlyItems: Item[] = [
-    { href: "/wallet", label: "Wallet", active: pathname.startsWith("/wallet"), icon: <WalletIcon /> },
-    { href: "/settings", label: "Settings", active: pathname.startsWith("/settings"), icon: <GearIcon /> },
+    { href: "/wallet", label: "Home", active: pathname.startsWith("/wallet"), icon: <HomeIcon /> },
+    { href: "/settings", label: "Profile", active: pathname.startsWith("/settings"), icon: <UserIcon /> },
   ];
   if (!social) return { account, profile, profileHref, items: walletOnlyItems, social };
   const items: Item[] = [
@@ -202,14 +203,39 @@ export function MobileNav() {
   const { account, profile, profileHref, items, social } = useNav();
   const [composeOpen, setComposeOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const pathname = usePathname();
+  const router = useRouter();
   if (!account) return null;
   if (!social) {
-    // Mainnet: just the wallet's own destinations.
+    // Mainnet: the wallet's two places, with the thing people come to do in the middle.
+    const [home, me] = items;
+    const tab = (it: Item) => (
+      <Link
+        href={it.href}
+        aria-label={it.label}
+        aria-current={it.active ? "page" : undefined}
+        className={`grid h-11 w-11 shrink-0 place-items-center rounded-full transition-colors [&>svg]:h-[21px] [&>svg]:w-[21px] ${
+          it.active ? "bg-surface text-ink dark:bg-background" : "text-on-ink opacity-70 hover:opacity-100 dark:text-ink"
+        }`}
+      >
+        {it.icon}
+      </Link>
+    );
     return (
-      <nav className="fixed inset-x-3 bottom-4 z-30 mx-auto flex max-w-[12rem] items-center justify-around rounded-full border border-[color:var(--glass-border)] bg-surface-glass px-3 py-2 shadow-[var(--shadow-glass-lg)] backdrop-blur-xl md:hidden">
-        {items.map((it) => (
-          <MobilePill key={it.label} {...it} />
-        ))}
+      <nav className="fixed inset-x-3 bottom-4 z-30 mx-auto flex w-fit items-center gap-3 rounded-full bg-ink p-2 shadow-[var(--glass-shadow-lg)] dark:border dark:border-white/10 dark:bg-surface-muted md:hidden">
+        {home ? tab(home) : null}
+        <button
+          type="button"
+          onClick={() => openWalletPanel("send", pathname, (href) => router.push(href))}
+          className="lift inline-flex h-11 items-center gap-2 rounded-full bg-accent px-6 text-[15px] font-bold text-on-accent"
+        >
+          <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M21 3 10.5 13.5" />
+            <path d="M21 3l-6.5 18-4-7.5L3 9.5 21 3z" />
+          </svg>
+          Send
+        </button>
+        {me ? tab(me) : null}
       </nav>
     );
   }

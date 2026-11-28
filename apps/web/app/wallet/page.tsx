@@ -1,20 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { wallet } from "@umbra/core";
 import { AppShell } from "@/components/app-shell";
+import { CoinIcon } from "@/components/coin-icon";
+import { CopyButton } from "@/components/copy-button";
 import { PasskeySignIn } from "@/components/passkey-sign-in";
 import { SignInButton } from "@/components/sign-in-button";
-import { Badge, Button, Card, Spinner } from "@/components/ui";
+import { Badge, Card, Spinner } from "@/components/ui";
 import { WalletCashout } from "@/components/wallet-cashout";
 import { WalletReceive } from "@/components/wallet-receive";
 import { WalletSend } from "@/components/wallet-send";
 import { useCashoutInfo } from "@/lib/cashout";
+import { useTheme } from "@/lib/theme";
 import { SIGN_IN, walletConfig } from "@/lib/config";
 import { useUsdPrices, useWalletBalances, useWalletOwner } from "@/lib/wallet";
+import { WALLET_OPEN_EVENT, type WalletPanel } from "@/lib/wallet-nav";
 
-const ICONS: Record<string, string> = { USDC: "/usdc.png", SUI: "/sui.png" };
+const HIDE_KEY = "reef:wallet:hide-balance";
 
 // The swap screen brings the DeepBook SDK with it, so it is fetched only when opened.
 const WalletSwap = dynamic(() => import("@/components/wallet-swap").then((m) => m.WalletSwap), {
@@ -28,39 +32,25 @@ const WalletSwap = dynamic(() => import("@/components/wallet-swap").then((m) => 
   ),
 });
 
-function CoinIcon({ symbol }: { symbol: string }) {
-  const src = ICONS[symbol];
-  return (
-    <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full border border-[color:var(--glass-border)] bg-surface-muted text-[13px] font-black text-ink">
-      {src ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" className="h-full w-full object-cover" />
-      ) : (
-        "$"
-      )}
-    </span>
-  );
-}
-
+const stroke = { fill: "none", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round" } as const;
 function ArrowDown() {
   return (
-    <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+    <svg className="h-5 w-5" viewBox="0 0 24 24" {...stroke} strokeWidth="2.4">
       <path d="M12 5v14M6 13l6 6 6-6" />
     </svg>
   );
 }
-function BankIcon() {
+function SendIcon() {
   return (
-    <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 10 12 4l9 6" />
-      <path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8" />
-      <path d="M3 20h18" />
+    <svg className="h-5 w-5" viewBox="0 0 24 24" {...stroke} strokeWidth="2.2">
+      <path d="M21 3 10.5 13.5" />
+      <path d="M21 3l-6.5 18-4-7.5L3 9.5 21 3z" />
     </svg>
   );
 }
 function SwapIcon() {
   return (
-    <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+    <svg className="h-5 w-5" viewBox="0 0 24 24" {...stroke} strokeWidth="2.3">
       <path d="M7 4 3 8l4 4" />
       <path d="M3 8h14" />
       <path d="m17 12 4 4-4 4" />
@@ -68,21 +58,106 @@ function SwapIcon() {
     </svg>
   );
 }
-function ArrowUp() {
+function ArrowRight() {
   return (
-    <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 19V5M6 11l6-6 6 6" />
+    <svg className="h-5 w-5" viewBox="0 0 24 24" {...stroke} strokeWidth="2.4">
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </svg>
+  );
+}
+function PlusIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" {...stroke} strokeWidth="2.6">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+function EyeIcon({ off }: { off: boolean }) {
+  return (
+    <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" {...stroke} strokeWidth="2">
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+      {off ? <path d="M4 4l16 16" /> : null}
     </svg>
   );
 }
 
-type Panel = "receive" | "send" | "swap" | "cashout" | null;
+/** Concentric rings in a corner of a tile: the one piece of decoration the screen has. */
+function Rings({ className }: { className: string }) {
+  return (
+    <span aria-hidden className={`pointer-events-none absolute grid place-items-center ${className}`}>
+      <span className="absolute h-44 w-44 rounded-full border border-current opacity-[0.12]" />
+      <span className="absolute h-32 w-32 rounded-full border border-current opacity-[0.16]" />
+      <span className="absolute h-20 w-20 rounded-full border border-current opacity-20" />
+      <span className="absolute h-9 w-9 rounded-full border border-current opacity-25" />
+    </span>
+  );
+}
+
+const TILE = "lift relative overflow-hidden rounded-[26px] border-2 border-ink dark:border-white/10 text-left disabled:pointer-events-none disabled:opacity-50";
+
+/** One of the small action tiles: a round icon on top, the name underneath. */
+function Tile({
+  label,
+  hint,
+  icon,
+  tone,
+  chip,
+  active,
+  ...props
+}: {
+  label: string;
+  hint?: string;
+  icon: ReactNode;
+  /** tile background + text */
+  tone: string;
+  /** the round icon's background + colour */
+  chip: string;
+  active: boolean;
+} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" aria-expanded={active} className={`${TILE} flex min-h-[92px] flex-col justify-between p-4 ${tone} ${active ? "ring-4 ring-[color:color-mix(in_srgb,var(--accent)_45%,transparent)]" : ""}`} {...props}>
+      <span className={`grid h-10 w-10 place-items-center rounded-full ${chip}`}>{icon}</span>
+      <span className="mt-3 block">
+        <span className="block text-[17px] font-black leading-tight tracking-tight">{label}</span>
+        {hint ? <span className="mt-0.5 block text-xs opacity-70">{hint}</span> : null}
+      </span>
+    </button>
+  );
+}
+
+type Panel = WalletPanel | null;
 
 export default function WalletPage() {
   // The signed-in account lives in the browser: render wallet state after mount.
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
   const [panel, setPanel] = useState<Panel>(null);
+  const [hidden, setHidden] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const theme = useTheme();
+
+  useEffect(() => {
+    setMounted(true);
+    try {
+      setHidden(localStorage.getItem(HIDE_KEY) === "1");
+    } catch {
+      /* private window: the balance just shows */
+    }
+    // The bottom bar's middle button opens a panel: by ?open= from another page, by an event on this one.
+    const fromUrl = new URLSearchParams(window.location.search).get("open");
+    if (fromUrl === "send" || fromUrl === "receive" || fromUrl === "swap" || fromUrl === "cashout") {
+      setPanel(fromUrl);
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    const onOpen = (e: Event) => setPanel((e as CustomEvent<WalletPanel>).detail);
+    window.addEventListener(WALLET_OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(WALLET_OPEN_EVENT, onOpen);
+  }, []);
+
+  // The panel opens under the tiles; bring it into view so a tap visibly does something.
+  useEffect(() => {
+    if (panel) panelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [panel]);
 
   const { address, viewOnly } = useWalletOwner();
   const balances = useWalletBalances(address);
@@ -109,87 +184,178 @@ export default function WalletPage() {
   // Nothing in the wallet at all. Usually a brand-new wallet, but also what someone sees after
   // making a second wallet on another device by mistake, so the page says which it could be.
   const empty = balances.data !== undefined && balances.data.every((b) => b.total === 0n);
-  const toggle = (next: Exclude<Panel, null>) => setPanel((p) => (p === next ? null : next));
+  const toggle = (next: WalletPanel) => setPanel((p) => (p === next ? null : next));
   const cashoutOn = cashoutInfo.data?.available ? cashoutInfo.data : null;
 
-  return (
-    <AppShell title="Wallet" subtitle={test ? "Test money on Sui testnet" : undefined}>
-      {!mounted ? (
-        <div className="flex items-center gap-2 text-sm text-ink-faint">
-          <Spinner /> Loading…
-        </div>
-      ) : !address ? (
-        <Card className="p-6">
-          <h2 className="text-lg font-bold">Your wallet</h2>
-          <p className="mt-1 text-sm text-ink-soft">
-            {SIGN_IN === "passkey" ? "Create a wallet, or open yours, to get paid and send money." : "Sign in to see your balance, get paid and send money."}
-          </p>
-          <div className="mt-4">{SIGN_IN === "passkey" ? <PasskeySignIn /> : <SignInButton />}</div>
-        </Card>
-      ) : (
-        <div className="mx-auto max-w-xl space-y-4">
-          <Card className="p-6">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint">Balance</p>
-              <div className="flex items-center gap-2">
-                {viewOnly ? <Badge>Preview, read-only</Badge> : null}
-                {test ? <Badge>Test money</Badge> : null}
-              </div>
-            </div>
-            <p className="mt-2 text-[44px] font-black leading-none tracking-tight">
-              {value === null ? <span className="text-ink-faint">$—</span> : `$${wallet.formatAmount(value.total, 6)}`}
-            </p>
-            {value && Object.keys(value.priced).length > 0 ? (
-              <p className="mt-2 text-[13px] text-ink-soft">
-                {value.dollars > 0n ? `$${wallet.formatAmount(value.dollars, 6)} in dollars, plus your ` : "Your "}
-                SUI at today&apos;s price (about ${wallet.formatAmount(prices.data?.SUI ?? 0n, 6, 4)} each).
-              </p>
-            ) : null}
-            {value && value.unpriced.length > 0 ? (
-              <p className="mt-2 text-[13px] text-ink-soft">
-                Not counting your {value.unpriced.map((b) => `${wallet.formatAmount(b.total, b.coin.decimals, 4)} ${b.coin.symbol}`).join(" and ")}:
-                {prices.isLoading ? " its price is loading." : " its price isn't available right now."}
-              </p>
-            ) : null}
-            {empty && !viewOnly ? (
-              <p className="mt-2 text-[13px] leading-relaxed text-ink-soft">
-                This wallet is empty. Tap Receive to get paid into it. If your money is in a wallet you made on another phone or computer, this is
-                a different one: sign out in Settings, then choose &ldquo;I already have a wallet&rdquo;.
-              </p>
-            ) : null}
-            {balances.isError ? (
-              <p className="mt-3 text-sm text-danger">
-                Couldn&apos;t load your balance.{" "}
-                <button type="button" className="font-semibold underline" onClick={() => balances.refetch()}>
-                  Try again
-                </button>
-              </p>
-            ) : null}
-            {/* Two even columns on a phone; a row on anything wider. */}
-            <div className="mt-5 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
-              <Button variant={panel === "receive" ? "primary" : "outline"} onClick={() => toggle("receive")} aria-expanded={panel === "receive"}>
-                <ArrowDown /> Receive
-              </Button>
-              <Button variant={panel === "send" ? "primary" : "accent"} onClick={() => toggle("send")} aria-expanded={panel === "send"} disabled={!balances.data}>
-                <ArrowUp /> Send
-              </Button>
-              {canSwap ? (
-                <Button variant={panel === "swap" ? "primary" : "outline"} onClick={() => toggle("swap")} aria-expanded={panel === "swap"}>
-                  <SwapIcon /> Swap
-                </Button>
-              ) : null}
-              {cashoutOn ? (
-                <Button variant={panel === "cashout" ? "primary" : "outline"} onClick={() => toggle("cashout")} aria-expanded={panel === "cashout"} disabled={!balances.data}>
-                  <BankIcon /> Cash out
-                </Button>
-              ) : null}
-            </div>
-          </Card>
+  const toggleHidden = () => {
+    setHidden((h) => {
+      try {
+        localStorage.setItem(HIDE_KEY, h ? "0" : "1");
+      } catch {
+        /* not remembered, still works */
+      }
+      return !h;
+    });
+  };
+  const [whole, cents] = value ? wallet.formatAmount(value.total, 6).split(".") : ["—", undefined];
+  const mask = (text: string) => (hidden ? "••••" : text);
 
-          {panel === "receive" ? <WalletReceive address={address} config={walletConfig} /> : null}
-          {panel === "send" && balances.data ? (
-            <WalletSend address={address} config={walletConfig} balances={balances.data} viewOnly={viewOnly} />
+  if (!mounted || !address) {
+    return (
+      <AppShell title="Wallet" subtitle={test ? "Test money on Sui testnet" : undefined}>
+        {!mounted ? (
+          <div className="flex items-center gap-2 text-sm text-ink-faint">
+            <Spinner /> Loading…
+          </div>
+        ) : (
+          <Card className="p-6">
+            <h2 className="text-lg font-bold">Your wallet</h2>
+            <p className="mt-1 text-sm text-ink-soft">
+              {SIGN_IN === "passkey" ? "Create a wallet, or open yours, to get paid and send money." : "Sign in to see your balance, get paid and send money."}
+            </p>
+            <div className="mt-4">{SIGN_IN === "passkey" ? <PasskeySignIn /> : <SignInButton />}</div>
+          </Card>
+        )}
+      </AppShell>
+    );
+  }
+
+  return (
+    <AppShell>
+      <div className="mx-auto max-w-xl space-y-3 pb-4">
+        {/* ---- who, and the address to copy ---- */}
+        <div className="flex items-center gap-3">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-[17px] font-black text-on-ink">R</span>
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="text-[13px] text-ink-faint">{test ? "Test money on Sui testnet" : "Your ReeF wallet"}</p>
+            <p className="flex items-center gap-1.5 font-mono text-[15px] font-bold">
+              {address.slice(0, 6)}…{address.slice(-4)}
+              <CopyButton value={address} />
+            </p>
+          </div>
+          {viewOnly ? <Badge>Preview, read-only</Badge> : null}
+          <button
+            type="button"
+            onClick={theme.toggle}
+            aria-label={theme.dark ? "Switch to light" : "Switch to dark"}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[color:var(--glass-border)] bg-surface text-ink"
+          >
+            <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" {...stroke} strokeWidth="2">
+              {theme.dark ? (
+                <>
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5" />
+                </>
+              ) : (
+                <path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" />
+              )}
+            </svg>
+          </button>
+        </div>
+
+        {/* ---- the balance ---- */}
+        <div className="relative overflow-hidden rounded-[26px] border-2 border-ink dark:border-white/10 bg-accent p-5 text-on-accent dark:bg-surface dark:text-ink">
+          <Rings className="-right-6 top-1/2 h-0 w-0 -translate-x-16 dark:text-accent" />
+          <div className="relative flex items-start justify-between gap-3">
+            <button type="button" onClick={toggleHidden} aria-pressed={hidden} className="flex items-center gap-2 text-sm font-medium opacity-90 hover:opacity-100">
+              Available to spend <EyeIcon off={hidden} />
+            </button>
+            <button
+              type="button"
+              onClick={() => toggle("receive")}
+              className="lift inline-flex h-9 items-center gap-1.5 rounded-full border-2 border-ink dark:border-white/10 bg-surface px-3.5 text-sm font-bold text-ink"
+            >
+              <PlusIcon /> Add
+            </button>
+          </div>
+          <p className="relative mt-3 flex items-start font-black leading-none tracking-tight" aria-label={hidden ? "Balance hidden" : undefined}>
+            <span className="mt-1.5 text-[24px]">$</span>
+            <span className="text-[56px]">{hidden ? "••••" : whole}</span>
+            {!hidden && cents ? <span className="mt-1.5 text-[24px] opacity-90">.{cents}</span> : null}
+          </p>
+          {value && Object.keys(value.priced).length > 0 && !hidden ? (
+            <p className="relative mt-2 text-[13px] opacity-90">
+              {value.dollars > 0n ? `$${wallet.formatAmount(value.dollars, 6)} in dollars, plus your ` : "Your "}
+              SUI at today&apos;s price (about ${wallet.formatAmount(prices.data?.SUI ?? 0n, 6, 4)} each).
+            </p>
           ) : null}
+          {value && value.unpriced.length > 0 ? (
+            <p className="relative mt-2 text-[13px] opacity-90">
+              Not counting your {value.unpriced.map((b) => `${mask(wallet.formatAmount(b.total, b.coin.decimals, 4))} ${b.coin.symbol}`).join(" and ")}:
+              {prices.isLoading ? " its price is loading." : " its price isn't available right now."}
+            </p>
+          ) : null}
+          {balances.isError ? (
+            <p className="relative mt-3 text-sm font-medium">
+              Couldn&apos;t load your balance.{" "}
+              <button type="button" className="font-bold underline" onClick={() => balances.refetch()}>
+                Try again
+              </button>
+            </p>
+          ) : null}
+        </div>
+
+        {empty && !viewOnly ? (
+          <p className="px-1 text-[13px] leading-relaxed text-ink-soft">
+            This wallet is empty. Tap Receive to get paid into it. If your money is in a wallet you made on another phone or computer, this is a
+            different one: sign out in Profile, then choose &ldquo;I already have a wallet&rdquo;.
+          </p>
+        ) : null}
+
+        {/* ---- what you can do: one big tile, two small ones, then cash-out across ---- */}
+        <div className="grid grid-cols-5 gap-3">
+          <button
+            type="button"
+            onClick={() => toggle("send")}
+            aria-expanded={panel === "send"}
+            disabled={!balances.data}
+            className={`${TILE} col-span-3 flex min-h-[196px] flex-col justify-between bg-ink p-5 text-on-ink dark:bg-surface dark:text-ink ${panel === "send" ? "ring-4 ring-[color:color-mix(in_srgb,var(--accent)_45%,transparent)]" : ""}`}
+          >
+            <Rings className="right-12 top-1/2 h-0 w-0 dark:text-accent" />
+            <span className="relative grid h-11 w-11 place-items-center rounded-full bg-accent text-on-accent">
+              <SendIcon />
+            </span>
+            <span className="relative block">
+              <span className="block text-[30px] font-black leading-none tracking-tight">Send</span>
+              <span className="mt-1.5 block text-[13px] opacity-70">To any Sui address. Dollars go with no fee.</span>
+            </span>
+          </button>
+          <div className="col-span-2 grid gap-3">
+            <Tile
+              label="Receive"
+              icon={<ArrowDown />}
+              tone="bg-[color:color-mix(in_srgb,var(--coral)_38%,var(--surface))] text-ink dark:bg-[color:color-mix(in_srgb,var(--coral)_16%,var(--surface))]"
+              chip="bg-coral text-[#15151a]"
+              active={panel === "receive"}
+              onClick={() => toggle("receive")}
+            />
+            {canSwap ? (
+              <Tile label="Swap" icon={<SwapIcon />} tone="bg-surface text-ink" chip="bg-aqua text-[#15151a]" active={panel === "swap"} onClick={() => toggle("swap")} />
+            ) : null}
+          </div>
+        </div>
+
+        {cashoutOn ? (
+          <button
+            type="button"
+            onClick={() => toggle("cashout")}
+            aria-expanded={panel === "cashout"}
+            disabled={!balances.data}
+            className={`${TILE} flex w-full items-center justify-between gap-4 bg-coral p-5 text-[#15151a] dark:bg-[color:color-mix(in_srgb,var(--coral)_20%,var(--surface))] dark:text-ink ${panel === "cashout" ? "ring-4 ring-[color:color-mix(in_srgb,var(--accent)_45%,transparent)]" : ""}`}
+          >
+            <span className="block">
+              <span className="block text-[22px] font-black leading-tight tracking-tight">Cash out</span>
+              <span className="mt-1 block text-[13px] font-medium opacity-80">Naira, to your bank account</span>
+            </span>
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-on-ink dark:bg-coral dark:text-[#15151a]">
+              <ArrowRight />
+            </span>
+          </button>
+        ) : null}
+
+        <div ref={panelRef} className="scroll-mt-4 empty:hidden">
+          {panel === "receive" ? <WalletReceive address={address} config={walletConfig} /> : null}
+          {panel === "send" && balances.data ? <WalletSend address={address} config={walletConfig} balances={balances.data} viewOnly={viewOnly} /> : null}
           {panel === "swap" && balances.data && canSwap ? (
             <WalletSwap address={address} config={walletConfig} balances={balances.data} price={prices.data?.SUI} viewOnly={viewOnly} />
           ) : null}
@@ -203,41 +369,49 @@ export default function WalletPage() {
               onSwap={canSwap && suiHeld > 0n ? () => setPanel("swap") : undefined}
             />
           ) : null}
+        </div>
 
-          <Card className="p-2">
-            {balances.isLoading ? (
-              <div className="flex items-center gap-2 p-4 text-sm text-ink-faint">
-                <Spinner /> Loading your coins…
-              </div>
-            ) : (
-              (balances.data ?? []).map((b) => (
+        {/* ---- what is in the wallet ---- */}
+        <div className="rounded-[26px] border-2 border-ink dark:border-white/10 bg-surface p-2">
+          <div className="flex items-end justify-between px-3 pb-1 pt-3">
+            <p className="text-xs font-bold uppercase tracking-wide text-ink-faint">Your coins</p>
+            {test ? <Badge>Test money</Badge> : null}
+          </div>
+          {balances.isLoading ? (
+            <div className="flex items-center gap-2 p-4 text-sm text-ink-faint">
+              <Spinner /> Loading your coins…
+            </div>
+          ) : (
+            (balances.data ?? []).map((b) => {
+              const each = b.coin.symbol === "SUI" ? prices.data?.SUI : undefined;
+              const worth = b.coin.stable ? (b.total * 1_000_000n) / 10n ** BigInt(b.coin.decimals) : value?.priced[b.coin.symbol];
+              return (
                 <div key={b.coin.symbol} className="flex items-center gap-3 rounded-2xl px-3 py-3">
                   <CoinIcon symbol={b.coin.symbol} />
                   <div className="min-w-0 flex-1">
-                    <p className="text-[15px] font-bold leading-tight">{b.coin.symbol}</p>
-                    <p className="truncate text-xs text-ink-faint">{b.coin.name}</p>
+                    <p className="text-[16px] font-bold leading-tight">{b.coin.name}</p>
+                    <p className="truncate text-xs text-ink-faint">
+                      {b.coin.gasless ? "No fee to send" : each ? `$${wallet.formatAmount(each, 6, 4)} each` : b.coin.symbol}
+                    </p>
                   </div>
                   <div className="text-right">
-                    <p className="font-mono text-[15px] font-semibold leading-tight">
-                      {wallet.formatAmount(b.total, b.coin.decimals, b.coin.stable ? 2 : 4)}
+                    <p className="text-[16px] font-bold leading-tight">{worth !== undefined ? `$${mask(wallet.formatAmount(worth, 6))}` : "—"}</p>
+                    <p className="font-mono text-xs text-ink-faint">
+                      {mask(wallet.formatAmount(b.total, b.coin.decimals, b.coin.stable ? 2 : 4))} {b.coin.symbol}
                     </p>
-                    {b.coin.gasless ? <p className="text-xs text-ink-faint">No fee to send</p> : null}
-                    {value?.priced[b.coin.symbol] !== undefined ? (
-                      <p className="text-xs text-ink-faint">about ${wallet.formatAmount(value.priced[b.coin.symbol] ?? 0n, 6)}</p>
-                    ) : null}
                   </div>
                 </div>
-              ))
-            )}
-          </Card>
-
-          <p className="px-1 text-xs text-ink-faint">
-            <a href={wallet.explorerAddressUrl(walletConfig.network, address)} target="_blank" rel="noreferrer" className="hover:underline">
-              View this wallet on the Sui explorer
-            </a>
-          </p>
+              );
+            })
+          )}
         </div>
-      )}
+
+        <p className="px-1 text-xs text-ink-faint">
+          <a href={wallet.explorerAddressUrl(walletConfig.network, address)} target="_blank" rel="noreferrer" className="hover:underline">
+            View this wallet on the Sui explorer
+          </a>
+        </p>
+      </div>
     </AppShell>
   );
 }

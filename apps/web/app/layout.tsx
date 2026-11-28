@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { Space_Mono } from "next/font/google";
 import { Toaster } from "@/components/toaster";
+import { WALLET_ONLY } from "@/lib/mode";
 import { Providers } from "./providers";
 import "./globals.css";
 
@@ -47,9 +48,18 @@ export const metadata: Metadata = {
   },
 };
 
+// Dark mode exists for the wallet. Its class goes on <html> before anything paints, so a dark
+// wallet never flashes cream: the remembered choice, or else the device's own setting.
+const THEME_SCRIPT = `try{var t=localStorage.getItem("reef:theme");if(t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${expose.variable} ${spaceMono.variable}`}>
+    <html lang="en" className={`${expose.variable} ${spaceMono.variable}`} suppressHydrationWarning>
+      {WALLET_ONLY ? (
+        <head>
+          <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        </head>
+      ) : null}
       <body className="min-h-dvh bg-background text-ink antialiased">
         <Providers>
           {children}
