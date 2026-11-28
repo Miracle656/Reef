@@ -37,6 +37,20 @@ const PATH: Record<activity.ActivityKind, string> = {
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
+/** The day a payment belongs under: Today, Yesterday, or its date. */
+function dayOf(at: number | null): string {
+  if (at === null) return "Earlier";
+  const d = new Date(at);
+  const now = new Date();
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86_400_000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "long", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
+}
+
+/** The time of day, for the line under a payment (its day is the heading above it). */
+const timeOf = (at: number | null) => (at === null ? "" : new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }));
+
 function when(at: number | null): string {
   if (at === null) return "";
   const mins = Math.floor((Date.now() - at) / 60_000);
@@ -60,8 +74,8 @@ export function WalletActivity({ address, config, hidden }: { address: string; c
   const items = (history.data ?? []).filter((i) => i.kind !== "fee").slice(0, 12);
 
   return (
-    <div id="activity" className="wtile rounded-[26px] border-2 border-ink bg-surface p-2">
-      <p className="px-3 pb-1 pt-3 text-xs font-bold uppercase tracking-wide text-ink-faint">Activity</p>
+    <div id="activity" className="wtile rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-2">
+      <p className="px-3 pb-1 pt-3 font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">Activity</p>
       {history.isLoading ? (
         <div className="flex items-center gap-2 p-4 text-sm text-ink-faint">
           <Spinner /> Loading your history…
@@ -76,15 +90,18 @@ export function WalletActivity({ address, config, hidden }: { address: string; c
       ) : items.length === 0 ? (
         <p className="p-4 text-sm text-ink-soft">Nothing yet. Payments you get, send or swap will show up here.</p>
       ) : (
-        items.map((item) => {
+        items.map((item, index) => {
           const [first, second] = item.changes;
+          const day = dayOf(item.at);
+          const newDay = index === 0 || dayOf(items[index - 1]!.at) !== day;
           return (
+            <div key={item.digest}>
+              {newDay ? <p className="px-3 pb-1 pt-3 text-[13px] font-bold text-ink-soft">{day}</p> : null}
             <a
-              key={item.digest}
               href={wallet.explorerTxUrl(config.network, item.digest)}
               target="_blank"
               rel="noreferrer"
-              className="flex items-center gap-3 rounded-2xl px-3 py-3 transition-colors hover:bg-[color:color-mix(in_srgb,var(--ink)_5%,transparent)]"
+              className="flex items-center gap-3 rounded-[20px] px-3 py-3 transition-colors hover:bg-[color:color-mix(in_srgb,var(--ink)_5%,transparent)]"
             >
               <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${CHIP[item.kind]}`}>
                 <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -95,7 +112,7 @@ export function WalletActivity({ address, config, hidden }: { address: string; c
                 <span className="block text-[16px] font-bold leading-tight">{TITLE[item.kind]}</span>
                 <span className="block truncate text-xs text-ink-faint">
                   {item.kind === "cashout" ? "To your bank · " : item.counterparty ? `${item.kind === "in" ? "From" : "To"} ${short(item.counterparty)} · ` : ""}
-                  {when(item.at)}
+                  {day === "Today" ? when(item.at) : timeOf(item.at)}
                 </span>
               </span>
               <span className="text-right">
@@ -103,6 +120,7 @@ export function WalletActivity({ address, config, hidden }: { address: string; c
                 {second ? <span className="block font-mono text-xs text-ink-faint">{amountText(second, hidden)}</span> : null}
               </span>
             </a>
+            </div>
           );
         })
       )}

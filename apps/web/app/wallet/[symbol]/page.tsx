@@ -194,7 +194,7 @@ export default function CoinPage() {
             <Link
               key={a}
               href={`/wallet?open=${a}`}
-              className="wtile lift flex flex-col items-center gap-2 rounded-[22px] border-2 border-ink bg-surface px-2 py-4 text-sm font-bold"
+              className="wtile lift flex flex-col items-center gap-2 rounded-[22px] border border-[color:var(--glass-border)] bg-surface px-2 py-4 text-sm font-bold"
             >
               <svg className="h-5 w-5 text-accent" viewBox="0 0 24 24" {...stroke}>
                 <path d={ACTION_ICON[a]} />
@@ -212,7 +212,7 @@ export default function CoinPage() {
           </p>
         </div>
 
-        <div className="wtile divide-y divide-[color:var(--glass-border)] rounded-[26px] border-2 border-ink bg-surface px-5 py-1">
+        <div className="wtile divide-y divide-[color:var(--glass-border)] rounded-[26px] border border-[color:var(--glass-border)] bg-surface px-5 py-1">
           <Fact label="Name">{coin.name}</Fact>
           <Fact label="Network">{walletConfig.network === "mainnet" ? "Sui" : "Sui testnet"}</Fact>
           <Fact label="Fee to send">{coin.gasless ? "None" : "A fraction of a cent, paid in SUI"}</Fact>

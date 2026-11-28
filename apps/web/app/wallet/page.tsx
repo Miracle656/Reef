@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { wallet } from "@umbra/core";
@@ -11,6 +11,7 @@ import { PasskeySignIn } from "@/components/passkey-sign-in";
 import { SignInButton } from "@/components/sign-in-button";
 import { Badge, Card, Spinner } from "@/components/ui";
 import { WalletActivity } from "@/components/wallet-activity";
+import { Sheet, Spark, Waves, useCountUp, useSuiDay } from "@/components/wallet-home";
 import { WalletCashout } from "@/components/wallet-cashout";
 import { WalletReceive } from "@/components/wallet-receive";
 import { WalletSend } from "@/components/wallet-send";
@@ -67,13 +68,6 @@ function ArrowRight() {
     </svg>
   );
 }
-function PlusIcon() {
-  return (
-    <svg className="h-4 w-4" viewBox="0 0 24 24" {...stroke} strokeWidth="2.6">
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  );
-}
 function EyeIcon({ off }: { off: boolean }) {
   return (
     <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" {...stroke} strokeWidth="2">
@@ -84,50 +78,6 @@ function EyeIcon({ off }: { off: boolean }) {
   );
 }
 
-/** Concentric rings in a corner of a tile: the one piece of decoration the screen has. */
-function Rings({ className }: { className: string }) {
-  return (
-    <span aria-hidden className={`pointer-events-none absolute grid place-items-center ${className}`}>
-      <span className="absolute h-44 w-44 rounded-full border-2 border-current opacity-[0.10]" />
-      <span className="absolute h-32 w-32 rounded-full border-2 border-current opacity-[0.16]" />
-      <span className="absolute h-20 w-20 rounded-full border-2 border-current opacity-[0.24]" />
-      <span className="absolute h-9 w-9 rounded-full border-2 border-current opacity-[0.32]" />
-    </span>
-  );
-}
-
-const TILE = "lift relative overflow-hidden rounded-[26px] wtile border-2 border-ink text-left disabled:pointer-events-none disabled:opacity-50";
-
-/** One of the small action tiles: a round icon on top, the name underneath. */
-function Tile({
-  label,
-  hint,
-  icon,
-  tone,
-  chip,
-  active,
-  ...props
-}: {
-  label: string;
-  hint?: string;
-  icon: ReactNode;
-  /** tile background + text */
-  tone: string;
-  /** the round icon's background + colour */
-  chip: string;
-  active: boolean;
-} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <button type="button" aria-expanded={active} className={`${TILE} flex min-h-[92px] flex-col justify-between p-4 ${tone} ${active ? "ring-4 ring-[color:color-mix(in_srgb,var(--accent)_45%,transparent)]" : ""}`} {...props}>
-      <span className={`grid h-10 w-10 place-items-center rounded-full ${chip}`}>{icon}</span>
-      <span className="mt-3 block">
-        <span className="block text-[17px] font-black leading-tight tracking-tight">{label}</span>
-        {hint ? <span className="mt-0.5 block text-xs opacity-70">{hint}</span> : null}
-      </span>
-    </button>
-  );
-}
-
 type Panel = WalletPanel | null;
 
 export default function WalletPage() {
@@ -135,7 +85,6 @@ export default function WalletPage() {
   const [mounted, setMounted] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
   const [hidden, setHidden] = useState(false);
-  const panelRef = useRef<HTMLDivElement>(null);
   const theme = useTheme();
 
   useEffect(() => {
@@ -159,15 +108,14 @@ export default function WalletPage() {
     return () => window.removeEventListener(WALLET_OPEN_EVENT, onOpen);
   }, []);
 
-  // The panel opens under the tiles; bring it into view so a tap visibly does something.
-  useEffect(() => {
-    if (panel) panelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [panel]);
-
   const { address, viewOnly } = useWalletOwner();
   const balances = useWalletBalances(address);
   const prices = useUsdPrices();
   const cashoutInfo = useCashoutInfo(address);
+  const suiDay = useSuiDay(Boolean(address));
+  // Hooks run on every render, so the count-up is asked before any early return.
+  const total = balances.data && walletConfig ? wallet.walletValue(balances.data, prices.data).total : null;
+  const counted = useCountUp(total);
 
   if (!walletConfig) {
     return (
@@ -189,7 +137,6 @@ export default function WalletPage() {
   // Nothing in the wallet at all. Usually a brand-new wallet, but also what someone sees after
   // making a second wallet on another device by mistake, so the page says which it could be.
   const empty = balances.data !== undefined && balances.data.every((b) => b.total === 0n);
-  const toggle = (next: WalletPanel) => setPanel((p) => (p === next ? null : next));
   const cashoutOn = cashoutInfo.data?.available ? cashoutInfo.data : null;
 
   const toggleHidden = () => {
@@ -202,7 +149,7 @@ export default function WalletPage() {
       return !h;
     });
   };
-  const [whole, cents] = value ? wallet.formatAmount(value.total, 6).split(".") : ["—", undefined];
+  const [whole, cents] = value ? wallet.formatAmount(counted ?? value.total, 6).split(".") : ["—", undefined];
   const mask = (text: string) => (hidden ? "••••" : text);
 
   if (!mounted || !address) {
@@ -225,67 +172,60 @@ export default function WalletPage() {
     );
   }
 
+  const close = () => setPanel(null);
+  const day = suiDay.data;
+  const dayMove = day && day.length > 1 ? ((day[day.length - 1]![1] - day[0]![1]) / day[0]![1]) * 100 : null;
+  const rate = cashoutOn?.rate ?? null;
+  // What the wallet's dollars come to in naira at today's rate: an estimate, like the rate itself.
+  const naira = rate && value && value.dollars > 0n ? (Number(value.dollars) / 1e6) * rate : null;
+  const ngn = (n: number, digits = 0) => `₦${n.toLocaleString("en-NG", { maximumFractionDigits: digits, minimumFractionDigits: digits })}`;
+  const rise = (i: number) => ({ animationDelay: `${i * 70}ms` });
+
   return (
     <AppShell bare>
       <div className="mx-auto max-w-xl space-y-3 pb-4">
-        {/* ---- who, and the address to copy ---- */}
-        <div className="flex items-center gap-3">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-[17px] font-black text-on-ink">R</span>
-          <div className="min-w-0 flex-1 leading-tight">
-            <p className="text-[13px] text-ink-faint">{test ? "Test money on Sui testnet" : "Your ReeF wallet"}</p>
-            <p className="flex items-center gap-1.5 font-mono text-[15px] font-bold">
+        {/* ---- the balance, on water ---- */}
+        <section className="reef-hero reef-rise relative overflow-hidden rounded-[34px] px-5 pb-6 pt-5" style={rise(0)}>
+          <Waves />
+          <div className="relative flex items-center gap-2.5">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-[16px] font-black text-[#0a2a66]">R</span>
+            <span className="flex min-w-0 items-center gap-1.5 rounded-full bg-white/15 py-1.5 pl-3 pr-2.5 font-mono text-[13px] font-bold backdrop-blur-md [&_button]:text-white/80">
               {address.slice(0, 6)}…{address.slice(-4)}
               <CopyButton value={address} />
-            </p>
+            </span>
+            <span className="flex-1" />
+            {viewOnly ? <span className="rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold backdrop-blur-md">Preview</span> : null}
+            <button type="button" onClick={toggleHidden} aria-pressed={hidden} aria-label={hidden ? "Show amounts" : "Hide amounts"} className="grid h-10 w-10 place-items-center rounded-full bg-white/15 backdrop-blur-md">
+              <EyeIcon off={hidden} />
+            </button>
+            <button type="button" onClick={theme.toggle} aria-label={theme.dark ? "Switch to light" : "Switch to dark"} className="grid h-10 w-10 place-items-center rounded-full bg-white/15 backdrop-blur-md">
+              <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" {...stroke} strokeWidth="2">
+                {theme.dark ? (
+                  <>
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5" />
+                  </>
+                ) : (
+                  <path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" />
+                )}
+              </svg>
+            </button>
           </div>
-          {viewOnly ? <Badge>Preview, read-only</Badge> : null}
-          <button
-            type="button"
-            onClick={theme.toggle}
-            aria-label={theme.dark ? "Switch to light" : "Switch to dark"}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[color:var(--glass-border)] bg-surface text-ink"
-          >
-            <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" {...stroke} strokeWidth="2">
-              {theme.dark ? (
-                <>
-                  <circle cx="12" cy="12" r="4" />
-                  <path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5" />
-                </>
-              ) : (
-                <path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" />
-              )}
-            </svg>
-          </button>
-        </div>
 
-        {/* ---- the balance ---- */}
-        <div className="relative overflow-hidden rounded-[26px] wtile border-2 border-ink wglow-blue bg-accent p-5 text-on-accent dark:bg-surface dark:text-ink">
-          <Rings className="-right-6 top-1/2 h-0 w-0 -translate-x-16 dark:text-accent" />
-          <div className="relative flex items-start justify-between gap-3">
-            <button type="button" onClick={toggleHidden} aria-pressed={hidden} className="flex items-center gap-2 text-sm font-medium opacity-90 hover:opacity-100">
-              Available to spend <EyeIcon off={hidden} />
-            </button>
-            <button
-              type="button"
-              onClick={() => toggle("receive")}
-              className="lift inline-flex h-9 items-center gap-1.5 rounded-full wtile border-2 border-ink bg-surface px-3.5 text-sm font-bold text-ink"
-            >
-              <PlusIcon /> Add
-            </button>
-          </div>
-          <p className="relative mt-3 flex items-start font-black leading-none tracking-tight" aria-label={hidden ? "Balance hidden" : undefined}>
-            <span className="mt-1.5 text-[24px]">$</span>
-            <span className="text-[56px]">{hidden ? "••••" : whole}</span>
-            {!hidden && cents ? <span className="mt-1.5 text-[24px] opacity-90">.{cents}</span> : null}
+          <p className="relative mt-8 font-mono text-[11px] font-bold uppercase tracking-[0.22em] opacity-80">{test ? "Test money · available" : "Available to spend"}</p>
+          <p className="relative mt-2 flex items-start font-black leading-[0.9] tracking-[-0.04em]" aria-label={hidden ? "Balance hidden" : undefined}>
+            <span className="mt-2 text-[30px] opacity-90">$</span>
+            <span className="text-[84px]">{hidden ? "•••" : whole}</span>
+            {!hidden && cents ? <span className="mt-2 text-[30px] opacity-90">.{cents}</span> : null}
           </p>
           {value && Object.keys(value.priced).length > 0 && !hidden ? (
-            <p className="relative mt-2 text-[13px] opacity-90">
+            <p className="relative mt-3 text-[13px] opacity-90">
               {value.dollars > 0n ? `$${wallet.formatAmount(value.dollars, 6)} in dollars, plus your ` : "Your "}
               SUI at today&apos;s price (about ${wallet.formatAmount(prices.data?.SUI ?? 0n, 6, 4)} each).
             </p>
           ) : null}
           {value && value.unpriced.length > 0 ? (
-            <p className="relative mt-2 text-[13px] opacity-90">
+            <p className="relative mt-3 text-[13px] opacity-90">
               Not counting your {value.unpriced.map((b) => `${mask(wallet.formatAmount(b.total, b.coin.decimals, 4))} ${b.coin.symbol}`).join(" and ")}:
               {prices.isLoading ? " its price is loading." : " its price isn't available right now."}
             </p>
@@ -298,7 +238,16 @@ export default function WalletPage() {
               </button>
             </p>
           ) : null}
-        </div>
+
+          <div className="relative mt-7 grid grid-cols-2 gap-2.5">
+            <button type="button" onClick={() => setPanel("receive")} className="lift inline-flex h-14 items-center justify-center gap-2 rounded-full bg-white text-[16px] font-black text-[#0b0b0f]">
+              <ArrowDown /> Receive
+            </button>
+            <button type="button" onClick={() => setPanel("send")} disabled={!balances.data} className="lift inline-flex h-14 items-center justify-center gap-2 rounded-full bg-[#0b0b0f] text-[16px] font-black text-white disabled:opacity-60">
+              <SendIcon /> Send
+            </button>
+          </div>
+        </section>
 
         {empty && !viewOnly ? (
           <p className="px-1 text-[13px] leading-relaxed text-ink-soft">
@@ -307,79 +256,61 @@ export default function WalletPage() {
           </p>
         ) : null}
 
-        {/* ---- what you can do: one big tile, two small ones, then cash-out across ---- */}
-        <div className="grid grid-cols-5 gap-3">
-          <button
-            type="button"
-            onClick={() => toggle("send")}
-            aria-expanded={panel === "send"}
-            disabled={!balances.data}
-            className={`${TILE} col-span-3 flex min-h-[196px] wglow-blue-low flex-col justify-between bg-ink p-5 text-on-ink dark:bg-surface dark:text-ink ${panel === "send" ? "ring-4 ring-[color:color-mix(in_srgb,var(--accent)_45%,transparent)]" : ""}`}
-          >
-            <Rings className="right-12 top-1/2 h-0 w-0 dark:text-accent" />
-            <span className="relative grid h-11 w-11 place-items-center rounded-full bg-accent text-on-accent">
-              <SendIcon />
-            </span>
-            <span className="relative block">
-              <span className="block text-[30px] font-black leading-none tracking-tight">Send</span>
-              <span className="mt-1.5 block text-[13px] opacity-70">To any Sui address. Dollars go with no fee.</span>
-            </span>
-          </button>
-          <div className="col-span-2 grid gap-3">
-            <Tile
-              label="Receive"
-              icon={<ArrowDown />}
-              tone="bg-[color:color-mix(in_srgb,var(--coral)_38%,var(--surface))] text-ink wglow-coral dark:bg-surface"
-              chip="bg-coral text-[#15151a]"
-              active={panel === "receive"}
-              onClick={() => toggle("receive")}
-            />
-            {canSwap ? (
-              <Tile label="Swap" icon={<SwapIcon />} tone="bg-surface text-ink wglow-aqua" chip="bg-aqua text-[#15151a]" active={panel === "swap"} onClick={() => toggle("swap")} />
-            ) : null}
-          </div>
-        </div>
-
-        {cashoutOn ? (
-          <button
-            type="button"
-            onClick={() => toggle("cashout")}
-            aria-expanded={panel === "cashout"}
-            disabled={!balances.data}
-            className={`${TILE} flex w-full items-center justify-between gap-4 bg-coral p-5 text-[#15151a] wglow-coral dark:bg-surface dark:text-ink ${panel === "cashout" ? "ring-4 ring-[color:color-mix(in_srgb,var(--accent)_45%,transparent)]" : ""}`}
-          >
-            <span className="block">
-              <span className="block text-[22px] font-black leading-tight tracking-tight">Cash out</span>
-              <span className="mt-1 block text-[13px] font-medium opacity-80">Naira, to your bank account</span>
-            </span>
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-on-ink dark:bg-coral dark:text-[#15151a]">
-              <ArrowRight />
-            </span>
-          </button>
-        ) : null}
-
-        <div ref={panelRef} className="scroll-mt-4 empty:hidden">
-          {panel === "receive" ? <WalletReceive address={address} config={walletConfig} /> : null}
-          {panel === "send" && balances.data ? <WalletSend address={address} config={walletConfig} balances={balances.data} viewOnly={viewOnly} /> : null}
-          {panel === "swap" && balances.data && canSwap ? (
-            <WalletSwap address={address} config={walletConfig} balances={balances.data} price={prices.data?.SUI} viewOnly={viewOnly} />
+        {/* ---- today's two numbers: what a dollar is in naira, what SUI is in dollars ---- */}
+        <div className="grid grid-cols-2 gap-3">
+          {cashoutOn ? (
+            <button
+              type="button"
+              onClick={() => setPanel("cashout")}
+              disabled={!balances.data}
+              className={`reef-rise wtile lift relative flex min-h-[168px] flex-col justify-between overflow-hidden rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-4 text-left ${canSwap ? "" : "col-span-2"}`}
+              style={rise(1)}
+            >
+              <span className="flex items-center justify-between">
+                <span className="font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">Naira today</span>
+                <span className="h-2 w-2 rounded-full bg-[#16c784] reef-pulse" aria-hidden />
+              </span>
+              <span className="block">
+                <span className="block text-[30px] font-black leading-none tracking-tight">{rate ? ngn(rate) : "Cash out"}</span>
+                <span className="mt-1.5 block text-xs text-ink-soft">{rate ? (naira && !hidden ? `per $1 · yours ≈ ${ngn(naira)}` : "for every $1") : "Naira, to your bank account"}</span>
+              </span>
+              <span className="flex items-center justify-between text-sm font-black">
+                Cash out
+                <span className="grid h-9 w-9 place-items-center rounded-full bg-coral text-[#15151a]">
+                  <ArrowRight />
+                </span>
+              </span>
+            </button>
           ) : null}
-          {panel === "cashout" && balances.data && cashoutOn ? (
-            <WalletCashout
-              address={address}
-              config={walletConfig}
-              balances={balances.data}
-              info={cashoutOn}
-              viewOnly={viewOnly}
-              onSwap={canSwap && suiHeld > 0n ? () => setPanel("swap") : undefined}
-            />
+          {canSwap ? (
+            <button
+              type="button"
+              onClick={() => setPanel("swap")}
+              className={`reef-rise wtile lift relative flex min-h-[168px] flex-col justify-between overflow-hidden rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-4 text-left ${cashoutOn ? "" : "col-span-2"}`}
+              style={rise(2)}
+            >
+              <span className="flex items-center justify-between">
+                <span className="font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">SUI today</span>
+                {dayMove !== null ? <span className={`text-xs font-bold ${dayMove >= 0 ? "text-[#16c784]" : "text-danger"}`}>{`${dayMove >= 0 ? "+" : ""}${dayMove.toFixed(2)}%`}</span> : null}
+              </span>
+              <span className="block">
+                <span className="block text-[30px] font-black leading-none tracking-tight">{prices.data?.SUI ? `$${wallet.formatAmount(prices.data.SUI, 6, 4)}` : "Swap"}</span>
+                {day ? <Spark points={day} className={`mt-2 h-8 w-full ${dayMove !== null && dayMove < 0 ? "text-danger" : "text-accent"}`} /> : <span className="mt-1.5 block text-xs text-ink-soft">SUI to dollars</span>}
+              </span>
+              <span className="flex items-center justify-between text-sm font-black">
+                Swap to USDC
+                <span className="grid h-9 w-9 place-items-center rounded-full bg-aqua text-[#15151a]">
+                  <SwapIcon />
+                </span>
+              </span>
+            </button>
           ) : null}
         </div>
 
         {/* ---- what is in the wallet ---- */}
-        <div className="rounded-[26px] wtile border-2 border-ink bg-surface p-2">
+        <div className="reef-rise wtile rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-2" style={rise(3)}>
           <div className="flex items-end justify-between px-3 pb-1 pt-3">
-            <p className="text-xs font-bold uppercase tracking-wide text-ink-faint">Your coins</p>
+            <p className="font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">Your coins</p>
             {test ? <Badge>Test money</Badge> : null}
           </div>
           {balances.isLoading ? (
@@ -391,13 +322,11 @@ export default function WalletPage() {
               const each = b.coin.symbol === "SUI" ? prices.data?.SUI : undefined;
               const worth = b.coin.stable ? (b.total * 1_000_000n) / 10n ** BigInt(b.coin.decimals) : value?.priced[b.coin.symbol];
               return (
-                <Link key={b.coin.symbol} href={`/wallet/${b.coin.symbol.toLowerCase()}`} className="flex items-center gap-3 rounded-2xl px-3 py-3 transition-colors hover:bg-[color:color-mix(in_srgb,var(--ink)_5%,transparent)]">
+                <Link key={b.coin.symbol} href={`/wallet/${b.coin.symbol.toLowerCase()}`} className="flex items-center gap-3 rounded-[20px] px-3 py-3 transition-colors hover:bg-[color:color-mix(in_srgb,var(--ink)_5%,transparent)]">
                   <CoinIcon symbol={b.coin.symbol} />
                   <div className="min-w-0 flex-1">
                     <p className="text-[16px] font-bold leading-tight">{b.coin.name}</p>
-                    <p className="truncate text-xs text-ink-faint">
-                      {b.coin.gasless ? "No fee to send" : each ? `$${wallet.formatAmount(each, 6, 4)} each` : b.coin.symbol}
-                    </p>
+                    <p className="truncate text-xs text-ink-faint">{b.coin.gasless ? "No fee to send" : each ? `$${wallet.formatAmount(each, 6, 4)} each` : b.coin.symbol}</p>
                   </div>
                   <div className="text-right">
                     <p className="text-[16px] font-bold leading-tight">{worth !== undefined ? `$${mask(wallet.formatAmount(worth, 6))}` : "—"}</p>
@@ -405,13 +334,18 @@ export default function WalletPage() {
                       {mask(wallet.formatAmount(b.total, b.coin.decimals, b.coin.stable ? 2 : 4))} {b.coin.symbol}
                     </p>
                   </div>
+                  <svg className="h-4 w-4 shrink-0 text-ink-faint" viewBox="0 0 24 24" {...stroke} strokeWidth="2.4" aria-hidden>
+                    <path d="m9 6 6 6-6 6" />
+                  </svg>
                 </Link>
               );
             })
           )}
         </div>
 
-        <WalletActivity address={address} config={walletConfig} hidden={hidden} />
+        <div className="reef-rise" style={rise(4)}>
+          <WalletActivity address={address} config={walletConfig} hidden={hidden} />
+        </div>
 
         <p className="px-1 text-xs text-ink-faint">
           <a href={wallet.explorerAddressUrl(walletConfig.network, address)} target="_blank" rel="noreferrer" className="hover:underline">
@@ -419,6 +353,30 @@ export default function WalletPage() {
           </a>
         </p>
       </div>
+
+      {/* ---- every action opens in a sheet ---- */}
+      <Sheet open={panel !== null} onClose={close} label={panel ?? "panel"}>
+        {panel === "receive" ? <WalletReceive address={address} config={walletConfig} /> : null}
+        {panel === "send" && balances.data ? <WalletSend address={address} config={walletConfig} balances={balances.data} viewOnly={viewOnly} /> : null}
+        {panel === "swap" && balances.data && canSwap ? (
+          <WalletSwap address={address} config={walletConfig} balances={balances.data} price={prices.data?.SUI} viewOnly={viewOnly} />
+        ) : null}
+        {panel === "cashout" && balances.data && cashoutOn ? (
+          <WalletCashout
+            address={address}
+            config={walletConfig}
+            balances={balances.data}
+            info={cashoutOn}
+            viewOnly={viewOnly}
+            onSwap={canSwap && suiHeld > 0n ? () => setPanel("swap") : undefined}
+          />
+        ) : null}
+        {panel !== null && panel !== "receive" && !balances.data ? (
+          <div className="flex items-center gap-2 p-5 text-sm text-ink-faint">
+            <Spinner /> Loading your wallet…
+          </div>
+        ) : null}
+      </Sheet>
     </AppShell>
   );
 }
