@@ -39,6 +39,7 @@ export function WalletScreen() {
   // follows must not slide under the clock: a strip of the page's own colour covers that area.
   const [heroHeight, setHeroHeight] = useState(0);
   const [pastHero, setPastHero] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
 
   const balances = useBalances(address);
   const prices = usePrices();
@@ -62,6 +63,8 @@ export function WalletScreen() {
         onScroll={(e) => {
           const past = heroHeight > 0 && e.nativeEvent.contentOffset.y > heroHeight - insets.top - 6;
           if (past !== pastHero) setPastHero(past);
+          const moved = e.nativeEvent.contentOffset.y > 2;
+          if (moved !== scrolled) setScrolled(moved);
         }}
         contentContainerStyle={{ paddingBottom: insets.bottom + NAV_SPACE }}
         refreshControl={<RefreshControl tintColor={t.accent} refreshing={balances.isRefetching} onRefresh={() => void Promise.all([balances.refetch(), history.refetch()])} />}
@@ -221,7 +224,9 @@ export function WalletScreen() {
 
         </View>
       </ScrollView>
-      {pastHero ? <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, backgroundColor: t.background }} /> : null}
+      {/* As soon as the page moves, the status bar gets a backing of its own so nothing reads through the clock:
+          the card's blue while the card is under it, the page's colour once the card has gone. */}
+      {scrolled ? <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, backgroundColor: pastHero ? t.background : t.dark ? "#0e1c30" : "#0a78f0" }} /> : null}
       <WalletNav />
     </View>
   );
