@@ -2,6 +2,7 @@
  * GET /api/activity?owner=0x…: the wallet's recent history (money in, money
  * out, swaps), newest first.
  *
+ *   kind is in | out | swap | fee | cashout (a send to one of this wallet's own cash-out addresses)
  *   { "items": [{ digest, at, kind, counterparty, changes: [{ symbol, decimals, amount }] }] }
  *
  * Read from Sui's public GraphQL service. Everything here is already public on
@@ -11,6 +12,7 @@
  */
 import { activity, wallet } from "@umbra/core";
 import { walletConfig } from "@/lib/config";
+import { getCashout } from "@/lib/server/cashout";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,7 +31,14 @@ export async function GET(request: Request) {
     return Response.json({ error: "owner must be a Sui address" }, { status: 400, headers: NO_STORE });
   }
   try {
-    const items = await activity.readActivity(walletConfig, owner, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
+    const [read, deposits] = await Promise.all([
+      activity.readActivity(walletConfig, owner, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) }),
+      // Which sends were cash-outs. History still shows (as plain sends) if this can't be read.
+      getCashout()
+        .then((c) => (c.ok ? c.service.depositAddresses(owner) : []))
+        .catch(() => [] as string[]),
+    ]);
+    const items = activity.markCashouts(read, deposits);
     const body = items.map((i) => ({ ...i, changes: i.changes.map((c) => ({ ...c, amount: c.amount.toString() })) }));
     return Response.json({ items: body }, { headers: KEEP });
   } catch (e) {

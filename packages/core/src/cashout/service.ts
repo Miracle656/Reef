@@ -113,6 +113,13 @@ export interface CashoutService {
   webhook(rawBody: string, signatureHeader: string | null | undefined): Promise<number>;
   /** Whether `owner` may use cash-out at all (see `allowedOwners`). */
   allows(owner: string): boolean;
+  /**
+   * The one-time addresses `owner`'s cash-outs were to be paid into, so the
+   * wallet's history can call a send to one of them a cash-out. Needs no proof:
+   * it tells nobody anything but that label (the send itself, its amount and
+   * its recipient are already public on the chain).
+   */
+  depositAddresses(owner: string): Promise<string[]>;
 }
 
 const TEN_MINUTES = 10 * 60_000;
@@ -438,6 +445,12 @@ export function createCashoutService(deps: CashoutServiceDeps): CashoutService {
     return { action: "list", orders: fresh.map(view) };
   }
 
+  async function depositAddresses(owner: string): Promise<string[]> {
+    if (!isValidSuiAddress(normalizeSuiAddress(owner))) return [];
+    const rows = await store.listByOwner(normalizeSuiAddress(owner), 50);
+    return [...new Set(rows.map((r) => normalizeSuiAddress(r.depositAddress)))];
+  }
+
   function allows(owner: string): boolean {
     return !config.allowedOwners || config.allowedOwners.has(owner.toLowerCase());
   }
@@ -546,5 +559,5 @@ export function createCashoutService(deps: CashoutServiceDeps): CashoutService {
     return 200;
   }
 
-  return { rate, handle, webhook, allows };
+  return { rate, handle, webhook, allows, depositAddresses };
 }

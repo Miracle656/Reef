@@ -9,7 +9,7 @@
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import type { WalletCoin, WalletConfig } from "./index";
 
-export type ActivityKind = "in" | "out" | "swap" | "fee";
+export type ActivityKind = "in" | "out" | "swap" | "fee" | "cashout";
 
 export interface ActivityChange {
   symbol: string;
@@ -99,6 +99,16 @@ export function activityFrom(raw: RawActivity, owner: string, coins: readonly Wa
 
   const at = effects.timestamp ? Date.parse(effects.timestamp) : NaN;
   return { digest: raw.digest, at: Number.isFinite(at) ? at : null, kind, changes, counterparty };
+}
+
+/**
+ * Call a send a cash-out when it went to one of the wallet's own cash-out
+ * deposit addresses (the server knows those; the chain only shows a send).
+ */
+export function markCashouts(items: ActivityItem[], depositAddresses: readonly string[]): ActivityItem[] {
+  if (depositAddresses.length === 0) return items;
+  const known = new Set(depositAddresses.map((a) => normalizeSuiAddress(a)));
+  return items.map((i) => (i.kind === "out" && i.counterparty && known.has(i.counterparty) ? { ...i, kind: "cashout" as const } : i));
 }
 
 const QUERY = `query Activity($owner: SuiAddress!, $last: Int!) {

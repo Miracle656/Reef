@@ -222,7 +222,7 @@ export default function WalletPage() {
   }
 
   return (
-    <AppShell>
+    <AppShell bare>
       <div className="mx-auto max-w-xl space-y-3 pb-4">
         {/* ---- who, and the address to copy ---- */}
         <div className="flex items-center gap-3">

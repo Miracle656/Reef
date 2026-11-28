@@ -77,7 +77,7 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
   ];
 
   return (
-    <AppShell title="Profile">
+    <AppShell title="Profile" bare>
       <div className="mx-auto max-w-xl space-y-3 pb-4">
         <div className="relative overflow-hidden rounded-[26px] wtile border-2 border-ink wglow-blue bg-ink p-5 text-on-ink dark:bg-surface dark:text-ink">
           <div className="flex items-center justify-between gap-4">

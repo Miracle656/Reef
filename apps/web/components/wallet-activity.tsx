@@ -19,18 +19,20 @@ function useActivity(address: string, network: string) {
   });
 }
 
-const TITLE: Record<activity.ActivityKind, string> = { in: "Received", out: "Sent", swap: "Swapped", fee: "Network fee" };
+const TITLE: Record<activity.ActivityKind, string> = { in: "Received", out: "Sent", swap: "Swapped", fee: "Network fee", cashout: "Cashed out" };
 const CHIP: Record<activity.ActivityKind, string> = {
   in: "bg-[#16c784] text-[#04240f]",
   out: "bg-coral text-[#15151a]",
   swap: "bg-aqua text-[#15151a]",
   fee: "bg-surface-muted text-ink-soft",
+  cashout: "bg-sun text-[#15151a]",
 };
 const PATH: Record<activity.ActivityKind, string> = {
   in: "M12 5v14M6 13l6 6 6-6",
   out: "M12 19V5M6 11l6-6 6 6",
   swap: "M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7",
   fee: "M5 12h14",
+  cashout: "M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18",
 };
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -92,7 +94,7 @@ export function WalletActivity({ address, config, hidden }: { address: string; c
               <span className="min-w-0 flex-1">
                 <span className="block text-[16px] font-bold leading-tight">{TITLE[item.kind]}</span>
                 <span className="block truncate text-xs text-ink-faint">
-                  {item.counterparty ? `${item.kind === "in" ? "From" : "To"} ${short(item.counterparty)} · ` : ""}
+                  {item.kind === "cashout" ? "To your bank · " : item.counterparty ? `${item.kind === "in" ? "From" : "To"} ${short(item.counterparty)} · ` : ""}
                   {when(item.at)}
                 </span>
               </span>
