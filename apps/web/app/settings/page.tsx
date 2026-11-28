@@ -3,13 +3,15 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useDisconnectWallet } from "@mysten/dapp-kit";
+import { wallet as walletLib } from "@umbra/core";
+import { QRCodeSVG } from "qrcode.react";
 import { AppShell } from "@/components/app-shell";
 import { LinkWallet } from "@/components/link-wallet";
 import { PasskeySignIn } from "@/components/passkey-sign-in";
 import { SecureAccount } from "@/components/secure-account";
 import { Button, Card } from "@/components/ui";
 import { forgetCashoutSessions } from "@/lib/cashout";
-import { PASSKEY_RECOVERY, WALLET_ONLY } from "@/lib/config";
+import { PASSKEY_RECOVERY, WALLET_ONLY, walletConfig } from "@/lib/config";
 import { passkeyWallet, usePasskeyWallet } from "@/lib/passkey-wallet";
 
 /** Settings for the full testnet app: recovery passkey, linked wallets, Google sign-out. */
@@ -31,61 +33,149 @@ function SocialSettings({ mounted }: { mounted: boolean }) {
   );
 }
 
-/** Settings for the wallet-only app: the account is a passkey, so this is about keeping it. */
+/** One line of the profile list: what it is, a word about it, and where it goes. */
+function Row({ title, hint, children, ...props }: { title: string; hint: string; children: React.ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" className="lift flex w-full items-center justify-between gap-4 rounded-[22px] border-2 border-ink bg-surface px-5 py-4 text-left" {...props}>
+      <span className="min-w-0">
+        <span className="block text-[16px] font-bold leading-tight">{title}</span>
+        <span className="mt-0.5 block text-[13px] text-ink-soft">{hint}</span>
+      </span>
+      <span className="shrink-0 text-ink">{children}</span>
+    </button>
+  );
+}
+
+const icon = { className: "h-5 w-5", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.1, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+
+/** The profile of the wallet-only app: the account is a passkey, so this is its address and how to keep it. */
 function WalletSettings({ mounted }: { mounted: boolean }) {
   const wallet = usePasskeyWallet();
   const router = useRouter();
+  const [passkeyOpen, setPasskeyOpen] = useState(false);
 
-  if (!mounted) return <AppShell title="Settings">{null}</AppShell>;
+  if (!mounted) return <AppShell title="Profile">{null}</AppShell>;
   if (!wallet) {
     return (
-      <AppShell title="Settings">
+      <AppShell title="Profile">
         <Card className="mx-auto max-w-xl p-6">
           <h2 className="text-lg font-bold">Your wallet</h2>
-          <p className="mb-4 mt-1 text-sm text-ink-soft">Open your wallet to see its settings.</p>
+          <p className="mb-4 mt-1 text-sm text-ink-soft">Open your wallet to see its profile.</p>
           <PasskeySignIn />
         </Card>
       </AppShell>
     );
   }
 
+  const network = walletConfig?.network ?? "mainnet";
+  const facts: [string, string][] = [
+    [network === "mainnet" ? "Sui" : "Testnet", "Network"],
+    ["Passkey", "Sign-in"],
+    ["$0", "Fee on dollars"],
+  ];
+
   return (
-    <AppShell title="Settings">
-      <div className="mx-auto max-w-xl space-y-4">
-        <Card className="p-5">
-          <h2 className="text-[15px] font-bold">Your address</h2>
-          <code className="mt-2 block break-all font-mono text-[12.5px] leading-relaxed text-ink-soft">{wallet.address}</code>
-        </Card>
-
-        <Card className="p-5">
-          <h2 className="text-[15px] font-bold">Your passkey</h2>
-          <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-            This wallet opens with a passkey kept by the password manager on your phone or computer (Google Password Manager, iCloud Keychain and
-            the like). ReeF holds no copy and can&apos;t reset it.
-          </p>
-          <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-            If the passkey is deleted, nobody can reach the money in this wallet. Keep it, and keep your password manager&apos;s sync or backup on.
-          </p>
-        </Card>
-
-        <div>
-          <Button
-            variant="outline"
-            onClick={() => {
-              passkeyWallet.forget();
-              forgetCashoutSessions();
-              router.replace("/");
-            }}
-          >
-            Sign out
-          </Button>
-          <p className="mt-2 text-xs leading-relaxed text-ink-faint">
-            Signing out only makes this browser forget the wallet. Your passkey and your money stay where they are, and &ldquo;I already have a
-            wallet&rdquo; opens it again.
-          </p>
+    <AppShell title="Profile">
+      <div className="mx-auto max-w-xl space-y-3 pb-4">
+        <div className="relative overflow-hidden rounded-[26px] border-2 border-ink bg-ink p-5 text-on-ink">
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[22px] font-black leading-tight tracking-tight">Your wallet</p>
+              <p className="mt-0.5 text-[13px] opacity-70">Opens with your passkey</p>
+              <p className="mt-4 text-xs font-semibold opacity-70">Your wallet address</p>
+              <p className="mt-0.5 font-mono text-[17px] font-bold">
+                {wallet.address.slice(0, 6)}…{wallet.address.slice(-4)}
+              </p>
+              <CopyAddress value={wallet.address} />
+            </div>
+            {/* Always dark-on-white, so every scanner reads it. */}
+            <div className="shrink-0 rounded-2xl bg-white p-2.5">
+              <QRCodeSVG value={wallet.address} size={104} bgColor="#ffffff" fgColor="#0b0b0f" level="M" aria-label="Your wallet address as a QR code" />
+            </div>
+          </div>
         </div>
+
+        <div className="grid grid-cols-3 gap-3">
+          {facts.map(([big, small]) => (
+            <div key={small} className="rounded-[22px] border-2 border-ink bg-surface px-2 py-3 text-center">
+              <p className="text-[17px] font-black leading-tight">{big}</p>
+              <p className="mt-0.5 text-xs text-ink-soft">{small}</p>
+            </div>
+          ))}
+        </div>
+
+        <Row title="Your passkey" hint="How this wallet opens, and how to keep it" aria-expanded={passkeyOpen} onClick={() => setPasskeyOpen((v) => !v)}>
+          <svg {...icon}>
+            <rect x="4" y="11" width="16" height="10" rx="2.5" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          </svg>
+        </Row>
+        {passkeyOpen ? (
+          <Card className="p-5">
+            <p className="text-sm leading-relaxed text-ink-soft">
+              This wallet opens with a passkey kept by the password manager on your phone or computer (Google Password Manager, iCloud Keychain and
+              the like). ReeF holds no copy and can&apos;t reset it.
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+              If the passkey is deleted, nobody can reach the money in this wallet. Keep it, and keep your password manager&apos;s sync or backup on.
+            </p>
+          </Card>
+        ) : null}
+
+        <Row title="Cash out" hint="Naira, to your bank account" onClick={() => router.push("/wallet?open=cashout")}>
+          <svg {...icon}>
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </Row>
+
+        {walletConfig ? (
+          <Row title="See it on Sui" hint="Every payment in and out, on the public explorer" onClick={() => window.open(walletLib.explorerAddressUrl(walletConfig!.network, wallet.address), "_blank", "noopener")}>
+            <svg {...icon}>
+              <path d="M14 4h6v6M20 4 10 14" />
+              <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+            </svg>
+          </Row>
+        ) : null}
+
+        <Row
+          title="Sign out"
+          hint="This browser forgets the wallet. Your passkey and money stay."
+          onClick={() => {
+            passkeyWallet.forget();
+            forgetCashoutSessions();
+            router.replace("/");
+          }}
+        >
+          <svg {...icon}>
+            <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" />
+            <path d="M10 8l-4 4 4 4M6 12h10" />
+          </svg>
+        </Row>
+        <p className="px-1 text-xs leading-relaxed text-ink-faint">&ldquo;I already have a wallet&rdquo; opens it again after signing out.</p>
       </div>
     </AppShell>
+  );
+}
+
+/** "Copy" as a pill, the way the address card wants it. */
+function CopyAddress({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(value);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        } catch {
+          /* clipboard blocked */
+        }
+      }}
+      className="mt-3 inline-flex h-9 items-center gap-2 rounded-full bg-[color:color-mix(in_srgb,var(--on-ink)_16%,transparent)] px-4 text-sm font-bold"
+    >
+      {copied ? "Copied" : "Copy"}
+    </button>
   );
 }
 
