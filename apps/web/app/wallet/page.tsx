@@ -10,7 +10,8 @@ import { CopyButton } from "@/components/copy-button";
 import { PasskeySignIn } from "@/components/passkey-sign-in";
 import { ReefMark } from "@/components/reef-mark";
 import { SignInButton } from "@/components/sign-in-button";
-import { Badge, Card, Spinner } from "@/components/ui";
+import { PageSkeleton, RowsSkeleton } from "@/components/skeleton";
+import { Badge, Card } from "@/components/ui";
 import { WalletActivity } from "@/components/wallet-activity";
 import { Spark, Waves, useCountUp, useSuiDay } from "@/components/wallet-home";
 import { useCashoutInfo } from "@/lib/cashout";
@@ -135,9 +136,7 @@ export default function WalletPage() {
     return (
       <AppShell title="Wallet" subtitle={test ? "Test money on Sui testnet" : undefined}>
         {!mounted ? (
-          <div className="flex items-center gap-2 text-sm text-ink-faint">
-            <Spinner /> Loading…
-          </div>
+          <PageSkeleton />
         ) : (
           <Card className="p-6">
             <h2 className="text-lg font-bold">Your wallet</h2>
@@ -312,9 +311,7 @@ export default function WalletPage() {
             {test ? <Badge>Test money</Badge> : null}
           </div>
           {balances.isLoading ? (
-            <div className="flex items-center gap-2 p-4 text-sm text-ink-faint">
-              <Spinner /> Loading your coins…
-            </div>
+            <RowsSkeleton rows={walletConfig?.coins.length ?? 3} />
           ) : (
             (balances.data ?? []).map((b) => {
               const each = b.coin.symbol === "SUI" ? prices.data?.SUI : undefined;

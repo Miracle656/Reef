@@ -230,6 +230,25 @@ export function looksLikeName(value: string): boolean {
   return v.endsWith(".sui") || v.includes("@");
 }
 
+/**
+ * What a scanned QR code says to pay: a full Sui address or a SuiNS name, ready
+ * to go in "To". Wallets write an address bare or as a link (`sui:0x…`,
+ * sometimes with `?amount=` after it); only the address is taken, never an
+ * amount, so a code can't fill in how much to send. Null when the code holds
+ * neither, which is what a code for another network (a 40-character Ethereum
+ * address, a web link) gives.
+ */
+export function recipientFromScan(scanned: string): string | null {
+  let v = scanned.trim();
+  if (v.length > 200) return null;
+  v = v.replace(/^sui:(\/\/)?/i, "");
+  v = v.split(/[?#]/)[0]!.trim();
+  if (/^0x[0-9a-fA-F]{64}$/.test(v) && isValidSuiAddress(v)) return normalizeSuiAddress(v);
+  // A name is letters, digits and dashes around its dots or @: nothing with a slash, a colon or a space.
+  if (looksLikeName(v) && /^[a-z0-9@.-]+$/i.test(v)) return v.toLowerCase();
+  return null;
+}
+
 /** The one thing name lookup needs from a Sui client. */
 export interface NameResolver {
   core: { resolveNameServiceAddress(options: { name: string }): Promise<{ address?: string | null }> };

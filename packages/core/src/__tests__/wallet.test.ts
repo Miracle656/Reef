@@ -243,3 +243,38 @@ describe("who a payment goes to: an address or a .sui name", () => {
     expect(await refusal(wallet.resolveRecipient(client, "alice.sui"))).toBeInstanceOf(wallet.WalletInputError);
   });
 });
+
+describe("what a scanned QR code puts in To", () => {
+  it("takes a bare address, in either case, and tidies it", () => {
+    expect(wallet.recipientFromScan(`  ${YOU}\n`)).toBe(YOU);
+    expect(wallet.recipientFromScan("0x" + "AB".repeat(32))).toBe("0x" + "ab".repeat(32));
+  });
+
+  it("takes the address out of a wallet's payment link and leaves the amount behind", () => {
+    expect(wallet.recipientFromScan(`sui:${YOU}`)).toBe(YOU);
+    expect(wallet.recipientFromScan(`SUI:${YOU}?amount=500&coin=usdc`)).toBe(YOU);
+    expect(wallet.recipientFromScan(`sui://${YOU}#x`)).toBe(YOU);
+  });
+
+  it("takes a .sui name", () => {
+    expect(wallet.recipientFromScan("Alice.sui")).toBe("alice.sui");
+    expect(wallet.recipientFromScan("@alice")).toBe("@alice");
+  });
+
+  it("refuses anything that isn't a Sui address or name", () => {
+    for (const code of [
+      "",
+      "0x1234",
+      "0x" + "a".repeat(40), // an Ethereum address
+      "ethereum:0x" + "a".repeat(40),
+      `${YOU}${YOU}`,
+      "https://intodreef.xyz/wallet",
+      "https://evil.example/alice.sui",
+      "mailto:pay@alice",
+      "alice.sui and more",
+      "x".repeat(500) + ".sui",
+    ]) {
+      expect(wallet.recipientFromScan(code), code).toBeNull();
+    }
+  });
+});

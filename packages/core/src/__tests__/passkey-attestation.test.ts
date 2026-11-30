@@ -39,6 +39,32 @@ describe("a phone passkey's public key, read from its attestation", () => {
     }
   });
 
+  it("reads past what other password managers add: a signed statement, a certificate chain, true/false, a tag, a float", () => {
+    const plain = attestation({ x, y });
+    // the authenticator data is the last entry of the plain attestation: reuse its bytes
+    const authEntry = plain.slice(plain.length - (plain.length - (1 + 4 + 5 + 8 + 1)));
+    const stmt = [
+      ...head(5, 5),
+      ...tstr("alg"), ...int(-7),
+      ...tstr("sig"), ...bstr(new Uint8Array(71).fill(9)),
+      ...tstr("x5c"), ...head(4, 2), ...bstr(new Uint8Array(400).fill(3)), ...bstr(new Uint8Array(300).fill(4)),
+      ...tstr("ok"), 0xf5, // true
+      ...tstr("when"), 0xc1, 0xfb, 0, 0, 0, 0, 0, 0, 0, 0, // tag 1 around an 8-byte float
+    ];
+    const packed = new Uint8Array([...head(5, 3), ...tstr("fmt"), ...tstr("packed"), ...tstr("attStmt"), ...stmt, ...authEntry]);
+    expect(Array.from(passkey.publicKeyFromAttestation(packed))).toEqual(Array.from(browserSpki));
+  });
+
+  it("reads the key from the authenticator data alone, and knows a ready-made key when it sees one", () => {
+    const plain = attestation({ x, y });
+    // authData: everything after the "authData" label and its 2-byte-length header (0x58 n or 0x59 n n)
+    const at = plain.length - (37 + 16 + 2 + 20 + 77);
+    expect(Array.from(passkey.publicKeyFromAuthenticatorData(plain.slice(at)))).toEqual(Array.from(browserSpki));
+    expect(passkey.isP256Spki(browserSpki)).toBe(true);
+    expect(passkey.isP256Spki(browserSpki.slice(1))).toBe(false);
+    expect(passkey.isP256Spki(new Uint8Array(91))).toBe(false);
+  });
+
   it("refuses a key that isn't P-256, an attestation with no credential, and junk", () => {
     expect(() => passkey.publicKeyFromAttestation(attestation({ x, y, alg: -8 }))).toThrow(/isn't a P-256 key/);
     expect(() => passkey.publicKeyFromAttestation(attestation({ x, y, flags: 0x05 }))).toThrow(/no new credential/);

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { wallet, type activity } from "@umbra/core";
+import { RowsSkeleton } from "./skeleton";
 import { Spinner } from "./ui";
 
 type Wire = Omit<activity.ActivityItem, "changes"> & { changes: { symbol: string; decimals: number; amount: string }[] };
@@ -93,9 +94,7 @@ export function WalletActivity({ address, config, hidden, preview }: { address: 
         ) : null}
       </div>
       {history.isLoading ? (
-        <div className="flex items-center gap-2 p-4 text-sm text-ink-faint">
-          <Spinner /> Loading your history…
-        </div>
+        <RowsSkeleton rows={preview ?? 7} />
       ) : history.isError ? (
         <p className="p-4 text-sm text-ink-soft">
           Your history can&apos;t be read right now. Your money isn&apos;t affected.{" "}

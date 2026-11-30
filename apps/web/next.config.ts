@@ -6,6 +6,11 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: fileURLToPath(new URL("../..", import.meta.url)),
   // Workspace packages ship raw TypeScript; let Next transpile them.
   transpilePackages: ["@umbra/core", "@umbra/ui"],
+  // Which build this is, fixed at build time (lib/build.ts): the About page compares it with the newest.
+  env: {
+    NEXT_PUBLIC_BUILD_ID: process.env.VERCEL_GIT_COMMIT_SHA ?? "dev",
+    NEXT_PUBLIC_BUILD_TIME: new Date().toISOString(),
+  },
   images: {
     // Walrus aggregators serve user media.
     remotePatterns: [{ protocol: "https", hostname: "*.walrus.space" }],

@@ -14,6 +14,7 @@ import { forgetCashoutSessions } from "@/lib/cashout";
 import { PASSKEY_RECOVERY, WALLET_ONLY, walletConfig } from "@/lib/config";
 import { passkeyWallet, usePasskeyWallet } from "@/lib/passkey-wallet";
 import { useTheme } from "@/lib/theme";
+import { useWebUpdate } from "@/lib/web-update";
 
 /** Settings for the full testnet app: recovery passkey, linked wallets, Google sign-out. */
 function SocialSettings({ mounted }: { mounted: boolean }) {
@@ -55,6 +56,7 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
   const router = useRouter();
   const [passkeyOpen, setPasskeyOpen] = useState(false);
   const theme = useTheme();
+  const { update } = useWebUpdate();
 
   if (!mounted) return <AppShell title="Profile">{null}</AppShell>;
   if (!wallet) {
@@ -144,6 +146,16 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
             </svg>
           </Row>
         ) : null}
+
+        <Row title="About" hint={update ? "A new version is ready to install" : "This version, updates, and the Android app"} onClick={() => router.push("/settings/about")}>
+          <span className="flex items-center gap-2.5">
+            {update ? <span className="h-2.5 w-2.5 rounded-full bg-[#16c784]" /> : null}
+            <svg {...icon}>
+              <circle cx="12" cy="12" r="8.5" />
+              <path d="M12 11v5M12 7.6v.2" />
+            </svg>
+          </span>
+        </Row>
 
         <Row
           title="Sign out"

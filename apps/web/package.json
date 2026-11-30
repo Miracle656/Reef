@@ -23,6 +23,7 @@
     "@umbra/indexer": "workspace:*",
     "@umbra/ui": "workspace:*",
     "gsap": "^3.13.0",
+    "jsqr": "1.4.0",
     "lightweight-charts": "^4.2.3",
     "next": "15.5.19",
     "qrcode.react": "4.2.0",

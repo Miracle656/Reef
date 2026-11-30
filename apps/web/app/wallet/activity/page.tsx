@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
-import { Spinner } from "@/components/ui";
+import { PageSkeleton } from "@/components/skeleton";
 import { WalletActivity } from "@/components/wallet-activity";
 import { walletConfig } from "@/lib/config";
 import { useWalletOwner } from "@/lib/wallet";
@@ -35,9 +35,7 @@ export default function ActivityPage() {
   if (!mounted || !walletConfig || !address) {
     return (
       <AppShell bare>
-        <div className="flex items-center gap-2 text-sm text-ink-faint">
-          <Spinner /> Loading…
-        </div>
+        <PageSkeleton />
       </AppShell>
     );
   }

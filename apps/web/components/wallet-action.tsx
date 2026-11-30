@@ -6,7 +6,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { wallet } from "@umbra/core";
 import { AppShell } from "./app-shell";
-import { Card, Spinner } from "./ui";
+import { FormSkeleton } from "./skeleton";
+import { Card } from "./ui";
 import { WalletCashout } from "./wallet-cashout";
 import { WalletReceive } from "./wallet-receive";
 import { WalletSend } from "./wallet-send";
@@ -18,20 +19,10 @@ import type { WalletPanel } from "@/lib/wallet-nav";
 // The swap screen brings the DeepBook SDK with it, so it is fetched only on its own page.
 const WalletSwap = dynamic(() => import("./wallet-swap").then((m) => m.WalletSwap), {
   ssr: false,
-  loading: () => <Loading text="Loading…" />,
+  loading: () => <FormSkeleton />,
 });
 
 const TITLE: Record<WalletPanel, string> = { send: "Send", receive: "Receive", swap: "Swap", cashout: "Cash out" };
-
-function Loading({ text }: { text: string }) {
-  return (
-    <Card className="p-5">
-      <div className="flex items-center gap-2 text-sm text-ink-faint">
-        <Spinner /> {text}
-      </div>
-    </Card>
-  );
-}
 
 /**
  * One of the wallet's actions on a page of its own: /wallet/send,
@@ -59,7 +50,10 @@ export function WalletAction({ action }: { action: WalletPanel }) {
   if (!mounted || !walletConfig || !address) {
     return (
       <AppShell bare>
-        <Loading text="Loading…" />
+        <div className="mx-auto max-w-xl space-y-4 pb-4">
+          <div className="h-11" />
+          <FormSkeleton />
+        </div>
       </AppShell>
     );
   }
@@ -81,7 +75,7 @@ export function WalletAction({ action }: { action: WalletPanel }) {
         </p>
       </Card>
     );
-  } else if (!balances.data) body = <Loading text="Loading your wallet…" />;
+  } else if (!balances.data) body = <FormSkeleton />;
   else if (action === "send") body = <WalletSend address={address} config={walletConfig} balances={balances.data} viewOnly={viewOnly} />;
   else if (action === "swap") {
     body = canSwap ? (
@@ -91,7 +85,7 @@ export function WalletAction({ action }: { action: WalletPanel }) {
         <p className="text-sm text-ink-soft">Swapping isn&apos;t available on this network.</p>
       </Card>
     );
-  } else if (cashoutInfo.isLoading) body = <Loading text="Checking cash-out…" />;
+  } else if (cashoutInfo.isLoading) body = <FormSkeleton />;
   else {
     body = cashoutOn ? (
       <WalletCashout

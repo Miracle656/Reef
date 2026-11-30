@@ -14,6 +14,7 @@ import { walletClient } from "@/lib/wallet-client";
 import { useBalances } from "@/lib/wallet-data";
 import { useWalletTheme, type WalletTheme } from "@/lib/wallet-theme";
 import { MONO, Spinner } from "@/components/ui";
+import { Bone, FormSkeleton } from "@/components/skeleton";
 import { DoneMark, Line, Panel, Primary, ScreenHeader, Secondary } from "@/components/wallet-kit";
 
 type Order = cashout.CashoutOrderView;
@@ -184,7 +185,7 @@ export default function Cashout() {
   if (info.isLoading || balances.isLoading) {
     return shell(
       <Panel t={t}>
-        <Spinner />
+        <FormSkeleton t={t} />
       </Panel>,
     );
   }
@@ -390,9 +391,9 @@ export default function Cashout() {
           style={{ ...input, fontFamily: MONO }}
         />
         {checking ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Spinner />
-            <Text style={{ fontSize: 13, color: t.faint }}>Checking the account…</Text>
+          <View accessibilityLabel="Checking the account" style={{ gap: 6 }}>
+            <Bone t={t} width="58%" height={14} />
+            <Bone t={t} width="34%" height={10} />
           </View>
         ) : accountOk ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: t.dark ? "rgba(22,199,132,0.14)" : "rgba(22,199,132,0.12)", borderRadius: 14, padding: 12 }}>

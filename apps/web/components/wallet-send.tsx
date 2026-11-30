@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { wallet } from "@umbra/core";
 import { sendErrorMessage, useWalletSend, walletClient, type PreparedSend } from "@/lib/wallet";
 import { toast } from "./toaster";
+import { Bone } from "./skeleton";
 import { Button, Card, Input, Spinner } from "./ui";
+
+const QrScanner = dynamic(() => import("./qr-scanner").then((m) => m.QrScanner), { ssr: false });
 
 /** SUI left behind by "Max" so the transfer can still pay its own network fee. */
 const SUI_FEE_RESERVE = 20_000_000n; // 0.02 SUI
@@ -74,6 +78,7 @@ export function WalletSend({
   }, [recipient]);
   const [step, setStep] = useState<Step>({ name: "form" });
   const [busy, setBusy] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const selected = balances.find((b) => b.coin.symbol === symbol) ?? balances[0];
@@ -259,25 +264,56 @@ export function WalletSend({
 
       <label className="mt-4 block">
         <span className="text-xs font-semibold uppercase tracking-wide text-ink-faint">To</span>
-        <Input
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          placeholder="name.sui or 0x… address"
-          value={recipient}
-          onChange={(e) => {
-            setRecipient(e.target.value);
-            setError(null);
-          }}
-          className="mt-1.5 font-mono text-[13px]"
-        />
+        <span className="mt-1.5 flex gap-2">
+          <Input
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            placeholder="name.sui or 0x… address"
+            value={recipient}
+            onChange={(e) => {
+              setRecipient(e.target.value);
+              setError(null);
+            }}
+            className="min-w-0 flex-1 font-mono text-[13px]"
+          />
+          <button
+            type="button"
+            aria-label="Scan a QR code"
+            title="Scan a QR code"
+            onClick={(e) => {
+              // inside the label: don't hand the click on to the input
+              e.preventDefault();
+              setScanning(true);
+            }}
+            className="grid w-12 shrink-0 place-items-center rounded-2xl bg-ink text-on-ink"
+          >
+            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <rect x="3.5" y="3.5" width="6" height="6" rx="1" />
+              <rect x="14.5" y="3.5" width="6" height="6" rx="1" />
+              <rect x="3.5" y="14.5" width="6" height="6" rx="1" />
+              <path d="M14.5 14.5h2.5v2.5M20.5 14.5v0M14.5 20.5h0M20.5 17.5v3h-3" />
+            </svg>
+          </button>
+        </span>
       </label>
+      {/* The camera only fills in "To"; the address is reviewed before anything is signed. */}
+      {scanning ? (
+        <QrScanner
+          onClose={() => setScanning(false)}
+          onFound={(found) => {
+            setRecipient(found);
+            setError(null);
+            setScanning(false);
+          }}
+        />
+      ) : null}
       {lookup ? (
         <p aria-live="polite" className={`mt-2 flex items-start gap-2 text-[13px] ${lookup.state === "problem" ? "text-danger" : lookup.state === "found" ? "text-ink" : "text-ink-faint"}`}>
           {lookup.state === "checking" ? (
-            <>
-              <Spinner /> Looking up {lookup.for}…
-            </>
+            <span role="status" aria-label={`Looking up ${lookup.for}`} className="block w-full space-y-1.5 py-0.5">
+              <Bone className="h-3 w-4/5" />
+            </span>
           ) : lookup.state === "found" ? (
             <>
               <svg className="mt-0.5 h-4 w-4 shrink-0 text-[#16c784]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

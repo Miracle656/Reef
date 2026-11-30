@@ -12,6 +12,8 @@ import { walletClient } from "@/lib/wallet-client";
 import { passkeyMessage, walletPasskeyProvider } from "@/lib/passkey";
 import { useBalances } from "@/lib/wallet-data";
 import { cardStyle, useWalletTheme } from "@/lib/wallet-theme";
+import { QrScanner } from "@/components/qr-scanner";
+import { FormSkeleton } from "@/components/skeleton";
 import { MONO, Spinner } from "@/components/ui";
 
 const client = walletClient;
@@ -62,6 +64,7 @@ export default function Send() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lookup, setLookup] = useState<Lookup>(null);
+  const [scanning, setScanning] = useState(false);
 
   // What a typed .sui name points to, shown as it is typed so a wrong name shows before Review.
   useEffect(() => {
@@ -219,7 +222,7 @@ export default function Send() {
         ) : (
           <View style={{ ...cardStyle(t), padding: 20, gap: 14 }}>
             {balances.isLoading ? (
-              <Spinner />
+              <FormSkeleton t={t} />
             ) : balances.isError || !coin || !selected ? (
               <Text onPress={() => balances.refetch()} style={{ fontSize: 14, color: t.soft }}>
                 Couldn&apos;t load your wallet. Tap to try again.
@@ -247,7 +250,12 @@ export default function Send() {
 
                 <View style={{ gap: 6 }}>
                   <Text style={eyebrow}>TO</Text>
-                  <TextInput value={recipient} onChangeText={(v) => (setRecipient(v), setError(null))} placeholder="name.sui or 0x… address" placeholderTextColor={t.faint} autoCapitalize="none" autoCorrect={false} style={{ ...input, fontFamily: MONO, fontSize: 14 }} />
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    <TextInput value={recipient} onChangeText={(v) => (setRecipient(v), setError(null))} placeholder="name.sui or 0x… address" placeholderTextColor={t.faint} autoCapitalize="none" autoCorrect={false} style={{ ...input, flex: 1, fontFamily: MONO, fontSize: 14 }} />
+                    <Pressable accessibilityLabel="Scan a QR code" onPress={() => setScanning(true)} style={{ width: 50, borderRadius: 16, backgroundColor: t.ink, alignItems: "center", justifyContent: "center" }}>
+                      <Ionicons name="qr-code-outline" size={21} color={t.background} />
+                    </Pressable>
+                  </View>
                   {lookup ? (
                     <Text style={{ fontSize: 13, lineHeight: 18, color: lookup.state === "problem" ? t.danger : lookup.state === "found" ? t.ink : t.faint }}>
                       {lookup.state === "checking"
@@ -269,6 +277,16 @@ export default function Send() {
           </View>
         )}
       </ScrollView>
+      {/* The camera only fills in "To". The address is still shown for review before anything is signed. */}
+      <QrScanner
+        open={scanning}
+        onClose={() => setScanning(false)}
+        onFound={(found) => {
+          setRecipient(found);
+          setError(null);
+          setScanning(false);
+        }}
+      />
     </KeyboardAvoidingView>
   );
 }

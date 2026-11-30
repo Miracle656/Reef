@@ -13,7 +13,8 @@ import { useBalances, useHistory, usePrices } from "@/lib/wallet-data";
 import { cardStyle, toggleWalletTheme, useWalletTheme } from "@/lib/wallet-theme";
 import { ActivityRow } from "@/components/activity-row";
 import { toast } from "@/components/toaster";
-import { MONO, Spinner } from "@/components/ui";
+import { MONO } from "@/components/ui";
+import { Bone, RowsSkeleton } from "@/components/skeleton";
 import { NAV_SPACE, WalletNav } from "@/components/wallet-nav";
 import { Waves } from "@/components/waves";
 
@@ -21,20 +22,19 @@ const ICON: Record<string, number> = { USDC: require("../assets/usdc.png"), USDS
 
 
 /**
- * The wallet on a phone: the balance on moving water, the coins, the address to
- * get paid at, and recent history. The same account as the web wallet at
+ * The wallet on a phone: the balance on moving water, the coins and recent
+ * history. The same account as the web wallet at
  * intodreef.xyz (the same passkey gives the same address). Light or dark with
  * the phone.
  *
- * Send, Swap and Cash out are screens of their own (app/send.tsx, swap.tsx,
- * cashout.tsx).
+ * Receive, Send, Swap and Cash out are screens of their own (app/receive.tsx,
+ * send.tsx, swap.tsx, cashout.tsx).
  */
 export function WalletScreen() {
   const { address } = useAuth();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const t = useWalletTheme();
-  const [showAddress, setShowAddress] = useState(false);
   // The balance card runs up behind the status bar on purpose. Once it has scrolled away, what
   // follows must not slide under the clock: a strip of the page's own colour covers that area.
   const [heroHeight, setHeroHeight] = useState(0);
@@ -98,8 +98,8 @@ export function WalletScreen() {
             {whole !== null ? (
               <Text style={{ fontFamily: "Expose-Black", fontSize: 72, lineHeight: 76, color: "#fff", letterSpacing: -2 }}>{whole}</Text>
             ) : (
-              // still loading: a quiet bar where the number will be, not a zero
-              <View style={{ width: 120, height: 14, borderRadius: 7, backgroundColor: "rgba(255,255,255,.35)", marginTop: 34, marginLeft: 8 }} />
+              // still loading: a shape where the number will be, not a zero
+              <Bone t={{ ...t, dark: true }} width={150} height={52} radius={16} style={{ marginTop: 12, marginLeft: 8, backgroundColor: "rgba(255,255,255,.28)" }} />
             )}
             {cents ? <Text style={{ fontFamily: "Expose-Black", fontSize: 28, color: "rgba(255,255,255,.9)", marginTop: 10 }}>.{cents}</Text> : null}
           </View>
@@ -110,7 +110,7 @@ export function WalletScreen() {
           ) : null}
 
           <View style={{ flexDirection: "row", gap: 10, marginTop: 20 }}>
-            <Pressable onPress={() => setShowAddress((v) => !v)} style={{ flex: 1, height: 54, borderRadius: 27, backgroundColor: "#fff", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
+            <Pressable onPress={() => router.push("/receive" as never)} style={{ flex: 1, height: 54, borderRadius: 27, backgroundColor: "#fff", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
               <Ionicons name="arrow-down" size={18} color="#0b0b0f" />
               <Text style={{ fontFamily: "Expose-Black", fontSize: 16, color: "#0b0b0f" }}>Receive</Text>
             </Pressable>
@@ -122,20 +122,6 @@ export function WalletScreen() {
         </LinearGradient>
 
         <View style={{ paddingHorizontal: 16, gap: 12, marginTop: 14 }}>
-          {showAddress ? (
-            <View style={{ ...cardStyle(t), padding: 18 }}>
-              <Text style={{ fontFamily: "Expose-Bold", fontSize: 17, color: t.ink }}>Receive</Text>
-              <Text style={{ fontSize: 13.5, color: t.soft, marginTop: 4 }}>Share this address to get paid in {walletConfig.coins.map((c) => c.symbol).join(", ")} on Sui.</Text>
-              <Text selectable style={{ fontFamily: MONO, fontSize: 12.5, lineHeight: 19, color: t.ink, backgroundColor: t.muted, padding: 12, borderRadius: 14, marginTop: 12, overflow: "hidden" }}>
-                {address}
-              </Text>
-              <Pressable onPress={copy} style={{ alignSelf: "flex-start", marginTop: 12, backgroundColor: t.accent, paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999 }}>
-                <Text style={{ fontFamily: "Expose-Bold", color: "#fff", fontSize: 14 }}>Copy address</Text>
-              </Pressable>
-              <Text style={{ fontSize: 12.5, color: t.soft, marginTop: 12, lineHeight: 18 }}>Use the Sui network only. Money sent to this address on another network can&apos;t be recovered.</Text>
-            </View>
-          ) : null}
-
           {/* ---- swap and cash out: screens of their own ---- */}
           <View style={{ flexDirection: "row", gap: 12 }}>
             {(
@@ -174,9 +160,7 @@ export function WalletScreen() {
           <View style={{ ...cardStyle(t), padding: 8 }}>
             <Text style={label}>YOUR COINS</Text>
             {balances.isLoading ? (
-              <View style={{ padding: 16 }}>
-                <Spinner />
-              </View>
+              <RowsSkeleton t={t} rows={walletConfig.coins.length} />
             ) : balances.isError ? (
               <Text onPress={() => balances.refetch()} style={{ padding: 14, fontSize: 13.5, color: t.soft }}>
                 Your coins can&apos;t be read right now. Your money isn&apos;t affected. Tap to try again.
@@ -223,9 +207,7 @@ export function WalletScreen() {
               </Text>
             </View>
             {history.isLoading ? (
-              <View style={{ padding: 16 }}>
-                <Spinner />
-              </View>
+              <RowsSkeleton t={t} rows={3} />
             ) : history.isError ? (
               <Text onPress={() => history.refetch()} style={{ padding: 14, fontSize: 13.5, color: t.soft }}>
                 Your history can&apos;t be read right now. Your money isn&apos;t affected. Tap to try again.

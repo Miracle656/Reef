@@ -58,9 +58,7 @@ export class PhonePasskeyProvider implements passkey.PasskeyProvider {
       authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "required" },
       timeout: PROMPT_TIMEOUT_MS,
     });
-    // A browser hands the public key over; here it is read out of the attestation.
-    const spki = passkey.publicKeyFromAttestation(fromUrl(made.response.attestationObject));
-    return { rawId: buffer(fromUrl(made.rawId || made.id)), response: { getPublicKey: () => buffer(spki) } } as unknown as Created;
+    return { rawId: buffer(fromUrl(made.rawId || made.id)), response: { getPublicKey: () => buffer(newKey(made.response)) } } as unknown as Created;
   }
 
   async get(challenge: Uint8Array, credentialId?: Uint8Array): Promise<Asserted> {
@@ -82,6 +80,31 @@ export class PhonePasskeyProvider implements passkey.PasskeyProvider {
   }
 }
 
+/**
+ * The new passkey's public key. A browser hands it over; a phone's password
+ * manager gives it one of three ways depending on whose it is (Google's, Samsung
+ * Pass, a third party's): ready-made, inside the attestation, or in the
+ * authenticator data alone. Each is tried, and the first that reads is used.
+ */
+function newKey(response: { publicKey?: string; attestationObject?: string; authenticatorData?: string }): Uint8Array {
+  const why: string[] = [];
+  const tries: [string, () => Uint8Array | null][] = [
+    ["key", () => (response.publicKey ? fromUrl(response.publicKey) : null)],
+    ["attestation", () => (response.attestationObject ? passkey.publicKeyFromAttestation(fromUrl(response.attestationObject)) : null)],
+    ["authenticator data", () => (response.authenticatorData ? passkey.publicKeyFromAuthenticatorData(fromUrl(response.authenticatorData)) : null)],
+  ];
+  for (const [name, read] of tries) {
+    try {
+      const spki = read();
+      if (spki && passkey.isP256Spki(spki)) return spki;
+      why.push(spki ? `${name}: not a P-256 key` : `${name}: none`);
+    } catch (e) {
+      why.push(`${name}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  throw new passkey.PasskeyError("failed", `A passkey was made, but its key couldn't be read, so no wallet was set up (${why.join("; ").slice(0, 160)}). You can delete that passkey in your password manager.`);
+}
+
 /** What the passkey is listed as in the phone's password manager. */
 export function walletPasskeyProvider(): PhonePasskeyProvider {
   const day = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -90,15 +113,24 @@ export function walletPasskeyProvider(): PhonePasskeyProvider {
 
 /** Turn what a passkey prompt can throw into a sentence for the screen. */
 export function passkeyMessage(e: unknown, step: passkey.PasskeyStep): string {
-  const raw = e instanceof Error ? e.message : String(e);
+  const said = (e as { message?: unknown } | null)?.message;
+  const raw = typeof said === "string" ? said : e instanceof Error ? e.message : String(e);
   const code = (e as { error?: string } | null)?.error ?? "";
   if (/cancel/i.test(code) || /cancel/i.test(raw)) return "You closed the passkey prompt. Nothing was changed.";
   if (/NotConfigured|not associated|assetlinks|associated domain|RP ID|rpId/i.test(`${code} ${raw}`)) {
     return "This build of the app isn't linked to intodreef.xyz yet, so the phone won't let it use ReeF passkeys.";
   }
   if (/NoCredentials|no credentials|no passkey/i.test(`${code} ${raw}`)) return "No ReeF passkey was found on this phone. If you made your wallet elsewhere, check that its passkey has synced here.";
+  if (/NoCreateOption/i.test(code)) return "Nothing on this phone can save a passkey yet. Sign in to a Google account on the phone, turn on Google Password Manager, then try again.";
+  if (/CredentialAlreadyExists/i.test(code)) return "This phone already has that passkey. Use \"I already have a wallet\".";
+  if (/TimedOut/i.test(code)) return "The passkey prompt timed out. Try again.";
+  if (/Interrupted/i.test(code)) return "The passkey prompt was interrupted. Try again.";
   // The passkey module is native code: Expo Go doesn't carry it.
   if (/linked|native module|null is not an object/i.test(raw)) return "Passkeys need the installed ReeF app. They don't work inside Expo Go.";
   if (/NotSupported/i.test(code)) return "This phone doesn't support passkeys.";
-  return passkey.describePasskeyError(e, step).message;
+  const described = passkey.describePasskeyError(e, step);
+  if (e instanceof passkey.PasskeyError || described.code !== "failed") return described.message;
+  // Nothing above knows this one: say what the phone said, so it can be told apart and fixed.
+  const detail = [code, raw === "[object Object]" ? "" : raw].filter(Boolean).join(": ").slice(0, 150);
+  return detail ? `${described.message.replace(/ Try again\.$/, "")} The phone said: ${detail}` : described.message;
 }

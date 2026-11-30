@@ -7,6 +7,7 @@ import { activeOrder, CashoutApiError, CashoutLockedError, formatNgn, useCashout
 import { sendErrorMessage, useWalletSend, type PreparedSend } from "@/lib/wallet";
 import { toast } from "./toaster";
 import { BankPicker } from "./bank-picker";
+import { Bone } from "./skeleton";
 import { Badge, Button, Card, Input, Spinner } from "./ui";
 
 type LiveInfo = Extract<CashoutInfo, { available: true }>;
@@ -604,9 +605,10 @@ export function WalletCashout({
             </span>
           </div>
         ) : checking ? (
-          <p className="flex items-center gap-2 text-sm text-ink-soft">
-            <Spinner /> Checking the account…
-          </p>
+          <div role="status" aria-label="Checking the account" className="space-y-2">
+            <Bone className="h-3.5 w-3/5" />
+            <Bone className="h-2.5 w-1/3" />
+          </div>
         ) : accountError ? (
           <p className="text-sm text-danger">
             {accountError}{" "}

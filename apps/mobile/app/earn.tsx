@@ -14,6 +14,7 @@ import { walletClient } from "@/lib/wallet-client";
 import { useBalances } from "@/lib/wallet-data";
 import { cardStyle, useWalletTheme } from "@/lib/wallet-theme";
 import { MONO, Spinner } from "@/components/ui";
+import { Bone } from "@/components/skeleton";
 import { DoneMark, Line, Panel, Primary, ScreenHeader, Secondary } from "@/components/wallet-kit";
 
 const ICON: Record<string, number> = { USDC: require("../assets/usdc.png"), USDSUI: require("../assets/usdc.png"), SUI: require("../assets/sui.png") };
@@ -244,7 +245,7 @@ export default function Earn() {
                 <Text style={{ fontSize: 12, color: t.faint }}>In your wallet: {text(coin, held(coin.symbol))}</Text>
               </View>
               <View style={{ alignItems: "flex-end" }}>
-                {info.isLoading ? <Spinner /> : <Text style={{ fontFamily: "Expose-Black", fontSize: 22, color: "#16c784" }}>{rateText(coin.symbol)}</Text>}
+                {info.isLoading ? <Bone t={t} width={64} height={22} /> : <Text style={{ fontFamily: "Expose-Black", fontSize: 22, color: "#16c784" }}>{rateText(coin.symbol)}</Text>}
                 <Text style={{ fontSize: 11.5, color: t.faint }}>a year, today</Text>
               </View>
             </View>

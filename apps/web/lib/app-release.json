@@ -1,0 +1,9 @@
+{
+  "android": {
+    "version": "0.1.0",
+    "build": 1,
+    "url": "https://expo.dev/artifacts/eas/fw73sVv872hW_2wjMTVpfsyVOMFqn0e5pNyTaFAzBXY.apk",
+    "released": "2026-11-28",
+    "notes": ["The first build of the ReeF wallet for Android."]
+  }
+}

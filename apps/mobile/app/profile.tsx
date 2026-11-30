@@ -4,10 +4,12 @@ import { StatusBar } from "expo-status-bar";
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import QRCode from "react-native-qrcode-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { wallet } from "@umbra/core";
 import { useAuth } from "@/lib/auth";
 import { walletConfig } from "@/lib/config";
+import { installed, useAppRelease } from "@/lib/app-release";
 import { useBalances, usePrices } from "@/lib/wallet-data";
 import { cardStyle, toggleWalletTheme, useWalletTheme, type WalletTheme } from "@/lib/wallet-theme";
 import { toast } from "@/components/toaster";
@@ -15,13 +17,14 @@ import { MONO } from "@/components/ui";
 import { NAV_SPACE, WalletNav } from "@/components/wallet-nav";
 
 /** One line of the profile list: what it is, a word about it, and where it goes. */
-function Row({ t, title, hint, glyph, onPress, danger }: { t: WalletTheme; title: string; hint: string; glyph: keyof typeof Ionicons.glyphMap; onPress: () => void; danger?: boolean }) {
+function Row({ t, title, hint, glyph, onPress, danger, dot }: { t: WalletTheme; title: string; hint: string; glyph: keyof typeof Ionicons.glyphMap; onPress: () => void; danger?: boolean; dot?: boolean }) {
   return (
     <Pressable onPress={onPress} style={{ ...cardStyle(t), borderRadius: 22, flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 18, paddingVertical: 15 }}>
       <View style={{ flex: 1 }}>
         <Text style={{ fontFamily: "Expose-Bold", fontSize: 16, color: danger ? t.danger : t.ink }}>{title}</Text>
         <Text style={{ fontSize: 13, color: t.soft, marginTop: 2 }}>{hint}</Text>
       </View>
+      {dot ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: "#16c784" }} /> : null}
       <Ionicons name={glyph} size={20} color={danger ? t.danger : t.ink} />
     </Pressable>
   );
@@ -40,6 +43,7 @@ export default function Profile() {
   const balances = useBalances(address);
   const prices = usePrices();
   const [passkeyOpen, setPasskeyOpen] = useState(false);
+  const { update } = useAppRelease();
 
   if (!address || !walletConfig) return null;
   const value = balances.data ? wallet.walletValue(balances.data, prices.data) : null;
@@ -60,16 +64,24 @@ export default function Profile() {
         <Text style={{ fontFamily: "Expose-Black", fontSize: 28, color: t.ink, paddingHorizontal: 4 }}>Profile</Text>
 
         <View style={{ borderRadius: 26, padding: 20, backgroundColor: t.dark ? "#121214" : "#15151a", borderWidth: t.dark ? 1 : 0, borderColor: t.cardBorder }}>
-          <Text style={{ fontFamily: "Expose-Black", fontSize: 22, color: "#fff" }}>Your wallet</Text>
-          <Text style={{ fontSize: 13, color: "rgba(255,255,255,.7)", marginTop: 2 }}>{passkeyWallet ? "Opens with your passkey" : "Preview: not signed in on this phone"}</Text>
-          <Text style={{ fontSize: 12, fontFamily: "Expose-Bold", color: "rgba(255,255,255,.7)", marginTop: 18 }}>Your wallet address</Text>
-          <Text selectable style={{ fontFamily: MONO, fontSize: 12.5, lineHeight: 19, color: "#fff", marginTop: 4 }}>
-            {address}
-          </Text>
-          <Pressable onPress={copy} style={{ alignSelf: "flex-start", marginTop: 14, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "rgba(255,255,255,.15)", paddingVertical: 9, paddingHorizontal: 16, borderRadius: 999 }}>
-            <Ionicons name="copy-outline" size={15} color="#fff" />
-            <Text style={{ fontFamily: "Expose-Bold", fontSize: 14, color: "#fff" }}>Copy</Text>
-          </Pressable>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: "Expose-Black", fontSize: 22, color: "#fff" }}>Your wallet</Text>
+              <Text style={{ fontSize: 13, color: "rgba(255,255,255,.7)", marginTop: 2 }}>{passkeyWallet ? "Opens with your passkey" : "Preview: not signed in on this phone"}</Text>
+              <Text style={{ fontSize: 12, fontFamily: "Expose-Bold", color: "rgba(255,255,255,.7)", marginTop: 16 }}>Your wallet address</Text>
+              <Text style={{ fontFamily: MONO, fontSize: 16, color: "#fff", marginTop: 3 }}>
+                {address.slice(0, 6)}…{address.slice(-4)}
+              </Text>
+              <Pressable onPress={copy} style={{ alignSelf: "flex-start", marginTop: 12, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "rgba(255,255,255,.15)", paddingVertical: 9, paddingHorizontal: 16, borderRadius: 999 }}>
+                <Ionicons name="copy-outline" size={15} color="#fff" />
+                <Text style={{ fontFamily: "Expose-Bold", fontSize: 14, color: "#fff" }}>Copy</Text>
+              </Pressable>
+            </View>
+            {/* The address as a code, dark on white so every scanner reads it. Tap for the full Receive screen. */}
+            <Pressable accessibilityLabel="Show my QR code" onPress={() => router.push("/receive" as never)} style={{ backgroundColor: "#fff", padding: 9, borderRadius: 18 }}>
+              <QRCode value={address} size={104} color="#0b0b0f" backgroundColor="#ffffff" ecl="M" />
+            </Pressable>
+          </View>
         </View>
 
         <View style={{ flexDirection: "row", gap: 10 }}>
@@ -100,6 +112,7 @@ export default function Profile() {
         <Row t={t} title="Cash out" hint="Naira, to your bank account" glyph="arrow-forward" onPress={() => router.push("/cashout" as never)} />
         <Row t={t} title="Activity" hint="Everything that has come in and gone out" glyph="receipt-outline" onPress={() => router.replace("/activity" as never)} />
         <Row t={t} title="See it on Sui" hint="This wallet on the public explorer" glyph="open-outline" onPress={() => void Linking.openURL(wallet.explorerAddressUrl(walletConfig!.network, address))} />
+        <Row t={t} dot={Boolean(update)} title="About" hint={update ? `Version ${update.version} is ready to install` : installed.version ? `ReeF ${installed.version}, and updates` : "This app, and updates"} glyph="information-circle-outline" onPress={() => router.push("/about" as never)} />
         <Row
           t={t}
           danger

@@ -24,6 +24,10 @@ function cbor(bytes: Uint8Array, at: number): { value: unknown; next: number } {
   } else if (info === 26) {
     n = bytes[pos]! * 2 ** 24 + ((bytes[pos + 1]! << 16) | (bytes[pos + 2]! << 8) | bytes[pos + 3]!);
     pos += 4;
+  } else if (info === 27) {
+    // eight bytes: only ever a float here; no length in an attestation is this big
+    n = 0;
+    pos += 8;
   } else throw new Error("attestation: a length this reader doesn't handle");
 
   switch (major) {
@@ -56,8 +60,13 @@ function cbor(bytes: Uint8Array, at: number): { value: unknown; next: number } {
       }
       return { value: map, next: pos };
     }
+    case 6:
+      // a tag: what it labels is what matters
+      return cbor(bytes, pos);
     default:
-      throw new Error("attestation: a CBOR type this reader doesn't handle");
+      // true, false, null and floats: some password managers put them in the part of an
+      // attestation this reader only steps over. Their bytes are already counted above.
+      return { value: null, next: pos };
   }
 }
 
@@ -75,6 +84,11 @@ export function publicKeyFromAttestation(attestationObject: Uint8Array): Uint8Ar
   const top = cbor(attestationObject, 0).value;
   const authData = top instanceof Map ? top.get("authData") : undefined;
   if (!(authData instanceof Uint8Array)) throw new Error("attestation: no authenticator data in it");
+  return publicKeyFromAuthenticatorData(authData);
+}
+
+/** The same, from the authenticator data alone, for a platform that hands that over by itself. */
+export function publicKeyFromAuthenticatorData(authData: Uint8Array): Uint8Array {
   // rpIdHash 32, flags 1, signCount 4, then (when the "attested credential" flag is set) aaguid 16, id length 2, id, key
   if (authData.length < 55 || (authData[32]! & 0x40) === 0) throw new Error("attestation: it carries no new credential");
   const idLength = (authData[53]! << 8) | authData[54]!;
@@ -92,4 +106,13 @@ export function publicKeyFromAttestation(attestationObject: Uint8Array): Uint8Ar
   spki.set(x, SPKI_P256.length + 1);
   spki.set(y, SPKI_P256.length + 33);
   return spki;
+}
+
+/**
+ * Whether these bytes are a P-256 public key in the form a browser gives
+ * (`getPublicKey()`), which some phones hand over ready-made beside the
+ * attestation.
+ */
+export function isP256Spki(bytes: Uint8Array): boolean {
+  return bytes.length === SPKI_P256.length + 65 && SPKI_P256.every((b, i) => bytes[i] === b) && bytes[SPKI_P256.length] === 0x04;
 }

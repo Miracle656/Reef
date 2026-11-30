@@ -11,7 +11,8 @@ import { useAuth } from "@/lib/auth";
 import { WALLET_API_URL, walletConfig } from "@/lib/config";
 import { useBalances, usePrices } from "@/lib/wallet-data";
 import { cardStyle, useWalletTheme, type WalletTheme } from "@/lib/wallet-theme";
-import { MONO, Spinner } from "@/components/ui";
+import { MONO } from "@/components/ui";
+import { ChartSkeleton } from "@/components/skeleton";
 import { Line, ScreenHeader } from "@/components/wallet-kit";
 
 const ICON: Record<string, number> = { USDC: require("../../assets/usdc.png"), USDSUI: require("../../assets/usdc.png"), SUI: require("../../assets/sui.png") };
@@ -126,9 +127,7 @@ export default function Coin() {
         {isSui ? (
           <>
             {chart.isLoading ? (
-              <View style={{ height: 214, alignItems: "center", justifyContent: "center" }}>
-                <Spinner />
-              </View>
+              <ChartSkeleton t={t} />
             ) : points && points.length > 1 ? (
               <Chart t={t} points={points} />
             ) : (

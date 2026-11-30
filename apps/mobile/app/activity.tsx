@@ -8,6 +8,7 @@ import type { HistoryItem } from "@/lib/wallet-data";
 import { cardStyle, useWalletTheme } from "@/lib/wallet-theme";
 import { ActivityRow, dayOf } from "@/components/activity-row";
 import { MONO, Spinner } from "@/components/ui";
+import { RowsSkeleton } from "@/components/skeleton";
 import { NAV_SPACE, WalletNav } from "@/components/wallet-nav";
 
 const timeOf = (at: number | null) => (at === null ? "" : new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }));
@@ -50,9 +51,7 @@ export default function Activity() {
         <View style={{ ...cardStyle(t), padding: 8 }}>
           <Text style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: 1.8, color: t.faint, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 4 }}>ALL ACTIVITY</Text>
           {history.isLoading ? (
-            <View style={{ padding: 16 }}>
-              <Spinner />
-            </View>
+            <RowsSkeleton t={t} rows={7} />
           ) : history.isError && items.length === 0 ? (
             <Text onPress={() => history.refetch()} style={{ padding: 14, fontSize: 13.5, color: t.soft }}>
               Your history can&apos;t be read right now. Your money isn&apos;t affected. Tap to try again.

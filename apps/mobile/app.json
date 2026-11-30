@@ -3,7 +3,7 @@
     "name": "ReeF",
     "slug": "umbra",
     "scheme": "umbra",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -18,6 +18,13 @@
           "image": "./assets/adaptive-icon.png",
           "imageWidth": 160,
           "backgroundColor": "#18C2C2"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "ReeF uses the camera to scan a wallet's QR code when you send money.",
+          "recordAudioAndroid": false
         }
       ]
     ],

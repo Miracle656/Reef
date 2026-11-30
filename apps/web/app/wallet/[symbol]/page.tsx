@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { wallet } from "@umbra/core";
 import { AppShell } from "@/components/app-shell";
 import { CoinIcon } from "@/components/coin-icon";
-import { Spinner } from "@/components/ui";
+import { ChartSkeleton, PageSkeleton } from "@/components/skeleton";
 import { walletConfig } from "@/lib/config";
 import { useUsdPrices, useWalletBalances, useWalletOwner } from "@/lib/wallet";
 import type { WalletPanel } from "@/lib/wallet-nav";
@@ -107,9 +107,7 @@ export default function CoinPage() {
   if (!mounted || !walletConfig || !coin || !address) {
     return (
       <AppShell bare>
-        <div className="flex items-center gap-2 text-sm text-ink-faint">
-          <Spinner /> Loading…
-        </div>
+        <PageSkeleton />
       </AppShell>
     );
   }
@@ -156,9 +154,7 @@ export default function CoinPage() {
         {isSui ? (
           <>
             {chart.isLoading ? (
-              <div className="grid h-[218px] place-items-center text-sm text-ink-faint">
-                <Spinner />
-              </div>
+              <ChartSkeleton />
             ) : points && points.length > 1 ? (
               <Chart points={points} />
             ) : (

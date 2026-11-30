@@ -13,6 +13,7 @@ import { walletClient } from "@/lib/wallet-client";
 import { useBalances, usePrices } from "@/lib/wallet-data";
 import { useWalletTheme, type WalletTheme } from "@/lib/wallet-theme";
 import { MONO, Spinner } from "@/components/ui";
+import { Bone } from "@/components/skeleton";
 import { DoneMark, Line, Panel, Primary, ScreenHeader, Secondary } from "@/components/wallet-kit";
 
 const market = walletConfig ? swap.swapMarket(walletConfig) : null;
@@ -309,8 +310,7 @@ export default function Swap() {
         <Held t={t} text={wallet.formatAmount(heldTo, to.decimals, 4)} />
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <Text style={{ ...big, color: quote ? t.ink : t.faint }}>{quote ? wallet.formatAmount(quote.out, to.decimals, 4) : "0"}</Text>
-        {quoting ? <Spinner /> : null}
+        {quoting && !quote ? <Bone t={t} width={130} height={34} radius={10} /> : <Text style={{ ...big, color: quote ? t.ink : t.faint, opacity: quoting ? 0.5 : 1 }}>{quote ? wallet.formatAmount(quote.out, to.decimals, 4) : "0"}</Text>}
       </View>
       <Text style={{ fontSize: 14, color: t.faint }}>{quote ? `$${wallet.formatAmount(quote.out, to.decimals)}` : "$0.00"}</Text>
 

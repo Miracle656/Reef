@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { earn, wallet } from "@umbra/core";
 import { AppShell } from "./app-shell";
 import { CoinIcon } from "./coin-icon";
+import { Bone, FormSkeleton } from "./skeleton";
 import { Button, Card, Spinner } from "./ui";
 import { walletConfig } from "@/lib/config";
 import { earnErrorMessage, useEarn, useEarnActions, type PreparedEarn } from "@/lib/earn";
@@ -97,11 +98,7 @@ export function WalletEarn() {
 
   if (!mounted || !walletConfig || !address) {
     return shell(
-      <Card className="p-5">
-        <div className="flex items-center gap-2 text-sm text-ink-faint">
-          <Spinner /> Loading…
-        </div>
-      </Card>,
+      <FormSkeleton />,
     );
   }
 
@@ -284,7 +281,7 @@ export function WalletEarn() {
                 <p className="text-xs text-ink-faint">In your wallet: {text(coin, held(coin.symbol))}</p>
               </div>
               <div className="text-right">
-                <p className="text-[22px] font-black leading-none tracking-tight text-[#16c784]">{info.isLoading ? "…" : rateText(r)}</p>
+                <p className="text-[22px] font-black leading-none tracking-tight text-[#16c784]">{info.isLoading ? <Bone className="h-[22px] w-16" /> : rateText(r)}</p>
                 <p className="mt-1 text-xs text-ink-faint">a year, today</p>
               </div>
             </div>

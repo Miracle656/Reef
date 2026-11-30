@@ -38,6 +38,7 @@
     },
     "wallet": {
       "distribution": "internal",
+      "autoIncrement": true,
       "android": {
         "buildType": "apk"
       },
