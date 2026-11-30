@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useSignedInAddress } from "@/lib/account";
-import { WalletLanding } from "@/components/wallet-landing";
+import { Landing } from "@/components/landing";
 
 /**
  * The front door. Signed out, it is the way in (a passkey). Signed in, the
@@ -15,5 +15,5 @@ export default function HomePage() {
   useEffect(() => {
     if (signedIn) router.replace("/wallet");
   }, [signedIn, router]);
-  return signedIn ? null : <WalletLanding />;
+  return signedIn ? null : <Landing />;
 }
