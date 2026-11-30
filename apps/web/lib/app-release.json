@@ -1,9 +1,14 @@
 {
   "android": {
-    "version": "0.1.0",
-    "build": 1,
-    "url": "https://expo.dev/artifacts/eas/fw73sVv872hW_2wjMTVpfsyVOMFqn0e5pNyTaFAzBXY.apk",
-    "released": "2026-11-28",
-    "notes": ["The first build of the ReeF wallet for Android."]
+    "version": "0.2.0",
+    "build": 2,
+    "url": "https://expo.dev/artifacts/eas/NLj7_3JtpORAHSVtygO8k_suqYeVOb31AMLSMRXEo_8.apk",
+    "released": "2026-11-30",
+    "notes": [
+      "Receive has its own screen, with your address as a QR code.",
+      "Send can scan a QR code.",
+      "A fix for making a new wallet in the app.",
+      "An About screen that tells you when an update is out."
+    ]
   }
 }
