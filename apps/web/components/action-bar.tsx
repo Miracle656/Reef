@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { canonicalReactionBytes, type Post, type ReactionMessage } from "@umbra/core";
+import type { Post, ReactionMessage } from "@umbra/core";
 import { useSocialAccount } from "@/lib/account";
-import { useEnokiSignPersonalMessage } from "@/lib/gasless";
+import { useSignReaction } from "@/lib/gasless";
 import { trpc } from "@/lib/trpc";
 import { ComposeForm } from "./compose-box";
 import { toast } from "./toaster";
@@ -14,7 +14,7 @@ type Kind = "like" | "repost" | "bookmark";
 
 export function ActionBar({ post }: { post: Post }) {
   const account = useSocialAccount();
-  const sign = useEnokiSignPersonalMessage();
+  const sign = useSignReaction();
   const qc = useQueryClient();
   const [repostMenu, setRepostMenu] = useState(false);
   const [quoting, setQuoting] = useState(false);
@@ -35,8 +35,8 @@ export function ActionBar({ post }: { post: Post }) {
         timestamp: Date.now(),
         value: (active ? 0 : 1) as 0 | 1,
       };
-      const { signature } = await sign(canonicalReactionBytes(message));
-      return trpc.addReaction.mutate({ message, signature });
+      // The first reaction on this browser asks for the passkey once; after that they are silent.
+      return trpc.addReaction.mutate(await sign(message));
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["post-actions", post.id] }),
     onError: (e) => toast(e instanceof Error ? e.message : "Something went wrong"),

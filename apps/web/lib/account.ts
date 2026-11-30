@@ -1,30 +1,18 @@
 "use client";
 
-import { useCurrentAccount, useWallets } from "@mysten/dapp-kit";
-import { isEnokiWallet } from "@mysten/enoki";
-import { SIGN_IN } from "./config";
+import { useMemo } from "react";
 import { usePasskeyWallet } from "./passkey-wallet";
 
 /**
- * The logged-in social identity = the zkLogin (Enoki) account, regardless of
- * which wallet dapp-kit currently has "active". Binding an external wallet makes
- * it the current account, but the app's identity must stay the zkLogin one.
- * Falls back to the current account when there's no Enoki wallet.
+ * Who is signed in. The account is a passkey, and it is the same account for
+ * the wallet and for the feed: a passkey gives one address on every network.
  */
-export function useSocialAccount() {
-  const wallets = useWallets();
-  const current = useCurrentAccount();
-  const enoki = wallets.find(isEnokiWallet);
-  return enoki?.accounts[0] ?? current ?? null;
+export function useSocialAccount(): { address: string } | null {
+  const wallet = usePasskeyWallet();
+  return useMemo(() => (wallet ? { address: wallet.address } : null), [wallet]);
 }
 
-/**
- * The signed-in address, however this build signs in (SIGN_IN in lib/config):
- * the passkey wallet on the wallet-only app, the Google account on the full app.
- * For the few screens both apps share; social screens use `useSocialAccount`.
- */
+/** The signed-in address, or null. */
 export function useSignedInAddress(): string | null {
-  const social = useSocialAccount();
-  const passkeyWallet = usePasskeyWallet();
-  return (SIGN_IN === "passkey" ? passkeyWallet?.address : social?.address) ?? null;
+  return usePasskeyWallet()?.address ?? null;
 }

@@ -37,7 +37,7 @@ export default function PostPage({ params }: { params: Promise<{ id: string }> }
   });
 
   return (
-    <AppShell title={replyTo ? "Thread" : "Post"} back="/" flush right={<RightSidebar />}>
+    <AppShell title={replyTo ? "Thread" : "Post"} back="/feed" flush right={<RightSidebar />}>
       {post.isLoading ? (
         <div className="grid place-items-center py-12"><Spinner /></div>
       ) : !post.data ? (

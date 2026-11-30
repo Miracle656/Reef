@@ -1,14 +1,14 @@
 "use client";
 
-import { useSignPersonalMessage } from "@mysten/dapp-kit";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { canonicalReactionBytes, type Post, type ReactionMessage } from "@umbra/core";
+import type { Post, ReactionMessage } from "@umbra/core";
 import { useSocialAccount } from "@/lib/account";
+import { useSignReaction } from "@/lib/gasless";
 import { trpc } from "@/lib/trpc";
 
 export function LikeButton({ post }: { post: Post }) {
   const account = useSocialAccount();
-  const { mutateAsync: signPersonalMessage } = useSignPersonalMessage();
+  const sign = useSignReaction();
   const qc = useQueryClient();
 
   const state = useQuery({
@@ -28,8 +28,7 @@ export function LikeButton({ post }: { post: Post }) {
         timestamp: Date.now(),
         value: (liked ? 0 : 1) as 0 | 1,
       };
-      const { signature } = await signPersonalMessage({ message: canonicalReactionBytes(message), account });
-      return trpc.addReaction.mutate({ message, signature });
+      return trpc.addReaction.mutate(await sign(message));
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["like", post.id] }),
   });

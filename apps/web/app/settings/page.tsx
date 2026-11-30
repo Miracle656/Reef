@@ -2,38 +2,19 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useDisconnectWallet } from "@mysten/dapp-kit";
+import { useQuery } from "@tanstack/react-query";
 import { wallet as walletLib } from "@umbra/core";
 import { QRCodeSVG } from "qrcode.react";
 import { AppShell } from "@/components/app-shell";
-import { LinkWallet } from "@/components/link-wallet";
 import { PasskeySignIn } from "@/components/passkey-sign-in";
-import { SecureAccount } from "@/components/secure-account";
 import { Button, Card } from "@/components/ui";
 import { forgetCashoutSessions } from "@/lib/cashout";
-import { PASSKEY_RECOVERY, WALLET_ONLY, walletConfig } from "@/lib/config";
+import { FEED, walletConfig } from "@/lib/config";
+import { forgetReactionSessions } from "@/lib/gasless";
+import { trpc } from "@/lib/trpc";
 import { passkeyWallet, usePasskeyWallet } from "@/lib/passkey-wallet";
 import { useTheme } from "@/lib/theme";
 import { useWebUpdate } from "@/lib/web-update";
-
-/** Settings for the full testnet app: recovery passkey, linked wallets, Google sign-out. */
-function SocialSettings({ mounted }: { mounted: boolean }) {
-  const { mutate: disconnect } = useDisconnectWallet();
-  return (
-    <AppShell title="Settings">
-      <p className="text-sm text-ink-soft">Manage your account.</p>
-      <div className="mt-5 space-y-4">
-        {mounted && PASSKEY_RECOVERY ? <SecureAccount /> : null}
-        {mounted ? <LinkWallet /> : null}
-      </div>
-      {mounted ? (
-        <Button variant="outline" className="mt-6" onClick={() => disconnect()}>
-          Sign out
-        </Button>
-      ) : null}
-    </AppShell>
-  );
-}
 
 /** One line of the profile list: what it is, a word about it, and where it goes. */
 function Row({ title, hint, children, ...props }: { title: string; hint: string; children: React.ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
@@ -56,6 +37,12 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
   const router = useRouter();
   const [passkeyOpen, setPasskeyOpen] = useState(false);
   const theme = useTheme();
+  // The feed's profile (a handle, a name), if this wallet has made one.
+  const social = useQuery({
+    queryKey: ["profile-by-addr", wallet?.address],
+    queryFn: () => trpc.profileByAddress.query({ address: wallet!.address }),
+    enabled: Boolean(wallet) && FEED,
+  });
   const { update } = useWebUpdate();
 
   if (!mounted) return <AppShell title="Profile">{null}</AppShell>;
@@ -132,6 +119,19 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
           </svg>
         </Row>
 
+        {FEED ? (
+          <Row
+            title={social.data ? `@${social.data.handle}` : "Join the feed"}
+            hint={social.data ? "Your profile on the feed (a preview, on Sui testnet)" : "Pick a name to post, follow and like. A preview, on Sui testnet."}
+            onClick={() => router.push(social.data ? `/u/${social.data.handle}` : "/onboarding")}
+          >
+            <svg {...icon}>
+              <rect x="3.5" y="4" width="17" height="16" rx="3.5" />
+              <path d="M7.5 9h9M7.5 12.5h9M7.5 16h5" />
+            </svg>
+          </Row>
+        ) : null}
+
         <Row title="Cash out" hint="Naira, to your bank account" onClick={() => router.push("/wallet/cashout")}>
           <svg {...icon}>
             <path d="M5 12h14M13 6l6 6-6 6" />
@@ -163,6 +163,7 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
           onClick={() => {
             passkeyWallet.forget();
             forgetCashoutSessions();
+            forgetReactionSessions();
             router.replace("/");
           }}
         >
@@ -203,5 +204,5 @@ export default function SettingsPage() {
   // Render account-dependent UI only after mount (it lives in the browser).
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  return WALLET_ONLY ? <WalletSettings mounted={mounted} /> : <SocialSettings mounted={mounted} />;
+  return <WalletSettings mounted={mounted} />;
 }

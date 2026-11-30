@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { walrus } from "@umbra/core";
 import { useSignedInAddress } from "@/lib/account";
-import { umbraConfig, WALLET_NETWORK, WALLET_ONLY } from "@/lib/config";
+import { FEED, SOCIAL_EXTRAS, umbraConfig } from "@/lib/config";
 import { MSGS_SEEN_EVENT, readMsgsSeen } from "@/lib/msg-seen";
 import { trpc } from "@/lib/trpc";
 import { openWalletPanel } from "@/lib/wallet-nav";
@@ -43,6 +43,9 @@ export function GearIcon({ className = cls }: { className?: string }) {
 }
 export function WalletIcon({ className = cls }: { className?: string }) {
   return <svg className={className} viewBox="0 0 24 24" {...stroke}><path d="M19 7V6a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7" /><path d="M16.5 14h.01" /></svg>;
+}
+export function FeedIcon({ className = cls }: { className?: string }) {
+  return <svg className={className} viewBox="0 0 24 24" {...stroke}><rect x="3.5" y="4" width="17" height="16" rx="3.5" /><path d="M7.5 9h9M7.5 12.5h9M7.5 16h5" /></svg>;
 }
 export function PlusIcon({ className = cls }: { className?: string }) {
   return <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>;
@@ -87,36 +90,37 @@ export function useUnreadMessages(address?: string): number {
 }
 
 function useNav() {
-  // The passkey wallet on the wallet-only app, the Google account on the full app.
   const address = useSignedInAddress();
   const account = address ? { address } : null;
   const pathname = usePathname();
-  // The wallet-only app (mainnet) has no profile and no feed, and nothing
-  // here may call the (testnet) indexer.
-  const social = !WALLET_ONLY;
+  // The feed's places only exist when the feed is on, and only then is its server asked anything.
+  const social = FEED;
   const profile = useQuery({
     queryKey: ["profile-by-addr", account?.address],
     queryFn: () => trpc.profileByAddress.query({ address: account!.address }),
     enabled: Boolean(account) && social,
   });
   const unread = useUnreadNotifs(social ? account?.address : undefined);
-  const msgUnread = useUnreadMessages(social ? account?.address : undefined);
+  const msgUnread = useUnreadMessages(SOCIAL_EXTRAS ? account?.address : undefined);
   const profileHref = profile.data ? `/u/${profile.data.handle}` : "/onboarding";
-  const walletOnlyItems: Item[] = [
-    { href: "/wallet", label: "Home", active: pathname === "/wallet" || /^\/wallet\/(?!activity|send|receive|swap|cashout|earn)/.test(pathname), icon: <HomeIcon /> },
-    { href: "/settings", label: "Profile", active: pathname.startsWith("/settings"), icon: <UserIcon /> },
-  ];
-  if (!social) return { account, profile, profileHref, items: walletOnlyItems, social };
+  const onFeed = pathname.startsWith("/feed") || pathname.startsWith("/p/") || pathname.startsWith("/u/") || pathname === "/onboarding";
+  // The wallet is home; the feed sits beside it.
   const items: Item[] = [
-    { href: "/", label: "Home", active: pathname === "/", icon: <HomeIcon /> },
-    { href: "/search", label: "Search", active: pathname.startsWith("/search"), icon: <SearchIcon /> },
-    { href: "/trade", label: "Trade", active: pathname === "/trade" || pathname.startsWith("/m/"), icon: <MarketsIcon /> },
-    // Only when a wallet network is configured (NEXT_PUBLIC_WALLET_NETWORK).
-    ...(WALLET_NETWORK ? [{ href: "/wallet", label: "Wallet", active: pathname.startsWith("/wallet"), icon: <WalletIcon /> }] : []),
-    { href: "/notifications", label: "Notifications", active: pathname.startsWith("/notifications"), icon: <BellIcon />, badge: unread },
-    { href: "/messages", label: "Messages", active: pathname.startsWith("/messages"), icon: <MessagesIcon />, badge: msgUnread },
-    { href: profileHref, label: "Profile", active: pathname.startsWith("/u/") || pathname === "/onboarding", icon: <UserIcon /> },
-    { href: "/settings", label: "Settings", active: pathname.startsWith("/settings"), icon: <GearIcon /> },
+    { href: "/wallet", label: "Home", active: pathname.startsWith("/wallet"), icon: <HomeIcon /> },
+    ...(social
+      ? [
+          { href: "/feed", label: "Feed", active: onFeed, icon: <FeedIcon /> },
+          { href: "/search", label: "Search", active: pathname.startsWith("/search"), icon: <SearchIcon /> },
+          { href: "/notifications", label: "Notifications", active: pathname.startsWith("/notifications"), icon: <BellIcon />, badge: unread },
+        ]
+      : []),
+    ...(SOCIAL_EXTRAS
+      ? [
+          { href: "/trade", label: "Trade", active: pathname === "/trade" || pathname.startsWith("/m/"), icon: <MarketsIcon /> },
+          { href: "/messages", label: "Messages", active: pathname.startsWith("/messages"), icon: <MessagesIcon />, badge: msgUnread },
+        ]
+      : []),
+    { href: "/settings", label: "Profile", active: pathname.startsWith("/settings"), icon: <UserIcon /> },
   ];
   return { account, profile, profileHref, items, social };
 }
@@ -135,7 +139,7 @@ export function SideRail() {
           pushes the row — it never overlaps the feed. */}
       <aside className="group hidden w-[74px] shrink-0 flex-col gap-1.5 self-stretch overflow-hidden rounded-[22px] border border-[color:var(--glass-border)] bg-surface-glass p-3 shadow-[var(--shadow-glass)] backdrop-blur-xl transition-[width] duration-[440ms] ease-[cubic-bezier(.22,1,.36,1)] hover:w-[238px] md:flex">
         {/* brand */}
-        <Link href={social ? "/" : "/wallet"} className="mb-1 flex items-center gap-3 rounded-2xl px-1.5 py-1.5">
+        <Link href="/wallet" className="mb-1 flex items-center gap-3 rounded-2xl px-1.5 py-1.5">
           <ReefMark size={40} className="shrink-0" />
           <span className="reef-lbl text-[24px] font-black tracking-tight">ReeF</span>
         </Link>
@@ -146,7 +150,7 @@ export function SideRail() {
           ))}
         </nav>
 
-        {social ? (
+        {social && profile.data ? (
           <>
         <button
           type="button"
@@ -169,7 +173,7 @@ export function SideRail() {
           </>
         ) : null}
       </aside>
-      {social ? <ComposeModal open={composeOpen} onClose={() => setComposeOpen(false)} /> : null}
+      {social && profile.data ? <ComposeModal open={composeOpen} onClose={() => setComposeOpen(false)} /> : null}
     </>
   );
 }
@@ -201,131 +205,53 @@ function RailItem({ href, label, active, icon, badge }: Item) {
  *  Messages as icon pills, compose in the middle, and the avatar opens a
  *  menu with Profile + Wallet (when configured) + Settings. */
 export function MobileNav() {
-  const { account, profile, profileHref, items, social } = useNav();
-  const [composeOpen, setComposeOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const { account, items, social } = useNav();
   const pathname = usePathname();
   const router = useRouter();
   if (!account) return null;
-  if (!social) {
-    // Mainnet: the wallet's two places, with the thing people come to do in the middle.
-    const [home, me] = items;
-    const tab = (it: Item) => (
-      <Link
-        href={it.href}
-        aria-label={it.label}
-        aria-current={it.active ? "page" : undefined}
-        className={`grid h-11 w-11 shrink-0 place-items-center rounded-full transition-colors [&>svg]:h-[21px] [&>svg]:w-[21px] ${
-          it.active ? "bg-surface text-ink dark:bg-background" : "text-on-ink opacity-70 hover:opacity-100 dark:text-ink"
-        }`}
-      >
-        {it.icon}
-      </Link>
-    );
-    return (
-      <nav className="fixed inset-x-3 bottom-4 z-30 mx-auto flex w-fit items-center gap-3 rounded-full bg-ink p-2 shadow-[var(--glass-shadow-lg)] dark:bg-surface-muted dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_18px_40px_-12px_rgba(0,0,0,0.9)] md:hidden">
-        {home ? tab(home) : null}
-        <Link
-          href="/wallet/activity"
-          aria-label="Activity"
-          aria-current={pathname.startsWith("/wallet/activity") ? "page" : undefined}
-          className={`grid h-11 w-11 shrink-0 place-items-center rounded-full transition-colors ${
-            pathname.startsWith("/wallet/activity") ? "bg-surface text-ink dark:bg-background" : "text-on-ink opacity-70 hover:opacity-100 dark:text-ink"
-          }`}
-        >
-          <svg className="h-[21px] w-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+  const home = items.find((i) => i.label === "Home");
+  const feed = items.find((i) => i.label === "Feed");
+  const me = items.find((i) => i.label === "Profile");
+  const tabClass = (active: boolean) =>
+    `relative grid h-11 w-11 shrink-0 place-items-center rounded-full transition-colors [&>svg]:h-[21px] [&>svg]:w-[21px] ${
+      active ? "bg-surface text-ink dark:bg-background" : "text-on-ink opacity-70 hover:opacity-100 dark:text-ink"
+    }`;
+  const tab = (it: Item) => (
+    <Link href={it.href} aria-label={it.label} aria-current={it.active ? "page" : undefined} className={tabClass(it.active)}>
+      {it.icon}
+    </Link>
+  );
+  const onActivity = pathname.startsWith("/wallet/activity");
+  // The feed's bell counts for the Feed tab on a phone, where Notifications has no tab of its own.
+  const unread = items.find((i) => i.label === "Notifications")?.badge ?? 0;
+  return (
+    <nav className="fixed inset-x-3 bottom-4 z-30 mx-auto flex w-fit items-center gap-3 rounded-full bg-ink p-2 shadow-[var(--glass-shadow-lg)] dark:bg-surface-muted dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_18px_40px_-12px_rgba(0,0,0,0.9)] md:hidden">
+      {home ? tab({ ...home, active: home.active && !onActivity }) : null}
+      {social && feed ? (
+        <Link href={feed.href} aria-label="Feed" aria-current={feed.active ? "page" : undefined} className={tabClass(feed.active)}>
+          {feed.icon}
+          {unread ? <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-[color:var(--ink)] dark:ring-[color:var(--surface-muted)]" /> : null}
+        </Link>
+      ) : (
+        <Link href="/wallet/activity" aria-label="Activity" aria-current={onActivity ? "page" : undefined} className={tabClass(onActivity)}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z" />
             <path d="M9 8h6M9 12h6" />
           </svg>
         </Link>
-        <button
-          type="button"
-          onClick={() => openWalletPanel("send", pathname, (href) => router.push(href))}
-          className="lift inline-flex h-11 items-center gap-2 rounded-full bg-accent px-6 text-[15px] font-bold text-on-accent"
-        >
-          <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M21 3 10.5 13.5" />
-            <path d="M21 3l-6.5 18-4-7.5L3 9.5 21 3z" />
-          </svg>
-          Send
-        </button>
-        {me ? tab(me) : null}
-      </nav>
-    );
-  }
-  const pill = ["Home", "Search", "Trade", "Notifications", "Messages"]
-    .map((l) => items.find((i) => i.label === l))
-    .filter(Boolean) as Item[];
-  const avatarUrl = profile.data?.avatarBlobId ? walrus.urlFor(umbraConfig, profile.data.avatarBlobId) : null;
-  const walletItem = items.find((i) => i.label === "Wallet");
-  const meActive = items.find((i) => i.label === "Profile")?.active || walletItem?.active || items.find((i) => i.label === "Settings")?.active;
-
-  return (
-    <>
-      {menuOpen ? <div className="fixed inset-0 z-30 md:hidden" onClick={() => setMenuOpen(false)} /> : null}
-      <nav className="fixed inset-x-3 bottom-4 z-30 mx-auto flex max-w-md items-center justify-between rounded-full border border-[color:var(--glass-border)] bg-surface-glass px-3 py-2 shadow-[var(--shadow-glass-lg)] backdrop-blur-xl md:hidden">
-        {pill.slice(0, 3).map((it) => (
-          <MobilePill key={it.label} {...it} />
-        ))}
-        <button
-          type="button"
-          aria-label="New post"
-          onClick={() => setComposeOpen(true)}
-          className="lift grid h-11 w-11 shrink-0 place-items-center rounded-full bg-accent text-on-accent shadow-[var(--shadow-glass)]"
-        >
-          <PlusIcon className="h-5 w-5" />
-        </button>
-        {pill.slice(3).map((it) => (
-          <MobilePill key={it.label} {...it} />
-        ))}
-        {/* me: profile + settings */}
-        <div className="relative">
-          <button
-            type="button"
-            aria-label="Profile and settings"
-            onClick={() => setMenuOpen((v) => !v)}
-            className={`grid h-10 w-10 place-items-center rounded-full transition-colors ${meActive ? "bg-ink" : ""}`}
-          >
-            <span className="overflow-hidden rounded-full ring-2 ring-[color:var(--border-strong)]">
-              <Avatar name={profile.data?.handle ?? "you"} src={avatarUrl} size={28} />
-            </span>
-          </button>
-          {menuOpen ? (
-            <div className="absolute bottom-full right-0 z-40 mb-3 w-44 rounded-2xl border border-[color:var(--glass-border)] bg-surface p-1 shadow-[var(--shadow-glass-lg)]">
-              <Link href={profileHref} onClick={() => setMenuOpen(false)} className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface-muted">
-                <UserIcon className="h-[18px] w-[18px]" /> Profile
-              </Link>
-              {walletItem ? (
-                <Link href={walletItem.href} onClick={() => setMenuOpen(false)} className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface-muted">
-                  <WalletIcon className="h-[18px] w-[18px]" /> Wallet
-                </Link>
-              ) : null}
-              <Link href="/settings" onClick={() => setMenuOpen(false)} className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface-muted">
-                <GearIcon className="h-[18px] w-[18px]" /> Settings
-              </Link>
-            </div>
-          ) : null}
-        </div>
-      </nav>
-      <ComposeModal open={composeOpen} onClose={() => setComposeOpen(false)} />
-    </>
-  );
-}
-
-function MobilePill({ href, label, active, icon, badge }: Item) {
-  return (
-    <Link
-      href={href}
-      aria-label={label}
-      title={label}
-      className={`grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors ${
-        active ? "bg-ink text-on-ink" : "text-ink-soft hover:text-ink"
-      }`}
-    >
-      <span className="relative [&>svg]:h-[21px] [&>svg]:w-[21px]">
-        {icon}
-        {badge ? <span className="absolute -right-1.5 -top-1 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-accent px-1 text-[9px] font-bold leading-none text-on-accent">{badge > 9 ? "9+" : badge}</span> : null}
-      </span>
-    </Link>
+      )}
+      <button
+        type="button"
+        onClick={() => openWalletPanel("send", pathname, (href) => router.push(href))}
+        className="lift inline-flex h-11 items-center gap-2 rounded-full bg-accent px-6 text-[15px] font-bold text-on-accent"
+      >
+        <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M21 3 10.5 13.5" />
+          <path d="M21 3l-6.5 18-4-7.5L3 9.5 21 3z" />
+        </svg>
+        Send
+      </button>
+      {me ? tab(me) : null}
+    </nav>
   );
 }

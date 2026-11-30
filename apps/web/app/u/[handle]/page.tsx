@@ -85,14 +85,14 @@ export default function ProfilePage() {
 
   if (profile.isLoading) {
     return (
-      <AppShell flush title="Profile" back="/" right={<RightSidebar />}>
+      <AppShell flush title="Profile" back="/feed" right={<RightSidebar />}>
         <div className="grid place-items-center py-16"><Spinner /></div>
       </AppShell>
     );
   }
   if (!p) {
     return (
-      <AppShell flush title="Profile" back="/" right={<RightSidebar />}>
+      <AppShell flush title="Profile" back="/feed" right={<RightSidebar />}>
         <p className="py-16 text-center text-sm text-ink-soft">@{handle} not found.</p>
       </AppShell>
     );
@@ -100,7 +100,7 @@ export default function ProfilePage() {
 
   const verified = Boolean(p.suinsName);
   return (
-    <AppShell flush title={p.displayName || p.handle} subtitle={`${p.followersCount} followers`} back="/" right={<RightSidebar />}>
+    <AppShell flush title={p.displayName || p.handle} subtitle={`${p.followersCount} followers`} back="/feed" right={<RightSidebar />}>
       {/* banner */}
       <div className="h-[140px] bg-[linear-gradient(120deg,#7CFCD8,#18C2C2_45%,#0A84FF)]" />
 

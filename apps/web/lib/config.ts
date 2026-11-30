@@ -1,23 +1,22 @@
 import { parseSponsorMode, testnetConfig, wallet, type UmbraConfig } from "@umbra/core";
-import { NETWORK, WALLET_ONLY } from "./mode";
+import { FEED, NETWORK, SOCIAL_EXTRAS, WALLET_ONLY } from "./mode";
 
 const PACKAGE_ID = process.env.NEXT_PUBLIC_UMBRA_PACKAGE_ID ?? "0x0";
 const REGISTRY_ID = process.env.NEXT_PUBLIC_UMBRA_REGISTRY_ID ?? "0x0";
 
 /**
- * The network the whole app runs on, and whether it shows the wallet alone
- * (always on mainnet). Both are defined in lib/mode.ts.
+ * The wallet's network, and what else this build shows beside the wallet.
+ * All defined in lib/mode.ts.
  */
-export { NETWORK, WALLET_ONLY };
+export { FEED, NETWORK, SOCIAL_EXTRAS, WALLET_ONLY };
 
 /**
- * How people sign in.
- *   passkey  the wallet-only app. The account is a passkey (fingerprint, face or
- *            screen lock) and signs for itself: no Google and no Enoki, whose
- *            mainnet access is a paid plan.
- *   google   the full testnet app: zkLogin through Enoki.
+ * How people sign in: a passkey (fingerprint, face or screen lock), everywhere.
+ * The account is the passkey and signs for itself, on the wallet's network and
+ * on the feed's testnet alike. Google sign-in (zkLogin through Enoki) is gone:
+ * its mainnet access is a paid plan, and two sign-ins meant two accounts.
  */
-export const SIGN_IN: "passkey" | "google" = WALLET_ONLY ? "passkey" : "google";
+export const SIGN_IN = "passkey" as "passkey" | "google";
 
 /** Shared Umbra config from public env. */
 /** Address that owns uploaded Walrus blobs so the indexer can renew them (#7). */
@@ -25,20 +24,19 @@ const WALRUS_BLOB_OWNER = process.env.NEXT_PUBLIC_WALRUS_BLOB_OWNER || undefined
 
 export const umbraConfig: UmbraConfig = testnetConfig(PACKAGE_ID, REGISTRY_ID, { walrusBlobOwner: WALRUS_BLOB_OWNER });
 
-/**
- * The wallet (balances, sending, cash-out) always runs on the app's own network.
- * On the wallet-only app it IS the app, so it is always on. On the full testnet
- * app it is opt-in (NEXT_PUBLIC_WALLET_NETWORK=testnet), for trying it with test
- * USDC next to the social app. Null means this build has no wallet.
- */
-export const WALLET_NETWORK: wallet.WalletNetwork | null = WALLET_ONLY
-  ? NETWORK
-  : wallet.parseWalletNetwork(process.env.NEXT_PUBLIC_WALLET_NETWORK) === "testnet"
-    ? "testnet"
-    : null;
+/** The wallet (balances, sending, cash-out) runs on the app's own network, in every build. */
+export const WALLET_NETWORK: wallet.WalletNetwork | null = NETWORK;
 export const walletConfig = WALLET_NETWORK ? wallet.walletConfig(WALLET_NETWORK) : null;
 
-export const SPONSOR_API_URL = process.env.NEXT_PUBLIC_SPONSOR_API_URL ?? "http://localhost:3001/sponsor";
+/**
+ * The feed's server: the feed and profiles, likes, the sponsor that pays gas for
+ * posts. It runs inside this app (app/api/social), so by default it is this
+ * same address. NEXT_PUBLIC_SOCIAL_API_URL points it at an indexer running
+ * somewhere else. (The older NEXT_PUBLIC_INDEXER_URL / NEXT_PUBLIC_SPONSOR_API_URL
+ * named a separate host that no longer runs, and are not read any more.)
+ */
+export const SOCIAL_API_URL = (process.env.NEXT_PUBLIC_SOCIAL_API_URL ?? "/api/social").replace(/\/+$/, "");
+export const SPONSOR_API_URL = `${SOCIAL_API_URL}/sponsor`;
 /** "enoki" (default) or "self" (our own sponsor key, address-balance gas; see #11). */
 export const SPONSOR_MODE = parseSponsorMode(process.env.NEXT_PUBLIC_SPONSOR_MODE);
 /** #10 passkey recovery UI. OFF until a real zkLogin account has been checked with
@@ -57,7 +55,7 @@ export const PASSKEY_RP_ID =
     .toLowerCase()
     .replace(/^[a-z]+:\/\//, "")
     .replace(/[/:?#].*$/, "") || undefined;
-export const INDEXER_URL = process.env.NEXT_PUBLIC_INDEXER_URL ?? "http://localhost:3001";
+export const INDEXER_URL = SOCIAL_API_URL;
 export const SUINS_MINT_URL = `${INDEXER_URL}/suins/mint`;
 
 /** Whether onboarding/posting can actually execute (package published + sponsor set). */

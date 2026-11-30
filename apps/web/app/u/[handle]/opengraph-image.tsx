@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { OG_BG } from "./og-bg";
+import { socialApiUrl } from "@/lib/social-api";
 
 /**
  * Per-profile share card: the reef template (water + coral bed + REEF logo)
@@ -11,7 +12,7 @@ export const alt = "ReeF profile";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-const INDEXER_URL = process.env.NEXT_PUBLIC_INDEXER_URL ?? "http://localhost:3001";
+const INDEXER_URL = socialApiUrl();
 
 type OgProfile = {
   handle: string;

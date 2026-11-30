@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { socialApiUrl } from "@/lib/social-api";
 
 /**
  * Server wrapper for the (client) profile page — its only job is the share
@@ -6,7 +7,7 @@ import type { Metadata } from "next";
  * and the sibling opengraph-image route supplies the reef card.
  */
 
-const INDEXER_URL = process.env.NEXT_PUBLIC_INDEXER_URL ?? "http://localhost:3001";
+const INDEXER_URL = socialApiUrl();
 
 export async function generateMetadata({ params }: { params: Promise<{ handle: string }> }): Promise<Metadata> {
   const { handle } = await params;

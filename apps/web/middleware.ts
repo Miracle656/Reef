@@ -1,25 +1,29 @@
 /**
- * On mainnet the app is the wallet alone.
+ * Which pages this build shows.
  *
- * The social app (feed, search, trade, predict, messages, notifications,
- * profiles, onboarding) is published on testnet only. When the app shows the
- * wallet alone (lib/mode.ts: always on mainnet) those pages are not shown: any
- * page that isn't on the short list below is sent to /wallet. On the full
- * testnet app this does nothing.
+ * The wallet, and the feed beside it (profiles, posts, search, notifications),
+ * are open. Everything else the code still holds (trade, predict, messages,
+ * stats) signs with the Google account that no longer exists, so it is hidden
+ * and sends people to the wallet until it is moved to the passkey
+ * (lib/mode.ts: SOCIAL_EXTRAS). With the feed switched off, only the wallet's
+ * pages are left.
  *
- * The list is an allowlist on purpose: a page added later stays hidden on
- * mainnet until someone decides it belongs there.
+ * The lists are allowlists on purpose: a page added later stays hidden until
+ * someone decides it belongs.
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { WALLET_ONLY } from "@/lib/mode";
+import { FEED, SOCIAL_EXTRAS } from "@/lib/mode";
 
-/** Pages the wallet-only app has. `/auth` is the sign-in return page the mobile app relies on. */
-const ON_MAINNET = [/^\/$/, /^\/wallet(\/|$)/, /^\/settings(\/|$)/, /^\/auth(\/|$)/];
+/** The wallet's pages. `/auth` is the sign-in return page older phone builds rely on. */
+const WALLET_PAGES = [/^\/$/, /^\/wallet(\/|$)/, /^\/settings(\/|$)/, /^\/auth(\/|$)/];
+/** The feed's pages. */
+const FEED_PAGES = [/^\/feed(\/|$)/, /^\/onboarding$/, /^\/u\//, /^\/p\//, /^\/search(\/|$)/, /^\/notifications(\/|$)/];
 
 export function middleware(req: NextRequest) {
-  if (!WALLET_ONLY) return NextResponse.next();
+  if (SOCIAL_EXTRAS) return NextResponse.next();
   const { pathname } = req.nextUrl;
-  if (ON_MAINNET.some((re) => re.test(pathname))) return NextResponse.next();
+  const open = FEED ? [...WALLET_PAGES, ...FEED_PAGES] : WALLET_PAGES;
+  if (open.some((re) => re.test(pathname))) return NextResponse.next();
   return NextResponse.redirect(new URL("/wallet", req.url));
 }
 

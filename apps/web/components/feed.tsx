@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSocialAccount } from "@/lib/account";
 import { trpc } from "@/lib/trpc";
 import { PostCard } from "./post-card";
-import { Spinner } from "./ui";
+import { RowsSkeleton } from "./skeleton";
 
 export function Feed({ scope = "all" }: { scope?: "all" | "following" }) {
   const account = useSocialAccount();
@@ -16,9 +16,16 @@ export function Feed({ scope = "all" }: { scope?: "all" | "following" }) {
   });
 
   if (!account) return null;
-  if (feed.isLoading) return <div className="grid place-items-center py-12"><Spinner /></div>;
+  if (feed.isLoading) return <RowsSkeleton rows={5} />;
   if (feed.isError)
-    return <p className="py-8 text-center text-sm text-ink-soft">Couldn&apos;t reach the feed API. Is the indexer running?</p>;
+    return (
+      <p className="py-8 text-center text-sm text-ink-soft">
+        The feed can&apos;t be loaded right now.{" "}
+        <button type="button" className="font-semibold underline" onClick={() => feed.refetch()}>
+          Try again
+        </button>
+      </p>
+    );
 
   const posts = feed.data ?? [];
   if (posts.length === 0)

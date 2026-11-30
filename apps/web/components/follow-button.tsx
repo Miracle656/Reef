@@ -7,12 +7,11 @@ import { umbraConfig } from "@/lib/config";
 import { useGasless } from "@/lib/gasless";
 import { getFollowSetId } from "@/lib/objects";
 import { trpc } from "@/lib/trpc";
-import { useChainClient } from "@/lib/sui-client";
+import { socialClient } from "@/lib/social-client";
 import { Button } from "./ui";
 
 export function FollowButton({ target }: { target: string }) {
   const account = useSocialAccount();
-  const client = useChainClient();
   const run = useGasless();
   const qc = useQueryClient();
 
@@ -30,7 +29,7 @@ export function FollowButton({ target }: { target: string }) {
   const toggle = useMutation({
     mutationFn: async () => {
       if (!account) throw new Error("Sign in first");
-      const setId = await getFollowSetId(client, account.address);
+      const setId = await getFollowSetId(socialClient, account.address);
       if (!setId) throw new Error("No follow set — finish onboarding first");
       const tx = isFollowing
         ? buildUnfollowTx(umbraConfig, setId, target)

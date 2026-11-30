@@ -10,17 +10,24 @@ import { suinsRoutes } from "./suins";
 import { appRouter } from "./trpc/router";
 import { createContext } from "./trpc/trpc";
 
-export function createServer(env: IndexerEnv): Hono {
-  const app = new Hono();
+/**
+ * The whole API as one Hono app. It runs on its own (src/index.ts, with the
+ * poller beside it) or mounted inside the web app at `basePath`
+ * (apps/web/app/api/social), where there is no long-running process.
+ */
+export function createServer(env: IndexerEnv, opts: { basePath?: string } = {}): Hono {
+  const base = (opts.basePath ?? "").replace(/\/+$/, "");
+  const app = base ? new Hono().basePath(base) : new Hono();
 
   // Allow the web (and Expo) clients to call the API/sponsor cross-origin.
   app.use("*", cors());
 
-  app.get("/health", (c) => c.json({ status: "ok", network: env.umbra.network }));
+  // `sponsor` tells the apps whether posting can work at all: without a sponsor key nobody's gas is paid.
+  app.get("/health", (c) => c.json({ status: "ok", network: env.umbra.network, sponsor: env.enokiApiKey ? "enoki" : env.selfSponsorKey ? "self" : null }));
 
   app.use(
     "/trpc/*",
-    trpcServer({ endpoint: "/trpc", router: appRouter, createContext: () => createContext() }),
+    trpcServer({ endpoint: `${base}/trpc`, router: appRouter, createContext: () => createContext() }),
   );
 
   app.route("/", imgRoutes(env));

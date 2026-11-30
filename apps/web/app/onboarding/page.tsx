@@ -1,26 +1,18 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { useCurrentWallet } from "@mysten/dapp-kit";
-import { getSession } from "@mysten/enoki";
+import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSocialAccount } from "@/lib/account";
 import { buildOnboardTx, walrus } from "@umbra/core";
+import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
+import { FeedPreviewNote, useFeedReady } from "@/components/feed-home";
 import { toast } from "@/components/toaster";
 import { Avatar, Button, Card, Input, Spinner, Textarea } from "@/components/ui";
-import { PASSKEY_RECOVERY, SUINS_MINT_URL, umbraConfig } from "@/lib/config";
-import { passkeysSupported } from "@/lib/passkey";
+import { SUINS_MINT_URL, umbraConfig } from "@/lib/config";
 import { useGasless } from "@/lib/gasless";
 import { trpc } from "@/lib/trpc";
-
-/** Decode a JWT payload (UTF-8 safe). */
-function decodeJwt(jwt: string): { name?: string; picture?: string; email?: string } {
-  const b64 = (jwt.split(".")[1] ?? "").replace(/-/g, "+").replace(/_/g, "/");
-  const padded = b64 + "===".slice((b64.length + 3) % 4);
-  return JSON.parse(decodeURIComponent(escape(atob(padded))));
-}
 
 export default function OnboardingPage() {
   const account = useSocialAccount();
@@ -28,6 +20,9 @@ export default function OnboardingPage() {
   const run = useGasless();
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
+  // Making a profile is a transaction, and someone has to pay its gas.
+  const ready = useFeedReady();
+  const closed = ready.data ? !ready.data.canPost : false;
 
   const [handle, setHandle] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -36,32 +31,6 @@ export default function OnboardingPage() {
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [googlePicture, setGooglePicture] = useState<string | null>(null);
-  const { currentWallet } = useCurrentWallet();
-
-  // Pre-fill name + avatar from the signed-in Google account (fully editable).
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      if (!currentWallet) return;
-      try {
-        const session = await getSession(currentWallet);
-        const claims = session?.jwt ? decodeJwt(session.jwt) : null;
-        if (cancelled || !claims) return;
-        if (claims.name) setDisplayName((d) => d || claims.name!);
-        if (claims.picture) {
-          setGooglePicture(claims.picture);
-          setAvatarPreview((p) => p ?? claims.picture!);
-        }
-      } catch {
-        /* no Google claims available */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [currentWallet]);
-
   const handleOk = /^[a-z0-9_]{3,20}$/.test(handle);
 
   async function submit() {
@@ -69,19 +38,9 @@ export default function OnboardingPage() {
     setBusy(true);
     setError(null);
     try {
-      // 1. avatar -> Walrus: custom upload, else the Google picture
+      // 1. avatar -> Walrus, if one was chosen
       let avatarBlobId: string | null = null;
-      let bytes: Uint8Array | null = null;
-      if (avatar) {
-        bytes = new Uint8Array(await avatar.arrayBuffer());
-      } else if (googlePicture) {
-        try {
-          bytes = new Uint8Array(await (await fetch(googlePicture)).arrayBuffer());
-        } catch {
-          /* Google image not fetchable (CORS) — proceed without avatar */
-        }
-      }
-      if (bytes) avatarBlobId = (await walrus.upload(umbraConfig, bytes)).blobId;
+      if (avatar) avatarBlobId = (await walrus.upload(umbraConfig, new Uint8Array(await avatar.arrayBuffer()))).blobId;
       // 2. ask backend to mint the SuiNS leaf subname (best-effort)
       let suinsName: string | null = null;
       try {
@@ -94,7 +53,7 @@ export default function OnboardingPage() {
       } catch {
         /* subname optional in Phase 1 */
       }
-      // 3. create profile + follow set in one gasless tx
+      // 3. create profile + follow set in one gasless tx (one passkey prompt)
       await run(buildOnboardTx(umbraConfig, { handle, displayName: displayName || handle, bio, avatarBlobId, suinsName }));
       toast(`Profile created ✓ — welcome to the reef, @${handle}`);
       // Wait until the indexer has ingested the profile before going home —
@@ -110,7 +69,7 @@ export default function OnboardingPage() {
       }
       qc.invalidateQueries({ queryKey: ["profile-by-addr"] });
       // #10: offer a recovery passkey right after sign-up (skippable).
-      router.push(PASSKEY_RECOVERY && passkeysSupported() ? "/onboarding/secure" : "/");
+      router.push("/feed");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Onboarding failed");
     } finally {
@@ -119,10 +78,16 @@ export default function OnboardingPage() {
   }
 
   return (
-    <AppShell>
-      <h1 className="text-2xl font-bold">Create your profile</h1>
+    <AppShell title="Your profile" back="/feed">
+      <FeedPreviewNote />
+      <h1 className="mt-4 text-2xl font-bold">Create your profile</h1>
         {!account ? (
-          <p className="mt-4 text-sm text-ink-soft">Sign in first to claim a handle.</p>
+          <p className="mt-4 text-sm text-ink-soft">
+            <Link href="/wallet" className="font-semibold text-accent">
+              Open your wallet
+            </Link>{" "}
+            first to claim a handle.
+          </p>
         ) : (
           <Card className="mt-5 space-y-4 p-5">
             <div className="flex items-center gap-4">
@@ -168,7 +133,7 @@ export default function OnboardingPage() {
               {handle && !handleOk ? (
                 <span className="mt-1 block text-xs text-danger">3–20 chars, a–z 0–9 _ only</span>
               ) : handle ? (
-                <span className="mt-1 block text-xs text-ink-faint">{handle}.reef.sui</span>
+                <span className="mt-1 block text-xs text-ink-faint">@{handle} is free to claim if nobody has it</span>
               ) : null}
             </label>
 
@@ -183,10 +148,11 @@ export default function OnboardingPage() {
             </label>
 
             {error ? <p className="text-sm text-danger">{error}</p> : null}
+            {closed ? <p className="text-sm text-ink-soft">New profiles are switched on once the feed is fully set up. Check back soon.</p> : null}
 
-            <Button className="w-full" disabled={!handleOk || busy} onClick={submit}>
+            <Button className="w-full" disabled={!handleOk || busy || closed} onClick={submit}>
               {busy ? <Spinner className="border-on-ink" /> : null}
-              {busy ? "Setting up your reef…" : `Claim @${handle || "handle"}`}
+              {busy ? "Setting up your profile…" : `Claim @${handle || "handle"}`}
             </Button>
           </Card>
         )}

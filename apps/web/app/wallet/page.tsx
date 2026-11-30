@@ -9,14 +9,13 @@ import { CoinIcon } from "@/components/coin-icon";
 import { CopyButton } from "@/components/copy-button";
 import { PasskeySignIn } from "@/components/passkey-sign-in";
 import { ReefMark } from "@/components/reef-mark";
-import { SignInButton } from "@/components/sign-in-button";
 import { PageSkeleton, RowsSkeleton } from "@/components/skeleton";
 import { Badge, Card } from "@/components/ui";
 import { WalletActivity } from "@/components/wallet-activity";
 import { Spark, Waves, useCountUp, useSuiDay } from "@/components/wallet-home";
 import { useCashoutInfo } from "@/lib/cashout";
 import { useTheme } from "@/lib/theme";
-import { SIGN_IN, walletConfig } from "@/lib/config";
+import { walletConfig } from "@/lib/config";
 import { useUsdPrices, useWalletBalances, useWalletOwner } from "@/lib/wallet";
 import type { WalletPanel } from "@/lib/wallet-nav";
 
@@ -141,9 +140,9 @@ export default function WalletPage() {
           <Card className="p-6">
             <h2 className="text-lg font-bold">Your wallet</h2>
             <p className="mt-1 text-sm text-ink-soft">
-              {SIGN_IN === "passkey" ? "Create a wallet, or open yours, to get paid and send money." : "Sign in to see your balance, get paid and send money."}
+              Create a wallet, or open yours, to get paid and send money.
             </p>
-            <div className="mt-4">{SIGN_IN === "passkey" ? <PasskeySignIn /> : <SignInButton />}</div>
+            <div className="mt-4"><PasskeySignIn /></div>
           </Card>
         )}
       </AppShell>

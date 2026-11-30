@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { Space_Mono } from "next/font/google";
 import { Toaster } from "@/components/toaster";
-import { WALLET_ONLY } from "@/lib/mode";
 import { Providers } from "./providers";
 import "./globals.css";
 
@@ -55,11 +54,9 @@ const THEME_SCRIPT = `try{var t=localStorage.getItem("reef:theme");if(t==="dark"
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${expose.variable} ${spaceMono.variable}`} suppressHydrationWarning>
-      {WALLET_ONLY ? (
-        <head>
-          <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
-        </head>
-      ) : null}
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-dvh bg-background text-ink antialiased">
         <Providers>
           {children}

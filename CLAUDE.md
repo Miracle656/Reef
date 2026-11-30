@@ -6,10 +6,11 @@
 > walletless onboarding and gasless UX are hard product requirements.
 
 **Current phase:** Phase 1 (identity → on-chain graph → storage → indexer → feed).
-**Network:** one switch, `NEXT_PUBLIC_SUI_NETWORK`. The social app is testnet
-only: never mainnet in Phase 1. Switched to `mainnet`, the app is the wallet
-alone, every testnet feature is hidden (D-13), and people sign in with a
-passkey instead of Google (D-15).
+**Network:** the wallet runs on `NEXT_PUBLIC_SUI_NETWORK` (`mainnet` in
+production: real money). The feed (profiles, posts, follows, likes) runs on Sui
+**testnet** beside it, as a preview, in every build (D-18). One account does
+both: a passkey (D-15). Google sign-in is gone. Trade, predict and messages are
+hidden until they are moved to the passkey.
 **Status:** contracts published to testnet; `@umbra/core`, the indexer, the web
 app and the mobile app are built. See `README.md` for the current status table.
 
@@ -294,6 +295,13 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
   - Anything that is loading shows a skeleton (`components/skeleton.tsx` in each app); a button busy with what was just tapped keeps its spinner.
   - **About** (Profile > About). The phone app isn't in a store, so the web lists the newest build in `apps/web/lib/app-release.json` (served at `/api/app-release`); the app compares that `build` with its own Android version code and offers "Install update", which opens the download. Putting out a build: `eas build --profile wallet` (the profile auto-increments the version code), then set `build`, `url`, `version` and `notes` in that file and deploy the web. Bump `version` in `apps/mobile/app.json` when native modules change. The web's About compares the build it was loaded with to `/api/version` and offers a reload.
   - On the phone a new passkey's public key is read three ways (ready-made, from the attestation, from the authenticator data), because password managers differ, and an error the app doesn't know is shown with what the phone said.
+- **D-18** (2026-11-30) **The feed runs on testnet beside the mainnet wallet, signed by the same passkey, with its server inside the web app.** The owner's decision; it replaces D-13's "never show a mainnet wallet next to testnet features" with a narrower rule: **nothing on the feed's side may show a balance or move a coin.** Tips, creator coins, trade and predict stay off until they can run on mainnet.
+  - **Modes** (`apps/web/lib/mode.ts`): `FEED` is on unless `NEXT_PUBLIC_FEED=0` (then `WALLET_ONLY`, the wallet alone). `SOCIAL_EXTRAS` (`NEXT_PUBLIC_SOCIAL_EXTRAS=1`) shows trade, predict and messages, which still sign with the Google account that no longer exists, so leave it off. `middleware.ts` is an allowlist: wallet pages, feed pages, everything else to `/wallet`.
+  - **The wallet is home** (`/` sends a signed-in person to `/wallet`); the feed is the tab beside it at `/feed`. Feed pages say "Preview · Sui testnet" and carry a note that posts may be reset and that the wallet is separate (`FeedPreviewNote`).
+  - **One account.** `SIGN_IN` is always `passkey`; `useSocialAccount()` is the passkey wallet. A passkey gives the same address on testnet and mainnet. Profiles made with Google before this belong to addresses nobody can sign for any more.
+  - **Signing** (`apps/web/lib/gasless.ts`). Posting, following and profile edits: the sponsor pays gas, the passkey signs the sponsored bytes, one prompt each, on the feed's own testnet client (`lib/social-client.ts`, never the wallet's). Likes, reposts and bookmarks: the passkey signs once to grant a key kept in the browser 30 days of reacting (`ReactionSession` in core; `verifyReaction` in the indexer checks grant, expiry and the device key's signature). That key is not the account's: it can't post, follow or move money.
+  - **The server** is the indexer's own Hono app mounted at `/api/social` (`apps/web/app/api/social/[[...path]]/route.ts`, `createServer(env, { basePath })`), so there is no separate host to find suspended (#6). There is no background poller there: a tRPC read first catches the database up with the chain (`pollOnce`, at most every 4 seconds, waiting at most 2.5). It uses the web's `DATABASE_URL` (the same Neon database) and needs `ENOKI_PRIVATE_API_KEY` or `SPONSOR_SECRET_KEY` in Vercel; without one `/api/social/health` says `sponsor: null` and the feed is read-only, which the screens say. `NEXT_PUBLIC_INDEXER_URL` and `NEXT_PUBLIC_SPONSOR_API_URL` are no longer read (`NEXT_PUBLIC_SOCIAL_API_URL` overrides the default `/api/social`). `services/indexer` still runs standalone for local work.
+  - Not done: the phone app's feed, SuiNS names for handles, Walrus renewal from Vercel, and moving messages/trade/predict to the passkey.
 
 ## TODO
 

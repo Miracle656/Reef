@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { socialApiUrl } from "@/lib/social-api";
 
 /**
  * Server wrapper for the (client) post page — supplies share metadata: link
@@ -6,7 +7,7 @@ import type { Metadata } from "next";
  * supplies the reef post card.
  */
 
-const INDEXER_URL = process.env.NEXT_PUBLIC_INDEXER_URL ?? "http://localhost:3001";
+const INDEXER_URL = socialApiUrl();
 
 async function rpc<T>(proc: string, input: unknown): Promise<T | null> {
   try {
