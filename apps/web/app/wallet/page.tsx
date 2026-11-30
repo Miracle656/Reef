@@ -161,7 +161,10 @@ export default function WalletPage() {
 
   return (
     <AppShell bare>
-      <div className="mx-auto max-w-xl space-y-3 pb-4">
+      {/* A phone gets one column. A wide screen gets two: the money and what to do with it on the
+          left, what is held and what has happened on the right. */}
+      <div className="mx-auto max-w-xl pb-4 lg:grid lg:max-w-none lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-start lg:gap-4">
+        <div className="space-y-3">
         {/* ---- the balance, on water ---- */}
         <section className="reef-hero reef-rise relative overflow-hidden rounded-[34px] px-5 pb-6 pt-5" style={rise(0)}>
           <Waves />
@@ -303,6 +306,9 @@ export default function WalletPage() {
           </Link>
         ) : null}
 
+        </div>
+
+        <div className="mt-3 space-y-3 lg:mt-0">
         {/* ---- what is in the wallet ---- */}
         <div className="reef-rise wtile rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-2" style={rise(3)}>
           <div className="flex items-end justify-between px-3 pb-1 pt-3">
@@ -346,6 +352,7 @@ export default function WalletPage() {
             View this wallet on the Sui explorer
           </a>
         </p>
+        </div>
       </div>
 
     </AppShell>
