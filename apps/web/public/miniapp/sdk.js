@@ -31,7 +31,18 @@
   var listeners = {};
   var context = null;
   var account = null;
-  var framed = window.parent && window.parent !== window;
+  // Inside ReeF's phone app the page isn't framed. The app puts this script into the page it
+  // is showing and talks to it over the app's own bridge, with a token only that page was given.
+  var native = null;
+  if (window.__REEF_NATIVE__ && window.ReactNativeWebView && window.top === window) {
+    native = window.__REEF_NATIVE__;
+    try {
+      delete window.__REEF_NATIVE__;
+    } catch (e) {
+      /* left in place: it is only a token for this page */
+    }
+  }
+  var framed = Boolean(native) || (window.parent && window.parent !== window);
 
   function ReefError(code, message) {
     var e = new Error(message || code);
@@ -60,12 +71,32 @@
     });
   }
 
-  window.addEventListener("message", function (ev) {
-    var m = ev.data;
-    if (!m || m.reef !== PROTOCOL || ev.source !== window.parent) return;
-    if (!trusted(ev.origin)) return;
-    if (hostOrigin && ev.origin !== hostOrigin) return;
-    hostOrigin = ev.origin;
+  if (native) {
+    // Only the app can call this: a web page can't run script in another page, and the page's
+    // own scripts can't replace it.
+    Object.defineProperty(window, "__reefNativeReceive", {
+      value: function (json) {
+        var m = null;
+        try {
+          m = JSON.parse(json);
+        } catch (e) {
+          return;
+        }
+        if (m && m.reef === PROTOCOL) receive(m);
+      },
+    });
+  } else {
+    window.addEventListener("message", function (ev) {
+      var m = ev.data;
+      if (!m || m.reef !== PROTOCOL || ev.source !== window.parent) return;
+      if (!trusted(ev.origin)) return;
+      if (hostOrigin && ev.origin !== hostOrigin) return;
+      hostOrigin = ev.origin;
+      receive(m);
+    });
+  }
+
+  function receive(m) {
     if (m.event) {
       if (m.event === "accountChanged") {
         account = m.data || null;
@@ -81,7 +112,7 @@
     delete pending[m.id];
     if (m.error) p.reject(ReefError(m.error.code, m.error.message));
     else p.resolve(m.result);
-  });
+  }
 
   function call(method, params) {
     if (!framed) return Promise.reject(ReefError("not_in_reef", "This page isn't open inside ReeF."));
@@ -90,7 +121,8 @@
       pending[id] = { resolve: resolve, reject: reject };
       // The first message goes out before the host is known, so it carries nothing private.
       // After that, messages are addressed to the host alone.
-      window.parent.postMessage({ reef: PROTOCOL, id: id, method: method, params: params || {} }, hostOrigin || "*");
+      if (native) window.ReactNativeWebView.postMessage(JSON.stringify({ reef: PROTOCOL, id: id, method: method, params: params || {}, token: native.token }));
+      else window.parent.postMessage({ reef: PROTOCOL, id: id, method: method, params: params || {} }, hostOrigin || "*");
       if (method === "hello") {
         setTimeout(function () {
           if (!pending[id]) return;
@@ -162,7 +194,7 @@
   var reef = {
     version: "1.0.0",
     protocol: PROTOCOL,
-    /** True when the page is framed. Whether the frame is ReeF is known once ready() resolves. */
+    /** True when the page is framed, or open in ReeF's phone app. Whether the frame is ReeF is known once ready() resolves. */
     isInReef: framed,
     /** Add host origins to trust (a self-hosted or staging ReeF). Call before ready(). */
     init: function (options) {

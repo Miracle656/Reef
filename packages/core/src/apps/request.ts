@@ -1,0 +1,136 @@
+/**
+ * What ReeF does with a transaction another app asks it to sign, the same on
+ * the web (mini apps, D-19) and on the phone (the in-app browser, D-21):
+ * build it for the user's own address, try it out on the network, and say
+ * what it would do. The bytes that come back are exactly what gets signed.
+ *
+ *  - A transaction naming another sender is refused.
+ *  - Someone else may pay the fee (a sponsored transaction), but then it must
+ *    arrive complete and can only be signed, never sent, by ReeF.
+ *  - A transaction the network refuses when tried out is never offered.
+ */
+import { Transaction } from "@mysten/sui/transactions";
+import { normalizeSuiAddress } from "@mysten/sui/utils";
+import type { createSuiClient } from "../sui/client";
+import { formatAmount, isGaslessBuilt, walletConfig, type WalletNetwork } from "../wallet/index";
+
+export class AppRequestError extends Error {
+  constructor(
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** One line of "what this would do to your wallet". */
+export interface AppTxChange {
+  label: string;
+  /** signed, already formatted */
+  amount: string;
+  out: boolean;
+}
+
+export interface PreparedAppTx {
+  network: WalletNetwork;
+  bytes: Uint8Array;
+  changes: AppTxChange[];
+  /** network fee in SUI, formatted; null when the user pays none */
+  fee: string | null;
+  /** the app pays the fee, not the user */
+  sponsored: boolean;
+  /** the Move functions it calls, or the kind of step when it calls none */
+  steps: string[];
+}
+
+function coinLabel(network: WalletNetwork, coinType: string): { label: string; decimals: number | null } {
+  const norm = (t: string) => t.replace(/^0x0*/, "0x");
+  const known = walletConfig(network).coins.find((c) => norm(c.type) === norm(coinType));
+  if (known) return { label: known.symbol, decimals: known.decimals };
+  // An unknown coin is named by its type: a symbol could be chosen to look like a dollar.
+  const parts = coinType.split("::");
+  return { label: `${parts[parts.length - 1] ?? coinType} (${coinType.slice(0, 8)}…)`, decimals: null };
+}
+
+const shortFn = (pkg: string, mod: string, fn: string) => `${pkg.length > 12 ? `${pkg.slice(0, 6)}…${pkg.slice(-4)}` : pkg}::${mod}::${fn}`;
+
+export interface PrepareAppTxInput {
+  /** the transaction as JSON, as the app sent it */
+  transaction: string;
+  /** `"sui:mainnet"` or `"sui:testnet"`, as the app sent it */
+  chain: unknown;
+  /** the networks this app may ask for */
+  networks: readonly WalletNetwork[];
+  /** the user's address */
+  address: string;
+  /** the app asked ReeF to send it too */
+  execute: boolean;
+  clientFor: (network: WalletNetwork) => ReturnType<typeof createSuiClient>;
+  /** turn what building can throw into a sentence for the screen */
+  explain: (e: unknown) => string;
+}
+
+/** Build the app's transaction for this wallet and try it out on the network. */
+export async function prepareAppTransaction(input: PrepareAppTxInput): Promise<PreparedAppTx> {
+  const { address, execute } = input;
+  const network = typeof input.chain === "string" && input.chain.startsWith("sui:") ? input.chain.slice(4) : input.chain;
+  if (network !== "mainnet" && network !== "testnet") throw new AppRequestError("invalid_request", "ReeF signs for sui:mainnet and sui:testnet.");
+  if (!input.networks.includes(network)) throw new AppRequestError("invalid_request", `This app can't ask ReeF to sign on ${network}.`);
+
+  let tx: Transaction;
+  try {
+    tx = Transaction.from(input.transaction);
+  } catch {
+    throw new AppRequestError("invalid_request", "That isn't a Sui transaction.");
+  }
+  const data = tx.getData();
+  if (data.sender && normalizeSuiAddress(data.sender) !== normalizeSuiAddress(address)) {
+    throw new AppRequestError("invalid_request", "The transaction is for a different address.");
+  }
+  // Someone else paying the fee: their signature is over these exact bytes, so nothing may be
+  // filled in here, and only they can send it.
+  const sponsored = Boolean(data.gasData.owner && normalizeSuiAddress(data.gasData.owner) !== normalizeSuiAddress(address));
+  if (sponsored) {
+    if (execute) throw new AppRequestError("invalid_request", "A sponsored transaction is sent by its sponsor: ask for signTransaction.");
+    if (!data.gasData.payment?.length || !data.gasData.budget || !data.gasData.price) {
+      throw new AppRequestError("invalid_request", "A sponsored transaction must arrive with its gas already set.");
+    }
+  }
+  tx.setSender(address);
+
+  const steps = data.commands.map((c) => {
+    const call = (c as { MoveCall?: { package: string; module: string; function: string } }).MoveCall;
+    if (call) return shortFn(call.package, call.module, call.function);
+    return (c as { $kind?: string }).$kind ?? Object.keys(c)[0] ?? "step";
+  });
+
+  const client = input.clientFor(network);
+  let bytes: Uint8Array;
+  try {
+    bytes = await tx.build({ client });
+  } catch (e) {
+    throw new AppRequestError("simulation_failed", input.explain(e));
+  }
+  const sim = await client.core.simulateTransaction({ transaction: bytes, include: { effects: true, balanceChanges: true } });
+  const done = sim.Transaction ?? sim.FailedTransaction;
+  const effects = done?.effects;
+  if (sim.$kind !== "Transaction" || !effects?.status.success) {
+    throw new AppRequestError("simulation_failed", effects?.status.error?.message ?? "The network refused this transaction when it was tried out.");
+  }
+
+  const g = effects.gasUsed;
+  const feeMist = sponsored || isGaslessBuilt(tx) ? 0n : BigInt(g.computationCost) + BigInt(g.storageCost) - BigInt(g.storageRebate);
+  const mine = (done?.balanceChanges ?? []).filter((c) => normalizeSuiAddress(c.address) === normalizeSuiAddress(address));
+  const changes: AppTxChange[] = [];
+  for (const c of mine) {
+    let amount = BigInt(c.amount);
+    // The fee is shown on its own line, so take it back out of the SUI that leaves.
+    if (c.coinType.replace(/^0x0*/, "0x") === "0x2::sui::SUI" && feeMist > 0n) amount += feeMist;
+    if (amount === 0n) continue;
+    const { label, decimals } = coinLabel(network, c.coinType);
+    const abs = amount < 0n ? -amount : amount;
+    const shown = decimals === null ? `${abs} units` : formatAmount(abs, decimals, Math.min(decimals, 9), 0);
+    changes.push({ label, amount: `${amount < 0n ? "−" : "+"}${shown}`, out: amount < 0n });
+  }
+  return { network, bytes, changes, steps, sponsored, fee: feeMist > 0n ? formatAmount(feeMist, 9, 6, 0) : null };
+}

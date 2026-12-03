@@ -12,12 +12,15 @@ const LEFT: Tab[] = [
   { path: "/", label: "Home", glyph: "home-outline", on: "home" },
   { path: "/activity", label: "Activity", glyph: "receipt-outline", on: "receipt" },
 ];
-const RIGHT: Tab[] = [{ path: "/profile", label: "Profile", glyph: "person-outline", on: "person" }];
+const RIGHT: Tab[] = [
+  { path: "/apps", label: "Apps", glyph: "grid-outline", on: "grid" },
+  { path: "/profile", label: "Profile", glyph: "person-outline", on: "person" },
+];
 
 /**
- * The phone wallet's bottom bar: its three places, with the thing people come
+ * The phone wallet's bottom bar: its four places, with the thing people come
  * to do in the middle. The same bar as the web wallet's. It sits on the
- * wallet's main screens (home, activity, profile); an action screen has a back
+ * wallet's main screens (home, activity, apps, profile); an action screen has a back
  * button and no bar.
  */
 export function WalletNav() {
@@ -50,7 +53,7 @@ export function WalletNav() {
         style={{
           flexDirection: "row",
           alignItems: "center",
-          gap: 10,
+          gap: 6,
           padding: 8,
           borderRadius: 999,
           backgroundColor: bar,

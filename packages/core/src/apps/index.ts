@@ -236,3 +236,6 @@ export const KNOWN_PACKAGES: Readonly<Record<string, readonly string[]>> = {
   "llama:scallop-lend": ["0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf"],
   "llama:deepbook-v3": ["0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809"],
 };
+
+// what ReeF does with a transaction another app asks it to sign (shared by the web host and the phone's browser)
+export * from "./request";

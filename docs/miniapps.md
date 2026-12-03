@@ -52,6 +52,8 @@ Rules ReeF applies:
 - The manifest is fetched by ReeF's server: no redirects, 5 seconds, 64 KB.
 - Your page must allow being framed. Don't send `X-Frame-Options: DENY`; if you use `Content-Security-Policy: frame-ancestors`, include `https://intodreef.xyz`.
 
+In ReeF's phone app none of this is needed: the app opens your site in its own browser and adds the SDK for you, so a site with a standard Sui wallet list already works there. The manifest and the script tag are what make you a mini app on the web.
+
 ## 2. The SDK
 
 ```html

@@ -24,7 +24,7 @@ import { useRouter } from "next/navigation";
 import { Transaction } from "@mysten/sui/transactions";
 import { fromBase64, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 import { useQueryClient } from "@tanstack/react-query";
-import { createSuiClient, passkey, wallet } from "@umbra/core";
+import { apps, createSuiClient, passkey, wallet } from "@umbra/core";
 import { WALLET_NETWORK } from "@/lib/config";
 import { MINIAPP_PROTOCOL, type MiniApp, type MiniAppNetwork } from "@/lib/miniapp";
 import { usePasskeyWallet, walletPasskeyProvider } from "@/lib/passkey-wallet";
@@ -68,34 +68,8 @@ const say = (e: unknown) =>
     .replace(/The transfer/g, "The transaction")
     .replace(/Nothing was sent\./g, "Nothing was signed.");
 
-class RequestError extends Error {
-  constructor(
-    public code: string,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-/** One line of "what this would do to your wallet". */
-interface Change {
-  label: string;
-  /** signed, already formatted */
-  amount: string;
-  out: boolean;
-}
-
-interface PreparedTx {
-  network: MiniAppNetwork;
-  bytes: Uint8Array;
-  changes: Change[];
-  /** network fee in SUI, formatted; null when the network charges nothing */
-  fee: string | null;
-  /** the app pays the fee, not the user */
-  sponsored: boolean;
-  /** the Move functions it calls, or the kind of step when it calls none */
-  steps: string[];
-}
+const RequestError = apps.AppRequestError;
+type PreparedTx = apps.PreparedAppTx;
 
 type Pending =
   | { kind: "connect"; id: number }
@@ -103,82 +77,9 @@ type Pending =
   | { kind: "transaction"; id: number; execute: boolean; prepared: PreparedTx | null; error: string | null }
   | { kind: "link"; id: number; url: string };
 
-function coinLabel(network: MiniAppNetwork, coinType: string): { label: string; decimals: number | null } {
-  const norm = (t: string) => t.replace(/^0x0*/, "0x");
-  const known = wallet.walletConfig(network).coins.find((c) => norm(c.type) === norm(coinType));
-  if (known) return { label: known.symbol, decimals: known.decimals };
-  // An unknown coin is named by its type: a symbol could be chosen to look like a dollar.
-  const parts = coinType.split("::");
-  return { label: `${parts[parts.length - 1] ?? coinType} (${coinType.slice(0, 8)}…)`, decimals: null };
-}
-
-function shortFn(pkg: string, mod: string, fn: string) {
-  return `${pkg.length > 12 ? `${pkg.slice(0, 6)}…${pkg.slice(-4)}` : pkg}::${mod}::${fn}`;
-}
-
-/** Build the app's transaction for this wallet and try it out on the network. */
-async function prepareTx(json: string, chain: unknown, app: MiniApp, address: string, execute: boolean): Promise<PreparedTx> {
-  const network = typeof chain === "string" && chain.startsWith("sui:") ? chain.slice(4) : chain;
-  if (network !== "mainnet" && network !== "testnet") throw new RequestError("invalid_request", "ReeF signs for sui:mainnet and sui:testnet.");
-  if (!app.networks.includes(network)) throw new RequestError("invalid_request", `This app's manifest doesn't list ${network}.`);
-
-  let tx: Transaction;
-  try {
-    tx = Transaction.from(json);
-  } catch {
-    throw new RequestError("invalid_request", "That isn't a Sui transaction.");
-  }
-  const data = tx.getData();
-  if (data.sender && normalizeSuiAddress(data.sender) !== normalizeSuiAddress(address)) {
-    throw new RequestError("invalid_request", "The transaction is for a different address.");
-  }
-  // Someone else paying the fee: their signature is over these exact bytes, so nothing may be
-  // filled in here, and only they can send it.
-  const sponsored = Boolean(data.gasData.owner && normalizeSuiAddress(data.gasData.owner) !== normalizeSuiAddress(address));
-  if (sponsored) {
-    if (execute) throw new RequestError("invalid_request", "A sponsored transaction is sent by its sponsor: ask for signTransaction.");
-    if (!data.gasData.payment?.length || !data.gasData.budget || !data.gasData.price) {
-      throw new RequestError("invalid_request", "A sponsored transaction must arrive with its gas already set.");
-    }
-  }
-  tx.setSender(address);
-
-  const steps = data.commands.map((c) => {
-    const call = (c as { MoveCall?: { package: string; module: string; function: string } }).MoveCall;
-    if (call) return shortFn(call.package, call.module, call.function);
-    return (c as { $kind?: string }).$kind ?? Object.keys(c)[0] ?? "step";
-  });
-
-  const client = clientFor(network);
-  let bytes: Uint8Array;
-  try {
-    bytes = await tx.build({ client });
-  } catch (e) {
-    throw new RequestError("simulation_failed", say(e));
-  }
-  const sim = await client.core.simulateTransaction({ transaction: bytes, include: { effects: true, balanceChanges: true } });
-  const done = sim.Transaction ?? sim.FailedTransaction;
-  const effects = done?.effects;
-  if (sim.$kind !== "Transaction" || !effects?.status.success) {
-    throw new RequestError("simulation_failed", effects?.status.error?.message ?? "The network refused this transaction when it was tried out.");
-  }
-
-  const g = effects.gasUsed;
-  const feeMist = sponsored || wallet.isGaslessBuilt(tx) ? 0n : BigInt(g.computationCost) + BigInt(g.storageCost) - BigInt(g.storageRebate);
-  const mine = (done?.balanceChanges ?? []).filter((c) => normalizeSuiAddress(c.address) === normalizeSuiAddress(address));
-  const changes: Change[] = [];
-  for (const c of mine) {
-    let amount = BigInt(c.amount);
-    // The fee is shown on its own line, so take it back out of the SUI that leaves.
-    if (c.coinType.replace(/^0x0*/, "0x") === "0x2::sui::SUI" && feeMist > 0n) amount += feeMist;
-    if (amount === 0n) continue;
-    const { label, decimals } = coinLabel(network, c.coinType);
-    const abs = amount < 0n ? -amount : amount;
-    const shown = decimals === null ? `${abs} units` : wallet.formatAmount(abs, decimals, Math.min(decimals, 9), 0);
-    changes.push({ label, amount: `${amount < 0n ? "−" : "+"}${shown}`, out: amount < 0n });
-  }
-  return { network, bytes, changes, steps, sponsored, fee: feeMist > 0n ? wallet.formatAmount(feeMist, 9, 6, 0) : null };
-}
+/** Build the app's transaction for this wallet and try it out on the network (the rules are `apps.prepareAppTransaction`). */
+const prepareTx = (json: string, chain: unknown, app: MiniApp, address: string, execute: boolean): Promise<PreparedTx> =>
+  apps.prepareAppTransaction({ transaction: json, chain, networks: app.networks, address, execute, clientFor, explain: say });
 
 export function MiniAppHost({ app, onClose }: { app: MiniApp; onClose?: () => void }) {
   const router = useRouter();
