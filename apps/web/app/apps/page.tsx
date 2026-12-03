@@ -76,16 +76,9 @@ export default function AppsPage() {
 
   return (
     <AppShell title="Apps" subtitle="Find, open and review apps on Sui">
-      <div className="mx-auto max-w-2xl space-y-5 pb-4">
-        <section className={`${card} p-5`}>
-          <p className={label}>Open inside ReeF</p>
-          <p className="mb-4 mt-1.5 text-sm leading-relaxed text-ink-soft">
-            Mini apps run here with the wallet you already have. An app sees your address only when you connect, and nothing is signed until you approve it.
-          </p>
-          <MiniAppGrid origins={[...opened, ...listedMiniApps]} columns={5} />
-        </section>
-
-        <section className={card}>
+      {/* The page fills its frame: the directory on the left, mini apps and the smaller cards down the right. On a phone they stack, mini apps first. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 pb-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <section className={`${card} order-2 lg:col-start-1 lg:row-start-1`}>
           <div className="px-5 pt-5">
             <p className={label}>Discover</p>
             <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">Apps on Sui, biggest first. Reviews are signed by wallets, and the Sui network itself shows which reviewers used the app.</p>
@@ -130,7 +123,7 @@ export default function AppsPage() {
             ) : !visible.length ? (
               <p className="px-3 py-4 text-sm text-ink-soft">{filter === "Top rated" ? "No app has a review yet. Open one and leave the first." : "No app matches that."}</p>
             ) : (
-              <ul>
+              <ul className="grid gap-x-2 xl:grid-cols-2">
                 {visible.map((a, i) => (
                   <li key={a.id}>
                     <Link href={`/apps/app?id=${encodeURIComponent(a.id)}`} className="flex items-center gap-3.5 rounded-2xl px-3 py-2.5 transition-colors hover:bg-surface-muted">
@@ -163,7 +156,17 @@ export default function AppsPage() {
           </div>
         </section>
 
-        <section className={`${card} p-4`}>
+        {/* One column of smaller cards on a wide screen. On a phone its cards join the page's own order. */}
+        <div className="contents lg:col-start-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-5">
+        <section className={`${card} order-1 p-5`}>
+          <p className={label}>Open inside ReeF</p>
+          <p className="mb-4 mt-1.5 text-sm leading-relaxed text-ink-soft">
+            Mini apps run here with the wallet you already have. An app sees your address only when you connect, and nothing is signed until you approve it.
+          </p>
+          <MiniAppGrid origins={[...opened, ...listedMiniApps]} columns={4} />
+        </section>
+
+        <section className={`${card} order-3 p-5`}>
           <p className={label}>Open by address</p>
           <p className="mt-1.5 text-sm text-ink-soft">Any site with a ReeF manifest opens, listed or not. Open only apps you trust.</p>
           <form onSubmit={open} className="mt-3 flex flex-wrap gap-2">
@@ -185,7 +188,7 @@ export default function AppsPage() {
           {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
         </section>
 
-        <section className={`${card} p-4`}>
+        <section className={`${card} order-3 p-5`}>
           <p className={label}>Build one</p>
           <p className="mt-1.5 text-[18px] font-black leading-tight tracking-tight">Your Sui app, in front of ReeF&apos;s users</p>
           <p className="mt-1 text-sm leading-relaxed text-ink-soft">
@@ -196,6 +199,7 @@ export default function AppsPage() {
             Read the guide
           </a>
         </section>
+        </div>
       </div>
     </AppShell>
   );

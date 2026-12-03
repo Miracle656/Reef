@@ -371,6 +371,7 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
 - [ ] Cash-out go-live: rehearse on production with your own wallet (`CASHOUT_MODE=mock` + `CASHOUT_MOCK_ALLOWED_OWNERS`), get the Linq key (register the webhook URL at signup), confirm Linq detects address-balance (gasless) deposits, get the full bank list (`nigerian-banks.json`; only the 15 banks in Linq's guide are listed), then one small real cash-out.
 - [ ] Wallet on mobile (passkeys there need the app's own domain association, #9).
 - [x] Walrus blob ownership + renewal job (`services/indexer/src/walrus-renew.ts`; uploads `send_object_to` the blob owner, job calls `system::extend_blob`). Needs `WALRUS_RENEWER_SECRET_KEY` + `*_WALRUS_BLOB_OWNER` set in prod.
+- [ ] **Walrus renewal in production (noted 2026-12-03, the owner said later).** Pictures uploaded today expire after about 53 days: `NEXT_PUBLIC_WALRUS_BLOB_OWNER` isn't set in Vercel, so uploads aren't ours to renew, and the renewal job only runs in the standalone indexer, which production no longer uses. To do: a fresh key for this (not the CLI key) with a little testnet SUI and WAL, the owner sets `NEXT_PUBLIC_WALRUS_BLOB_OWNER` and `WALRUS_RENEWER_SECRET_KEY` in Vercel, and a daily Vercel scheduled job that runs `walrus-renew`.
 
 ---
 

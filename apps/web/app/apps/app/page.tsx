@@ -72,7 +72,7 @@ export default function AppPage() {
 
   return (
     <AppShell title={shown?.name ?? "App"} back="/apps">
-      <div className="mx-auto max-w-2xl space-y-4 pb-4">
+      <div className="max-w-3xl space-y-4 pb-4">
         {loading ? (
           <PageSkeleton />
         ) : !id || !shown ? (
