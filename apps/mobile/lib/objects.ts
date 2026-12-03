@@ -1,7 +1,5 @@
-import { createSuiClient } from "@umbra/core";
 import { umbraConfig } from "./config";
-
-const client = createSuiClient(umbraConfig);
+import { socialClient as client } from "./social-client";
 
 async function findOwned(owner: string, typeSuffix: string): Promise<string | null> {
   const res = await client.listOwnedObjects({ owner, type: `${umbraConfig.packageId}::${typeSuffix}`, limit: 1 });

@@ -139,7 +139,9 @@ export default function Apps() {
                       <Text style={{ fontFamily: MONO, fontSize: 12, color: t.soft }}>{rating.average.toFixed(1)}</Text>
                     </View>
                   ) : null}
-                  <Ionicons name="chevron-forward" size={16} color={t.faint} />
+                  <Pressable accessibilityRole="button" accessibilityLabel={`About ${a.name}, and its reviews`} onPress={() => router.push({ pathname: "/app", params: { id: a.id } } as never)} hitSlop={10} style={{ width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: t.muted }}>
+                    <Ionicons name="information" size={16} color={t.ink} />
+                  </Pressable>
                 </Pressable>
               );
             })

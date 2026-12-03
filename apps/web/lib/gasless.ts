@@ -4,8 +4,8 @@ import { useCallback } from "react";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import type { Transaction } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
-import { canonicalReactionBytes, canonicalReactionSessionBytes, executeGasless, passkey, REACTION_SESSION_MAX_MS, type ReactionMessage, type ReactionSession, type SignedReaction } from "@umbra/core";
-import { SPONSOR_API_URL, SPONSOR_MODE, umbraConfig } from "./config";
+import { canonicalReactionBytes, canonicalReactionSessionBytes, executeGasless, liveSponsorMode, passkey, REACTION_SESSION_MAX_MS, type ReactionMessage, type ReactionSession, type SignedReaction } from "@umbra/core";
+import { SOCIAL_API_URL, SPONSOR_API_URL, SPONSOR_MODE, umbraConfig } from "./config";
 import { usePasskeyWallet, walletPasskeyProvider } from "./passkey-wallet";
 import { socialClient } from "./social-client";
 
@@ -58,7 +58,10 @@ export function useGasless() {
   return useCallback(
     async (tx: Transaction): Promise<{ digest: string }> => {
       if (!wallet) throw new Error(NOT_SIGNED_IN);
-      return executeGasless(SPONSOR_MODE, {
+      // Whichever sponsor the server really runs; the build's own setting is the fallback.
+      const live = await liveSponsorMode(SOCIAL_API_URL);
+      if (live === null) throw new Error("Posting isn't switched on yet: the feed has no gas sponsor.");
+      return executeGasless(live ?? SPONSOR_MODE, {
         sponsorUrl: SPONSOR_API_URL,
         client: socialClient,
         tx,

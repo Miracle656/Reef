@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { buildCreatePostTx, type Post } from "@umbra/core";
 import { palette } from "@umbra/ui";
-import { imgUrl, umbraConfig } from "@/lib/config";
+import { SOCIAL_EXTRAS, imgUrl, umbraConfig } from "@/lib/config";
 import { useAuth } from "@/lib/auth";
 import { useGasless } from "@/lib/gasless";
 import { trpc } from "@/lib/trpc";
@@ -18,6 +18,7 @@ import { BottomNav } from "@/components/bottom-nav";
 import { RichText } from "@/components/rich-text";
 import { QuoteCard } from "@/components/quote-card";
 import { isOnlyEmoji } from "@/lib/emoji";
+import { toast } from "@/components/toaster";
 
 const bold = { fontFamily: "Expose-Bold" } as const;
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -57,12 +58,13 @@ export default function PostDetail() {
       bump();
       setTimeout(bump, 4500);
     },
+    onError: (e) => toast(e instanceof Error ? e.message : "The reply wasn't posted. Try again."),
   });
 
   const a = author.data;
   const p = post.data;
   // Same embed rules as the feed: /m/<id> → market card, /p/<id> → quote card.
-  const market = p?.text ? detectPredictMarket(p.text) : null;
+  const market = SOCIAL_EXTRAS && p?.text ? detectPredictMarket(p.text) : null;
   const quoteId = p?.text?.match(/(?:https?:\/\/[^\s]+)?\/p\/(0x[0-9a-fA-F]+)/)?.[1] ?? null;
   let bodyText = p?.text ?? "";
   if (market) bodyText = bodyText.replace(/\/m\/[A-Za-z0-9_-]+(?:\?strike=[0-9.]+)?/, "");

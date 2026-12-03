@@ -6,7 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { buildCreatePostTx } from "@umbra/core";
 import { palette } from "@umbra/ui";
-import { umbraConfig } from "@/lib/config";
+import { SOCIAL_EXTRAS, umbraConfig } from "@/lib/config";
 import { useAuth } from "@/lib/auth";
 import { useGasless } from "@/lib/gasless";
 import { pickImages, uploadImage, type PickedImage } from "@/lib/media";
@@ -32,7 +32,7 @@ export default function Compose() {
       await run(buildCreatePostTx(umbraConfig, { text: text.trim(), media }));
     },
     onSuccess: () => {
-      toast("Posted ✓ — appearing shortly");
+      toast("Posted. It shows up in a few seconds.");
       // refetch now + again once the indexer has ingested the post (~4s)
       const bump = () => {
         qc.invalidateQueries({ queryKey: ["feed"] });
@@ -72,7 +72,7 @@ export default function Compose() {
         <Field
           value={text}
           onChangeText={setText}
-          placeholder="What's happening in Lagos?"
+          placeholder="What is happening on the reef?"
           multiline
           autoFocus
           maxLength={MAX}
@@ -118,6 +118,7 @@ export default function Compose() {
           <Text style={{ fontFamily: MONO, fontSize: 11.5, color: palette.light.inkFaint }}>{text.length}/{MAX}</Text>
         </View>
 
+        {SOCIAL_EXTRAS ? (
         <Pressable
           onPress={() => setTokenize((t) => !t)}
           accessibilityRole="switch"
@@ -136,6 +137,7 @@ export default function Compose() {
             trackColor={{ true: palette.light.accent }}
           />
         </Pressable>
+        ) : null}
         {tokenize ? (
           <Text className="mt-1 text-xs text-ink-faint">
             Mints a coin + DEEP pool for this post (you own it) — needs 500 DEEP in your linked wallet. Minting

@@ -6,9 +6,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useQuery } from "@tanstack/react-query";
 import { wallet } from "@umbra/core";
 import { useAuth } from "@/lib/auth";
-import { walletConfig } from "@/lib/config";
+import { FEED, walletConfig } from "@/lib/config";
+import { trpc } from "@/lib/trpc";
 import { installed, useAppRelease } from "@/lib/app-release";
 import { useBalances, usePrices } from "@/lib/wallet-data";
 import { cardStyle, toggleWalletTheme, useWalletTheme, type WalletTheme } from "@/lib/wallet-theme";
@@ -17,6 +19,22 @@ import { MONO } from "@/components/ui";
 import { NAV_SPACE, WalletNav } from "@/components/wallet-nav";
 
 /** One line of the profile list: what it is, a word about it, and where it goes. */
+/** The way from the wallet's profile to the person's page on the feed, or to making one. */
+function FeedProfileRow({ t, address }: { t: WalletTheme; address: string }) {
+  const router = useRouter();
+  const profile = useQuery({ queryKey: ["profile-by-addr", address], queryFn: () => trpc.profileByAddress.query({ address }), retry: 1 });
+  const p = profile.data;
+  return (
+    <Row
+      t={t}
+      title={p ? `@${p.handle}` : "Your name on the feed"}
+      hint={p ? "Your page on the feed (preview, Sui testnet)" : "Pick a handle to post, follow and like. It costs nothing."}
+      glyph="newspaper-outline"
+      onPress={() => router.push((p ? `/u/${p.handle}` : "/onboarding") as never)}
+    />
+  );
+}
+
 function Row({ t, title, hint, glyph, onPress, danger, dot }: { t: WalletTheme; title: string; hint: string; glyph: keyof typeof Ionicons.glyphMap; onPress: () => void; danger?: boolean; dot?: boolean }) {
   return (
     <Pressable onPress={onPress} style={{ ...cardStyle(t), borderRadius: 22, flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 18, paddingVertical: 15 }}>
@@ -108,6 +126,7 @@ export default function Profile() {
         ) : null}
 
         <Row t={t} title={t.dark ? "Light mode" : "Dark mode"} hint="How the wallet looks on this phone" glyph={t.dark ? "sunny-outline" : "moon-outline"} onPress={() => toggleWalletTheme(t.dark)} />
+        {FEED ? <FeedProfileRow t={t} address={address} /> : null}
         <Row t={t} title="Earn" hint="Lend your dollars on NAVI" glyph="trending-up-outline" onPress={() => router.push("/earn" as never)} />
         <Row t={t} title="Cash out" hint="Naira, to your bank account" glyph="arrow-forward" onPress={() => router.push("/cashout" as never)} />
         <Row t={t} title="Activity" hint="Everything that has come in and gone out" glyph="receipt-outline" onPress={() => router.replace("/activity" as never)} />

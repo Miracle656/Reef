@@ -7,7 +7,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { buildFollowTx, buildUnfollowTx, type Post } from "@umbra/core";
 import { palette } from "@umbra/ui";
-import { imgUrl, umbraConfig } from "@/lib/config";
+import { SOCIAL_EXTRAS, WALLET_ONLY, imgUrl, umbraConfig } from "@/lib/config";
 import { useAuth } from "@/lib/auth";
 import { useGasless } from "@/lib/gasless";
 import { getFollowSetId } from "@/lib/objects";
@@ -15,6 +15,7 @@ import { trpc } from "@/lib/trpc";
 import { Avatar, MONO, Spinner } from "@/components/ui";
 import { BottomNav } from "@/components/bottom-nav";
 import { PostCard } from "@/components/post-card";
+import { toast } from "@/components/toaster";
 
 export default function Profile() {
   const { handle } = useLocalSearchParams<{ handle: string }>();
@@ -44,7 +45,8 @@ export default function Profile() {
   const coins = useQuery({
     queryKey: ["creator-coins", p?.owner],
     queryFn: () => trpc.creatorCoins.query({ owner: p!.owner }),
-    enabled: Boolean(p),
+    // Creator coins are money: not shown beside the wallet (repo CLAUDE.md D-18).
+    enabled: Boolean(p) && SOCIAL_EXTRAS,
   });
   const reposts = useQuery({
     queryKey: ["reacted", "repost", p?.owner],
@@ -60,13 +62,13 @@ export default function Profile() {
 
   const isFollowing = p ? following.data?.includes(p.owner) ?? false : false;
   const isSelf = address === p?.owner;
-  const coin = coins.data?.[0];
+  const coin = SOCIAL_EXTRAS ? coins.data?.[0] : undefined;
 
   const toggle = useMutation({
     mutationFn: async () => {
       if (!address || !p) throw new Error("Sign in first");
       const setId = await getFollowSetId(address);
-      if (!setId) throw new Error("No follow set — finish onboarding");
+      if (!setId) throw new Error("Set up your profile first, then you can follow people.");
       await run(isFollowing ? buildUnfollowTx(umbraConfig, setId, p.owner) : buildFollowTx(umbraConfig, setId, p.owner));
     },
     onSuccess: () => {
@@ -80,6 +82,7 @@ export default function Profile() {
       setTimeout(bump, 3500);
       setTimeout(bump, 8000);
     },
+    onError: (e) => toast(e instanceof Error ? e.message : "That didn't go through. Try again."),
   });
 
   if (profile.isLoading) {
@@ -129,7 +132,7 @@ export default function Profile() {
               </Pressable>
               {isSelf ? (
                 <Pressable
-                  onPress={() => router.push("/settings")}
+                  onPress={() => router.push((WALLET_ONLY ? "/profile" : "/settings") as never)}
                   hitSlop={10}
                   style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(0,0,0,.3)", alignItems: "center", justifyContent: "center" }}
                 >

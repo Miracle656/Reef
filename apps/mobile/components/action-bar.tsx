@@ -2,13 +2,13 @@ import { Image, Pressable, Share, Text, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { canonicalReactionBytes, type Post, type ReactionMessage } from "@umbra/core";
+import { type Post, type ReactionMessage } from "@umbra/core";
 import { palette } from "@umbra/ui";
 import { useAuth } from "@/lib/auth";
-import { enokiFlow } from "@/lib/enoki";
-import { NETWORK } from "@/lib/config";
+import { useSignReaction } from "@/lib/gasless";
 import { trpc } from "@/lib/trpc";
 import { MONO } from "./ui";
+import { toast } from "./toaster";
 
 type Kind = "like" | "repost" | "bookmark";
 const REPOST = "#16c784";
@@ -19,6 +19,7 @@ export function ActionBar({ post }: { post: Post }) {
   const { address } = useAuth();
   const router = useRouter();
   const qc = useQueryClient();
+  const sign = useSignReaction();
 
   const s = useQuery({
     queryKey: ["post-actions", post.id, address],
@@ -30,11 +31,11 @@ export function ActionBar({ post }: { post: Post }) {
     mutationFn: async ({ kind, active }: { kind: Kind; active: boolean }) => {
       if (!address) throw new Error("Sign in first");
       const message: ReactionMessage = { kind, postId: post.id, reactor: address, timestamp: Date.now(), value: (active ? 0 : 1) as 0 | 1 };
-      const keypair = await enokiFlow.getKeypair({ network: NETWORK });
-      const { signature } = await keypair.signPersonalMessage(canonicalReactionBytes(message));
-      return trpc.addReaction.mutate({ message, signature });
+      // In the wallet build the first reaction on this phone is one passkey prompt; the rest are silent.
+      return trpc.addReaction.mutate(await sign(message));
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["post-actions", post.id] }),
+    onError: (e) => toast(e instanceof Error ? e.message : "That didn't go through. Try again."),
   });
 
   const share = () => {

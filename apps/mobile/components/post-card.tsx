@@ -3,7 +3,7 @@ import { Link, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { type Post } from "@umbra/core";
 import { palette } from "@umbra/ui";
-import { imgUrl } from "@/lib/config";
+import { SOCIAL_EXTRAS, imgUrl } from "@/lib/config";
 import { trpc } from "@/lib/trpc";
 import { PAIRS, fetchMid, type Pair } from "@/lib/deepbook";
 import { getOracleState, toUsd } from "@/lib/predict";
@@ -99,8 +99,9 @@ export function PostCard({ post }: { post: Post }) {
           </View>
         ) : null}
         {quoteId && quoteId !== post.id ? <QuoteCard id={quoteId} /> : null}
-        {pair ? <TradeEmbed pair={pair} /> : null}
-        {market ? <PredictEmbed id={market.id} strike={market.strike} /> : null}
+        {/* Nothing beside the wallet shows a price or leads to a trade (repo CLAUDE.md D-18). */}
+        {SOCIAL_EXTRAS && pair ? <TradeEmbed pair={pair} /> : null}
+        {SOCIAL_EXTRAS && market ? <PredictEmbed id={market.id} strike={market.strike} /> : null}
         <ActionBar post={post} />
       </View>
     </View>

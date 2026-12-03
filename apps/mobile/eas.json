@@ -45,7 +45,9 @@
       "env": {
         "EXPO_PUBLIC_SUI_NETWORK": "mainnet",
         "EXPO_PUBLIC_PASSKEY_RP_ID": "intodreef.xyz",
-        "EXPO_PUBLIC_WALLET_API_URL": "https://intodreef.xyz"
+        "EXPO_PUBLIC_WALLET_API_URL": "https://intodreef.xyz",
+        "EXPO_PUBLIC_UMBRA_PACKAGE_ID": "0x2e066a2176aaaf4e61064b74d3b4d9ea80d10ceca1372a9cd4bda36412ff761f",
+        "EXPO_PUBLIC_UMBRA_REGISTRY_ID": "0x1abe492364bcaff32648a432ca5ca4cf91d9fa0307b4f389ecf1a9c36daad933"
       }
     }
   },

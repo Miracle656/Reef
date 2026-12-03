@@ -133,6 +133,31 @@ export function executeGasless(mode: SponsorMode, p: SponsorAndExecuteParams): P
   return mode === "self" ? selfSponsorAndExecute(p) : sponsorAndExecute(p);
 }
 
+const liveModes = new Map<string, { mode: SponsorMode | null; at: number }>();
+
+/**
+ * Which sponsor the feed's server is running, read from its `/health`
+ * (`socialApiUrl` is the address `/sponsor` hangs off). An app can't know this
+ * when it is built: the key is put on the server afterwards, and a phone build
+ * can't be changed once installed. Null when the server has no sponsor (the
+ * feed is then read-only); undefined when the server couldn't be asked.
+ */
+export async function liveSponsorMode(socialApiUrl: string): Promise<SponsorMode | null | undefined> {
+  const url = socialApiUrl.replace(/\/+$/, "");
+  const known = liveModes.get(url);
+  if (known && Date.now() - known.at < 60_000) return known.mode;
+  try {
+    const res = await fetch(`${url}/health`);
+    if (!res.ok) return undefined;
+    const body = (await res.json()) as { sponsor?: unknown };
+    const mode = body.sponsor === "self" ? "self" : body.sponsor === "enoki" ? "enoki" : null;
+    liveModes.set(url, { mode, at: Date.now() });
+    return mode;
+  } catch {
+    return undefined;
+  }
+}
+
 // ---- self-run sponsor (#11): address-balance gas, user signs first ---------
 
 export interface SelfSponsorInfo {

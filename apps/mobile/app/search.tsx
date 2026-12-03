@@ -5,8 +5,9 @@ import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { palette } from "@umbra/ui";
+import { useAuth } from "@/lib/auth";
 import { trpc } from "@/lib/trpc";
-import { imgUrl } from "@/lib/config";
+import { SOCIAL_EXTRAS, imgUrl } from "@/lib/config";
 import { PAIRS, fetchMid, type Pair } from "@/lib/deepbook";
 import { Avatar, MONO } from "@/components/ui";
 import { PairIcons } from "@/components/market-select";
@@ -14,8 +15,9 @@ import { BottomNav } from "@/components/bottom-nav";
 
 const bold = { fontFamily: "Expose-Bold" } as const;
 
-const TABS = ["all", "people", "pairs"] as const;
-type Tab = (typeof TABS)[number];
+type Tab = "all" | "people" | "pairs";
+// Token pairs are prices and trades: only in the old Google build, never beside the wallet (repo CLAUDE.md D-18).
+const TABS: readonly Tab[] = SOCIAL_EXTRAS ? ["all", "people", "pairs"] : [];
 
 /** Design screen 5 — pill search, mono filter chips, PEOPLE + TOKEN PAIRS sections. */
 export default function Search() {
@@ -35,11 +37,21 @@ export default function Search() {
     enabled: tab !== "pairs" && q.length >= 1,
   });
 
+  // Nothing typed yet: the newest people, as the web's "Who to follow" shows.
+  const { address } = useAuth();
+  const suggested = useQuery({
+    queryKey: ["suggested-profiles", address],
+    queryFn: () => trpc.suggestedProfiles.query({ viewer: address ?? undefined, limit: 8 }),
+    enabled: tab !== "pairs" && q.length < 1,
+  });
+  const shown = q.length < 1 ? suggested.data : people.data;
+  const loading = q.length < 1 ? suggested.isLoading : people.isLoading;
+
   const ql = q.toLowerCase();
   const markets = q ? PAIRS.filter((p) => `${p.base} ${p.quote} ${p.key}`.toLowerCase().includes(ql)) : PAIRS;
 
   const showPeople = tab !== "pairs";
-  const showPairs = tab !== "people";
+  const showPairs = SOCIAL_EXTRAS && tab !== "people";
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
@@ -107,15 +119,13 @@ export default function Search() {
       >
         {showPeople ? (
           <>
-            <SectionLabel>People</SectionLabel>
-            {q.length < 1 ? (
-              <Empty>Search a handle or name to find people.</Empty>
-            ) : people.isLoading ? (
+            <SectionLabel>{q.length < 1 ? "People to follow" : "People"}</SectionLabel>
+            {loading ? (
               <View className="items-center py-6"><ActivityIndicator color={palette.light.accent} /></View>
-            ) : !people.data?.length ? (
-              <Empty>No people match “{q}”.</Empty>
+            ) : !shown?.length ? (
+              <Empty>{q.length < 1 ? "Search a handle or name to find people." : `No people match “${q}”.`}</Empty>
             ) : (
-              people.data.map((p) => (
+              shown.map((p) => (
                 <Pressable
                   key={p.id}
                   onPress={() => router.push(`/u/${p.handle}` as never)}

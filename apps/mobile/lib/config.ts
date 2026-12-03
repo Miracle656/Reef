@@ -37,7 +37,20 @@ function devIndexerUrl(): string {
   return host ? `http://${host}:3001` : "http://localhost:3001";
 }
 
-export const INDEXER_URL = process.env.EXPO_PUBLIC_INDEXER_URL ?? devIndexerUrl();
+/**
+ * The feed (repo CLAUDE.md D-18): profiles, posts, follows and likes on Sui
+ * TESTNET, beside the wallet and signed by the same passkey. In the wallet
+ * build its server is the web app's own (`/api/social`), so there is no other
+ * host to run. It holds no money: nothing on that side shows a balance or
+ * moves a coin. EXPO_PUBLIC_FEED=0 leaves the wallet alone.
+ */
+export const FEED = WALLET_ONLY && process.env.EXPO_PUBLIC_FEED !== "0" && PACKAGE_ID !== "0x0" && REGISTRY_ID !== "0x0";
+/** Trade, predict, messages, creator coins: only in the old Google build. They don't sign with a passkey yet. */
+export const SOCIAL_EXTRAS = !WALLET_ONLY;
+
+export const INDEXER_URL = (
+  WALLET_ONLY ? process.env.EXPO_PUBLIC_SOCIAL_API_URL ?? `${WALLET_API_URL}/api/social` : process.env.EXPO_PUBLIC_INDEXER_URL ?? devIndexerUrl()
+).replace(/\/+$/, "");
 export const SPONSOR_API_URL = process.env.EXPO_PUBLIC_SPONSOR_API_URL ?? `${INDEXER_URL}/sponsor`;
 /** "enoki" (default) or "self" (our own sponsor key, address-balance gas; see #11). */
 export const SPONSOR_MODE = parseSponsorMode(process.env.EXPO_PUBLIC_SPONSOR_MODE);
