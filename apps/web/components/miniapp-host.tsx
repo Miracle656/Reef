@@ -18,6 +18,7 @@
  *    the sponsor's exact transaction and hands the signature back; the app sends it.
  *  - One request at a time.
  */
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Transaction } from "@mysten/sui/transactions";
@@ -417,6 +418,9 @@ export function MiniAppHost({ app, onClose }: { app: MiniApp; onClose?: () => vo
         >
           Reload
         </button>
+        <Link href={`/apps/app?id=${encodeURIComponent(`web:${host}`)}`} className="font-semibold text-ink hover:underline">
+          Reviews
+        </Link>
         <a href={app.homeUrl} target="_blank" rel="noreferrer" className="font-semibold text-ink hover:underline">
           Open in browser
         </a>

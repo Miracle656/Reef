@@ -316,6 +316,14 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
   - Not done: the on-chain registry, opening an app from a post, the phone app as a host.
   - **ATLANTIS is not a mini app** (the owner, 2026-12-03, after it was wrongly wired up as one and undone). Its features, dApp discovery with reviews from wallets that used the app, are to be built into ReeF itself as part of Apps.
   - **How apps look** (the owner's reference is Farcaster's web app): an icon grid (`components/miniapp-grid.tsx`; "Your apps" in the right-hand column and on `/apps`), and an app opens in a panel docked on the right of a wide screen, full screen on a phone (`components/miniapp-panel.tsx`, mounted once in `app/providers.tsx`). The panel belongs to no page: it stays open, or minimised and still running, while the person moves around. `/apps/run?app=` remains as a full-page link to one app.
+- **D-20** (2026-12-03) **Apps is also a directory with reviews: ATLANTIS's discovery, built into ReeF, with nothing registered on-chain.** ATLANTIS made every app be registered in its contract before it could be reviewed, because reviews were stored inside each app's on-chain entry. ReeF doesn't: an app is named by something it already has, and a review is a signed message the server keeps, the way likes are (D-2).
+  - **App ids** (`apps` in `@umbra/core`, `packages/core/src/apps`): `web:<host>` for a mini app, `llama:<slug>` for a directory listing.
+  - **The directory** is DefiLlama's public protocol list cut down to the apps on Sui (exchanges left out), biggest first, read by `/api/apps/directory` at most once an hour per server instance and kept by the CDN. A listed app opens its own site in a new tab; `/apps/app?id=` is its page. Listing isn't endorsement, and the page says so.
+  - **A review** is 1 to 5 stars and up to 500 characters, signed by the reviewer's passkey over `apps.canonicalReviewBytes` (one prompt, on the Post button). One per wallet per app; writing again replaces it, and a signed message older than the wallet's last change is refused, so nothing can be replayed. 30 a day per wallet. `/api/apps/reviews`; the rules are `createAppReviewService` in `@umbra/core/server`.
+  - **"Used this app" is read from the chain**, never claimed: when a review is written the server asks Sui's GraphQL service whether that address ever sent a transaction calling the app's contracts, every version of each package (20 lookups a request; the service refuses more than 21). Only apps in `apps.KNOWN_PACKAGES` can earn it: Suilend, Cetus CLMM, Bluefin Spot, Scallop Lend and DeepBook v3, each package read from mainnet and matched by its modules. Any other app never shows the badge. Mini apps can't earn it yet (a manifest doesn't name contracts).
+  - **Storage:** one Postgres table, `AppReview`, plain SQL over Neon's HTTP driver like cash-out, created by the server if it isn't there; also in the Prisma schema so `db push` keeps it.
+  - Checked locally with the dev software passkey: write, change, a forged signature refused. The chain lookup was run against mainnet (true for a Suilend user, false for a wallet that never used it).
+  - Not done: reviews in the phone app, contracts for more apps, comments and "helpful" votes, apps that aren't on DefiLlama (games, NFT, social).
 
 ## TODO
 
@@ -336,6 +344,7 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
 - [ ] Go live on mainnet: choose the wallet's web address first (a custom domain if there will ever be one, #9), then set `NEXT_PUBLIC_PASSKEY_RP_ID` to it and `NEXT_PUBLIC_SUI_NETWORK=mainnet` on Vercel. Then create a wallet and send a small amount: the first real transfer signed by a passkey from the app.
 - [x] Swap SUI to USDC in the wallet, and SUI counted in the total (D-16). The other direction (USDC to SUI) and USDSUI aren't built.
 - [x] Mini apps, protocol version 1 (D-19): manifest, SDK, host, `/apps`, a sample app and the builders' guide.
+- [x] Apps directory with wallet-signed reviews and a chain-checked "Used this app" badge (D-20).
 - [ ] Mini apps next: run a real transaction through one on mainnet, the ATLANTIS registry as the list, sponsored transactions, the phone app as a host.
 - [ ] A backup passkey for the mainnet wallet (`address_alias`), so a lost passkey isn't lost money.
 - [x] Naira cash-out (D-14): Linq client, rules, order table, API routes and the Cash out screen in `/wallet`, with a rehearsal mode. Off until `LINQ_API_KEY` or `CASHOUT_MODE=mock` is set.

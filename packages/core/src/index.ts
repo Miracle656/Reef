@@ -35,5 +35,8 @@ export * as passkey from "./passkey/index";
 // (the half that talks to Linq is server-only: `@umbra/core/server`)
 export * as cashout from "./cashout/index";
 
+// apps: the directory of Sui apps and signed reviews (the half that stores them is server-only)
+export * as apps from "./apps/index";
+
 // DeepBook v3 (creator-coin markets)
 export * as deepbook from "./deepbook/index";

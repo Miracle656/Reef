@@ -10,3 +10,6 @@ export * from "./cashout/service";
 export * from "./cashout/store";
 // earn: NAVI's rates, positions and unsigned deposit/withdraw transactions (brings NAVI's SDK)
 export * from "./earn/navi";
+// app reviews: rules, storage, and the chain lookup behind "Used this app"
+export * from "./apps/service";
+export * from "./apps/store";

@@ -157,3 +157,21 @@ model CashoutOrder {
 
   @@index([owner, createdAtMs])
 }
+
+/// Reviews of apps in the Apps directory (CLAUDE.md D-20): one row per wallet per
+/// app, each signed by that wallet. Read and written by the web app's server
+/// routes with plain SQL (`@umbra/core/server` `apps/store`), never by the
+/// indexer. Declared here so `prisma db push` knows the table and keeps it.
+model AppReview {
+  app         String // "web:<host>" (a mini app) or "llama:<slug>" (a directory listing)
+  owner       String // the wallet that signed the review
+  rating      Int // 1 to 5
+  text        String
+  used        Boolean // the chain shows this wallet calling the app's contracts
+  createdAtMs BigInt
+  updatedAtMs BigInt
+
+  @@id([app, owner])
+  @@index([app, updatedAtMs])
+  @@index([owner, updatedAtMs])
+}
