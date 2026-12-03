@@ -310,7 +310,10 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
   - **The list** on `/apps` is `apps/web/lib/miniapps.json` (a pull request to be listed); any app opens by its address without being listed. The ATLANTIS on-chain registry is meant to replace the file.
   - The sheet's coin list can't show everything a transaction does (objects that aren't coins), and it says so. Mini apps run on the network the request names, so a mainnet request moves real money.
   - Checked with the dev software passkey (D-15): handshake, the wallet appearing to the app, refusal before connecting, connect, reject, signing a message. A transaction was only taken as far as the trial run (the test wallet had no gas); approve-and-send has not been run.
-  - Not done: sponsored transactions for mini apps, the on-chain registry, opening an app from a post, the phone app as a host, ATLANTIS itself as a mini app.
+  - **Sponsored transactions** (2026-12-03): when the gas owner isn't the user, the request must arrive complete (payment, budget, price) and only through `signTransaction`; ReeF signs the sponsor's exact bytes and the app sends them. The sheet says the app pays the fee. This is what ATLANTIS's review flow needs (Enoki). Not run against a real sponsor yet.
+  - **Chains:** the host tells the SDK the manifest's networks, and the wallet account lists them in that order, because dapp-kit signs for the account's first chain when it isn't told one. ATLANTIS (`atlantis-ruby.vercel.app`, testnet) is listed first in `miniapps.json`; its manifest and SDK script live in the Atlantis repo.
+  - The owner's real passkey on production has connected and signed a message through the sample (2026-12-03).
+  - Not done: the on-chain registry, opening an app from a post, the phone app as a host, ATLANTIS itself as a mini app.
 
 ## TODO
 

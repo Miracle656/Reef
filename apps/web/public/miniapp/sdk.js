@@ -106,6 +106,13 @@
     if (!hello) {
       hello = call("hello", { sdk: "1.0.0", url: window.location.href }).then(function (ctx) {
         context = ctx;
+        // The app's own networks (its manifest), first one first: a wallet library
+        // that isn't told a chain takes the account's first.
+        if (Array.isArray(ctx.networks) && ctx.networks.length) {
+          CHAINS = ctx.networks.map(function (n) {
+            return "sui:" + n;
+          });
+        }
         account = ctx.user || null;
         if (account) walletAccountsChanged();
         return ctx;
@@ -147,7 +154,9 @@
   function chainOf(input) {
     var chain = input && input.chain;
     if (chain) return chain;
-    return context && context.network ? "sui:" + context.network : "sui:mainnet";
+    // Not told: the network the user's wallet is on if the app runs there, else the app's first.
+    var wanted = context && context.network ? "sui:" + context.network : "sui:mainnet";
+    return CHAINS.indexOf(wanted) !== -1 ? wanted : CHAINS[0];
   }
 
   var reef = {
@@ -257,7 +266,9 @@
     version: "1.0.0",
     name: "ReeF",
     icon: ICON,
-    chains: CHAINS,
+    get chains() {
+      return CHAINS;
+    },
     get accounts() {
       return walletAccounts;
     },

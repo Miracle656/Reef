@@ -69,7 +69,7 @@ Or as a module: `import { reef } from "https://intodreef.xyz/miniapp/sdk.mjs"`.
 | Call | What happens | Resolves |
 |---|---|---|
 | `reef.ready()` | Tells ReeF the page is up. | the context (below) |
-| `reef.getContext()` | | `{ host, network, theme, user }`. `user` is `null` until the user has connected. |
+| `reef.getContext()` | | `{ host, network, networks, theme, user }`. `user` is `null` until the user has connected. |
 | `reef.connect()` | The user is asked once to share their address. Remembered for your app. | `{ address, publicKey }` |
 | `reef.signPersonalMessage(message)` | The user sees the message and signs. `message` is a string or `Uint8Array`. | `{ bytes, signature }` (base64) |
 | `reef.signTransaction({ transaction, chain? })` | The user reviews and signs. Nothing is sent. | `{ bytes, signature }` |
@@ -78,7 +78,7 @@ Or as a module: `import { reef } from "https://intodreef.xyz/miniapp/sdk.mjs"`.
 | `reef.close()` | Closes your app. | |
 | `reef.on("accountChanged" \| "themeChanged", fn)` | | an unsubscribe function |
 
-`transaction` is a `Transaction` from `@mysten/sui` (anything with `toJSON()`) or its JSON string. Leave the sender and gas unset: ReeF fills them in for the user. `chain` is `"sui:mainnet"` or `"sui:testnet"` and defaults to the network the user's wallet is on.
+`transaction` is a `Transaction` from `@mysten/sui` (anything with `toJSON()`) or its JSON string. Leave the sender and gas unset: ReeF fills them in for the user. `chain` is `"sui:mainnet"` or `"sui:testnet"`. Left out, it is the network the user's wallet is on when your manifest lists it, otherwise the first network your manifest lists.
 
 Outside ReeF, `reef.isInReef` is `false`, every call rejects with `not_in_reef`, and no wallet is registered, so the same page still works as a normal website.
 
@@ -107,7 +107,8 @@ useEffect(() => {
 
 - The account is a passkey, so **every signature is a device prompt** (fingerprint, face, screen lock). Ask for as few as you can.
 - Before a transaction is signed ReeF builds it, tries it out on the network and shows the user what coins would leave or arrive and the fee. A transaction that fails that trial is never offered for signing.
-- The user pays their own gas, in SUI. Sending USDC or USDSUI with `0x2::balance::send_funds` alone costs no gas on Sui. Sponsored transactions aren't supported in version 1.
+- The user pays their own gas, in SUI, unless you pay it. Sending USDC or USDSUI with `0x2::balance::send_funds` alone costs no gas on Sui.
+- **Sponsored transactions:** pass the sponsor's finished transaction (sender, gas owner, payment, budget and price all set, as Enoki returns it) to `signTransaction`. ReeF signs those exact bytes and returns the signature; you send it with the sponsor's. `signAndExecuteTransaction` refuses a sponsored transaction.
 - Your page runs in a sandboxed frame on your own origin. It can't read anything of ReeF's.
 - The user can disconnect your app at any time.
 
@@ -132,4 +133,4 @@ Opening by address needs nobody's permission. To appear in the Apps list, open a
 
 ## Not in version 1
 
-Sponsored (gasless) transactions for mini apps, notifications, opening a mini app from a post in the feed, the on-chain registry, and the phone app as a host.
+Notifications, opening a mini app from a post in the feed, the on-chain registry, and the phone app as a host.

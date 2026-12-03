@@ -11,6 +11,8 @@ export interface ReefContext {
   host: { name: string; version: string };
   /** the network the user's wallet is on */
   network: "mainnet" | "testnet";
+  /** the networks your manifest lists; the default chain is the wallet's network if listed, else the first */
+  networks: ("mainnet" | "testnet")[];
   theme: "light" | "dark";
   /** null until the user has agreed to connect() */
   user: ReefUser | null;

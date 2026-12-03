@@ -1,3 +1,6 @@
 {
-  "apps": ["https://reef-web-one.vercel.app"]
+  "apps": [
+    "https://atlantis-ruby.vercel.app",
+    "https://reef-web-one.vercel.app"
+  ]
 }

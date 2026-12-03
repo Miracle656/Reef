@@ -14,6 +14,8 @@
  *  - Nothing is ever signed without a tap on a ReeF button. A transaction is
  *    built and tried out on the network first, and the sheet shows what it
  *    would do to this wallet. Exactly those bytes are then signed.
+ *  - An app may pay the fee itself (a sponsored transaction). ReeF then signs
+ *    the sponsor's exact transaction and hands the signature back; the app sends it.
  *  - One request at a time.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -88,6 +90,8 @@ interface PreparedTx {
   changes: Change[];
   /** network fee in SUI, formatted; null when the network charges nothing */
   fee: string | null;
+  /** the app pays the fee, not the user */
+  sponsored: boolean;
   /** the Move functions it calls, or the kind of step when it calls none */
   steps: string[];
 }
@@ -112,7 +116,7 @@ function shortFn(pkg: string, mod: string, fn: string) {
 }
 
 /** Build the app's transaction for this wallet and try it out on the network. */
-async function prepareTx(json: string, chain: unknown, app: MiniApp, address: string): Promise<PreparedTx> {
+async function prepareTx(json: string, chain: unknown, app: MiniApp, address: string, execute: boolean): Promise<PreparedTx> {
   const network = typeof chain === "string" && chain.startsWith("sui:") ? chain.slice(4) : chain;
   if (network !== "mainnet" && network !== "testnet") throw new RequestError("invalid_request", "ReeF signs for sui:mainnet and sui:testnet.");
   if (!app.networks.includes(network)) throw new RequestError("invalid_request", `This app's manifest doesn't list ${network}.`);
@@ -127,8 +131,14 @@ async function prepareTx(json: string, chain: unknown, app: MiniApp, address: st
   if (data.sender && normalizeSuiAddress(data.sender) !== normalizeSuiAddress(address)) {
     throw new RequestError("invalid_request", "The transaction is for a different address.");
   }
-  if (data.gasData.owner && normalizeSuiAddress(data.gasData.owner) !== normalizeSuiAddress(address)) {
-    throw new RequestError("invalid_request", "Sponsored transactions aren't supported yet.");
+  // Someone else paying the fee: their signature is over these exact bytes, so nothing may be
+  // filled in here, and only they can send it.
+  const sponsored = Boolean(data.gasData.owner && normalizeSuiAddress(data.gasData.owner) !== normalizeSuiAddress(address));
+  if (sponsored) {
+    if (execute) throw new RequestError("invalid_request", "A sponsored transaction is sent by its sponsor: ask for signTransaction.");
+    if (!data.gasData.payment?.length || !data.gasData.budget || !data.gasData.price) {
+      throw new RequestError("invalid_request", "A sponsored transaction must arrive with its gas already set.");
+    }
   }
   tx.setSender(address);
 
@@ -153,7 +163,7 @@ async function prepareTx(json: string, chain: unknown, app: MiniApp, address: st
   }
 
   const g = effects.gasUsed;
-  const feeMist = wallet.isGaslessBuilt(tx) ? 0n : BigInt(g.computationCost) + BigInt(g.storageCost) - BigInt(g.storageRebate);
+  const feeMist = sponsored || wallet.isGaslessBuilt(tx) ? 0n : BigInt(g.computationCost) + BigInt(g.storageCost) - BigInt(g.storageRebate);
   const mine = (done?.balanceChanges ?? []).filter((c) => normalizeSuiAddress(c.address) === normalizeSuiAddress(address));
   const changes: Change[] = [];
   for (const c of mine) {
@@ -166,7 +176,7 @@ async function prepareTx(json: string, chain: unknown, app: MiniApp, address: st
     const shown = decimals === null ? `${abs} units` : wallet.formatAmount(abs, decimals, Math.min(decimals, 9), 0);
     changes.push({ label, amount: `${amount < 0n ? "−" : "+"}${shown}`, out: amount < 0n });
   }
-  return { network, bytes, changes, steps, fee: feeMist > 0n ? wallet.formatAmount(feeMist, 9, 6, 0) : null };
+  return { network, bytes, changes, steps, sponsored, fee: feeMist > 0n ? wallet.formatAmount(feeMist, 9, 6, 0) : null };
 }
 
 export function MiniAppHost({ app }: { app: MiniApp }) {
@@ -237,7 +247,7 @@ export function MiniAppHost({ app }: { app: MiniApp }) {
 
       switch (m.method) {
         case "hello":
-          return reply(id, { host: HOST, network: WALLET_NETWORK ?? "mainnet", theme: s.dark ? "dark" : "light", user: s.user });
+          return reply(id, { host: HOST, network: WALLET_NETWORK ?? "mainnet", networks: app.networks, theme: s.dark ? "dark" : "light", user: s.user });
         case "ready":
           setShown(true);
           return reply(id, null);
@@ -271,7 +281,7 @@ export function MiniAppHost({ app }: { app: MiniApp }) {
           if (s.pending) return refuse(id, "busy", "Another request is waiting for the user.");
           setError(null);
           setPending({ kind: "transaction", id, execute: m.method === "signAndExecuteTransaction", prepared: null, error: null });
-          prepareTx(params.transaction, params.chain, app, s.account!.address).then(
+          prepareTx(params.transaction, params.chain, app, s.account!.address, m.method === "signAndExecuteTransaction").then(
             (prepared) => setPending((p) => (p?.id === id && p.kind === "transaction" ? { ...p, prepared } : p)),
             (e: unknown) => {
               const code = e instanceof RequestError ? e.code : "simulation_failed";
@@ -491,7 +501,7 @@ export function MiniAppHost({ app }: { app: MiniApp }) {
                     )}
                     <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-[color:var(--glass-border)] px-1 pt-2 text-sm text-ink-soft">
                       <span>Network fee</span>
-                      <span className="font-mono">{tx.prepared.fee ? `${tx.prepared.fee} SUI` : "None"}</span>
+                      <span className="font-mono">{tx.prepared.sponsored ? `Paid by ${app.name}` : tx.prepared.fee ? `${tx.prepared.fee} SUI` : "None"}</span>
                     </div>
                   </div>
                   <details className="rounded-2xl bg-surface-muted p-3 text-sm">
