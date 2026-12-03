@@ -179,7 +179,7 @@ async function prepareTx(json: string, chain: unknown, app: MiniApp, address: st
   return { network, bytes, changes, steps, sponsored, fee: feeMist > 0n ? wallet.formatAmount(feeMist, 9, 6, 0) : null };
 }
 
-export function MiniAppHost({ app }: { app: MiniApp }) {
+export function MiniAppHost({ app, onClose }: { app: MiniApp; onClose?: () => void }) {
   const router = useRouter();
   const qc = useQueryClient();
   const account = usePasskeyWallet();
@@ -305,14 +305,14 @@ export function MiniAppHost({ app }: { app: MiniApp }) {
         }
         case "close":
           reply(id, null);
-          return router.push("/apps");
+          return onClose ? onClose() : router.push("/apps");
         default:
           return refuse(id, "unsupported_method", `ReeF doesn't know "${m.method}".`);
       }
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [app, reply, refuse, router]);
+  }, [app, reply, refuse, router, onClose]);
 
   /** Why a transaction that couldn't be prepared failed, kept until its sheet is closed. */
   const failures = useRef(new Map<number, { code: string; message: string }>());

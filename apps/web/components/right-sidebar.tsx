@@ -11,6 +11,7 @@ import { getOracleState, getOracleTrades, listMarkets, toUsd } from "@/lib/predi
 import { Avatar, Card } from "./ui";
 import { PairIcons } from "./market-select";
 import { FollowButton } from "./follow-button";
+import { YourApps } from "./miniapp-grid";
 
 const FAINT = "#9A9AA6";
 const fmtPrice = (p: number) => (p === 0 ? "—" : p < 1 ? p.toPrecision(4) : p.toLocaleString(undefined, { maximumFractionDigits: 2 }));
@@ -44,6 +45,7 @@ export function RightSidebar() {
       </div>
 
       <div className="space-y-[18px]">
+        <YourApps />
         <TrendingOnSui />
         <FeaturedPredict />
         <WhoToFollow />

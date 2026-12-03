@@ -5,6 +5,7 @@ import { SuiClientProvider, WalletProvider, createNetworkConfig } from "@mysten/
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import type { SuiJsonRpcClient } from "@mysten/sui/jsonRpc";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MiniAppPanel } from "@/components/miniapp-panel";
 import { NETWORK, umbraConfig } from "@/lib/config";
 
 const { networkConfig } = createNetworkConfig({
@@ -23,7 +24,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <SuiClientProvider networks={networkConfig} createClient={createClient} defaultNetwork={NETWORK}>
-        <WalletProvider autoConnect>{children}</WalletProvider>
+        <WalletProvider autoConnect>
+          {children}
+          {/* The open mini app sits beside whatever page is showing (lib/miniapp-panel.ts). */}
+          <MiniAppPanel />
+        </WalletProvider>
       </SuiClientProvider>
     </QueryClientProvider>
   );

@@ -1,0 +1,67 @@
+"use client";
+
+/**
+ * Which mini app is open in the side panel, and which ones this browser has
+ * opened before ("Your apps"). The panel sits beside whatever page is showing
+ * and stays open while the person moves around ReeF.
+ */
+import { useSyncExternalStore } from "react";
+import { listedMiniApps } from "./miniapp";
+
+const RECENT_KEY = "reef:miniapp:recent";
+const MAX_RECENT = 12;
+
+interface PanelState {
+  /** the open app's web address, or null */
+  origin: string | null;
+  /** tucked away at the bottom of the screen, still running */
+  minimized: boolean;
+}
+
+let state: PanelState = { origin: null, minimized: false };
+const listeners = new Set<() => void>();
+const set = (next: PanelState) => {
+  state = next;
+  for (const fn of listeners) fn();
+};
+const subscribe = (fn: () => void) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+};
+
+function readRecent(): string[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string").slice(0, MAX_RECENT) : [];
+  } catch {
+    return [];
+  }
+}
+
+let recentCache: { raw: string; list: string[] } = { raw: "", list: [] };
+/** Opened before, newest first, then the listed apps not yet opened. The same array until it changes. */
+function yourApps(): string[] {
+  const recent = readRecent();
+  const all = [...recent, ...listedMiniApps.filter((o) => !recent.includes(o))];
+  const raw = all.join("\n");
+  if (raw !== recentCache.raw) recentCache = { raw, list: all };
+  return recentCache.list;
+}
+
+export function openMiniApp(origin: string) {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify([origin, ...readRecent().filter((o) => o !== origin)].slice(0, MAX_RECENT)));
+  } catch {
+    /* not remembered: it still opens */
+  }
+  set({ origin, minimized: false });
+}
+export const closeMiniApp = () => set({ origin: null, minimized: false });
+export const minimizeMiniApp = (minimized: boolean) => set({ ...state, minimized });
+
+const closed: PanelState = { origin: null, minimized: false };
+export const useMiniAppPanel = () => useSyncExternalStore(subscribe, () => state, () => closed);
+
+const none: string[] = [];
+/** The apps to show in "Your apps". Only the listed ones while the page renders on the server. */
+export const useYourApps = () => useSyncExternalStore(subscribe, yourApps, () => (listedMiniApps.length ? listedMiniApps : none));
