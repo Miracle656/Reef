@@ -349,6 +349,7 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
 - [x] `profile` / `post` / `follow` / `registry` Move modules + 16 tests + publish script.
 - [x] **Review checkpoint** — object model, interfaces, Enoki flow reviewed; D-3 (SuiNS subname) + D-7 (editable posts) decided.
 - [x] Publish package to testnet (via WSL sui 1.72, owner `0x669f…ec58`). Package `0x2e066a2176aaaf4e61064b74d3b4d9ea80d10ceca1372a9cd4bda36412ff761f`, Registry `0x1abe492364bcaff32648a432ca5ca4cf91d9fa0307b4f389ecf1a9c36daad933` (see `packages/move/deployments/testnet.json`).
+- [x] **Feed started afresh 2026-12-03** (the owner's call: every old profile was a Google account nobody can sign for). Republished: package `0x9612f59baaf98921f71721f44123af3b7b3ddda2aa834838b9725193102cff3b`, Registry `0xf83289bbbd03c4feca72254b8309c00aa320edbba13fa32552202967f098288c`; the feed's tables were emptied (a copy is in `Documents/sui/reef-feed-backup-2026-12-03.json` on the owner's PC). The ids in the line above are the old feed, no longer read. A republish needs `Published.toml` removed first, and about 1.2 SUI.
 - [x] `@umbra/core`: client factory, bindings, Enoki sponsor helper, Walrus module, Zod schemas (12 tests).
 - [x] `services/indexer`: event poller → Postgres (Prisma) → tRPC feed API + sponsor endpoint + reactions + SuiNS mint stub (typechecked, 3 tests).
 - [x] `packages/ui`: smooth-neobrutalist design tokens + Tailwind v4 theme.
@@ -363,7 +364,7 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
 - [x] Mini apps, protocol version 1 (D-19): manifest, SDK, host, `/apps`, a sample app and the builders' guide.
 - [x] Apps directory with wallet-signed reviews and a chain-checked "Used this app" badge (D-20).
 - [ ] Phone build 0.3.0 (D-21, D-22). **Don't build until the owner says the phone matches the web.** Then `eas build --profile wallet`, and on a phone: connect to an app and sign one small transaction, make a feed profile, post, like.
-- [ ] Feed go-live: a sponsor key in Vercel (`ENOKI_PRIVATE_API_KEY` or `SPONSOR_SECRET_KEY`), and the owner's choice about the old Google profiles (start the testnet feed afresh, or keep them).
+- [ ] Feed go-live: a sponsor key in Vercel (`ENOKI_PRIVATE_API_KEY` or `SPONSOR_SECRET_KEY`). The Enoki portal's allowed-calls list needs nothing for the feed: the server names the allowed calls in each request.
 - [ ] Mini apps next: run a real transaction through one on mainnet, the ATLANTIS registry as the list, sponsored transactions, the phone app as a host.
 - [ ] A backup passkey for the mainnet wallet (`address_alias`), so a lost passkey isn't lost money.
 - [x] Naira cash-out (D-14): Linq client, rules, order table, API routes and the Cash out screen in `/wallet`, with a rehearsal mode. Off until `LINQ_API_KEY` or `CASHOUT_MODE=mock` is set.

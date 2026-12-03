@@ -1,8 +1,15 @@
 {
   "network": "testnet",
-  "packageId": "0x2e066a2176aaaf4e61064b74d3b4d9ea80d10ceca1372a9cd4bda36412ff761f",
-  "registryId": "0x1abe492364bcaff32648a432ca5ca4cf91d9fa0307b4f389ecf1a9c36daad933",
+  "packageId": "0x9612f59baaf98921f71721f44123af3b7b3ddda2aa834838b9725193102cff3b",
+  "registryId": "0xf83289bbbd03c4feca72254b8309c00aa320edbba13fa32552202967f098288c",
   "clockId": "0x6",
-  "digest": "FqZZ1Yss9rnj4TndSQtgikHpwmYwgqhSCMdNtbXf9Fju",
-  "publishedAt": "2026-06-21T15:09:49.689Z"
+  "digest": "2smQNw1Bt6Ym3swKNbTsEFrkpPxotW6SSk926VmHATQg",
+  "publishedAt": "2026-12-03",
+  "upgradeCap": "0xcc36eaa5c9ff2fdb9170622a16b5f2d7e14e8eee4617a621cc6d225fa2a246e1",
+  "previous": {
+    "packageId": "0x2e066a2176aaaf4e61064b74d3b4d9ea80d10ceca1372a9cd4bda36412ff761f",
+    "registryId": "0x1abe492364bcaff32648a432ca5ca4cf91d9fa0307b4f389ecf1a9c36daad933",
+    "publishedAt": "2026-06-21",
+    "note": "The first feed. Its profiles were made with Google sign-in, which is gone, so nobody could sign for them. Left on-chain, no longer read."
+  }
 }

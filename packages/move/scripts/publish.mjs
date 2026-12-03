@@ -21,7 +21,8 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const pkgDir = join(__dirname, "..");
-const GAS_BUDGET = process.env.GAS_BUDGET ?? "200000000";
+// Publishing cost 1.12 SUI on testnet in 2026-12 (it was under 0.2 in mid-2026); a budget that is too small still pays for the failed try.
+const GAS_BUDGET = process.env.GAS_BUDGET ?? "2000000000";
 
 function sui(args) {
   return execFileSync("sui", args, { cwd: pkgDir, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
