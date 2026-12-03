@@ -16,6 +16,18 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_BUILD_ID: process.env.VERCEL_GIT_COMMIT_SHA ?? "dev",
     NEXT_PUBLIC_BUILD_TIME: new Date().toISOString(),
   },
+  // Mini apps on other sites load the SDK from here (docs/miniapps.md).
+  async headers() {
+    return [
+      {
+        source: "/miniapp/sdk.:ext",
+        headers: [
+          { key: "access-control-allow-origin", value: "*" },
+          { key: "cache-control", value: "public, max-age=300, stale-while-revalidate=86400" },
+        ],
+      },
+    ];
+  },
   images: {
     // Walrus aggregators serve user media.
     remotePatterns: [{ protocol: "https", hostname: "*.walrus.space" }],

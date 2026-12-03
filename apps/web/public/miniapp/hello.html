@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hello ReeF</title>
+    <style>
+      :root { --bg: #f6f5f1; --ink: #15151a; --soft: #565660; --line: rgba(21, 21, 26, 0.14); --card: #fff; --accent: #0a84ff; }
+      :root.dark { --bg: #0b0b0f; --ink: #f2f1ec; --soft: #a9aeb8; --line: rgba(255, 255, 255, 0.14); --card: #17171c; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+      main { max-width: 520px; margin: 0 auto; padding: 24px 18px 48px; }
+      h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: -0.02em; }
+      p { margin: 0 0 14px; color: var(--soft); }
+      .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px; margin-top: 14px; }
+      .card h2 { margin: 0 0 4px; font-size: 16px; }
+      button { font: inherit; font-weight: 700; border: 0; border-radius: 999px; padding: 11px 18px; background: var(--ink); color: var(--bg); cursor: pointer; }
+      button:disabled { opacity: 0.45; cursor: default; }
+      pre { margin: 12px 0 0; padding: 12px; border-radius: 12px; background: rgba(127, 127, 127, 0.12); font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; }
+      .tag { display: inline-block; font: 11px ui-monospace, monospace; letter-spacing: 0.1em; text-transform: uppercase; color: var(--soft); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; margin-bottom: 12px; }
+      a { color: var(--accent); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <span class="tag" id="where">Checking</span>
+      <h1>Hello ReeF</h1>
+      <p>The smallest ReeF mini app. It is one HTML file: view its source to see everything a mini app needs.</p>
+
+      <div class="card">
+        <h2>1. Connect</h2>
+        <p>Ask the user to share their wallet address with this app.</p>
+        <button id="connect" disabled>Connect</button>
+        <pre id="who" hidden></pre>
+      </div>
+
+      <div class="card">
+        <h2>2. Sign a message</h2>
+        <p>Proves the user holds the account. Nothing is sent to the network.</p>
+        <button id="sign" disabled>Sign "Hello ReeF"</button>
+        <pre id="signed" hidden></pre>
+      </div>
+
+      <div class="card">
+        <h2>3. Send a transaction</h2>
+        <p>Sends 1 MIST (a billionth of a SUI) from the user to themselves. The user reviews it in ReeF first. It needs a little SUI for the network fee.</p>
+        <button id="send" disabled>Send 1 MIST to myself</button>
+        <pre id="sent" hidden></pre>
+      </div>
+
+      <p style="margin-top: 22px">
+        Build your own: <a href="https://github.com/Miracle656/Reef/blob/main/docs/miniapps.md" id="docs">the mini app guide</a>.
+      </p>
+    </main>
+
+    <script src="/miniapp/sdk.js"></script>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const show = (id, value) => {
+        $(id).hidden = false;
+        $(id).textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+      };
+      const fail = (id, e) => show(id, `${e.code || "error"}: ${e.message}`);
+      const setTheme = (theme) => document.documentElement.classList.toggle("dark", theme === "dark");
+
+      /** A Sui address (0x + 64 hex) as the base64 of its 32 bytes. */
+      const addressBytes = (address) => btoa(String.fromCharCode(...address.slice(2).match(/../g).map((h) => parseInt(h, 16))));
+
+      /** The transaction as JSON, written by hand so this page needs no library.
+       *  A real app builds it with `new Transaction()` from @mysten/sui and passes that. */
+      const selfTransfer = (address) =>
+        JSON.stringify({
+          version: 2,
+          sender: null,
+          expiration: null,
+          gasData: { budget: null, price: null, owner: null, payment: null },
+          inputs: [{ Pure: { bytes: "AQAAAAAAAAA=" } }, { Pure: { bytes: addressBytes(address) } }],
+          commands: [
+            { SplitCoins: { coin: { GasCoin: true }, amounts: [{ Input: 0 }] } },
+            { TransferObjects: { objects: [{ NestedResult: [0, 0] }], address: { Input: 1 } } },
+          ],
+        });
+
+      let user = null;
+      const connected = (u) => {
+        user = u;
+        show("who", u);
+        $("sign").disabled = $("send").disabled = !u;
+      };
+
+      // Running this page on your own computer inside a local ReeF works without this line.
+      reef
+        .ready()
+        .then((ctx) => {
+          $("where").textContent = `Inside ${ctx.host.name} · ${ctx.network}`;
+          setTheme(ctx.theme);
+          $("connect").disabled = false;
+          if (ctx.user) connected(ctx.user);
+        })
+        .catch(() => {
+          $("where").textContent = "Not inside ReeF";
+          show("who", "Open this page from ReeF (Apps) to try it.");
+        });
+      reef.on("themeChanged", setTheme);
+      reef.on("accountChanged", connected);
+
+      $("connect").onclick = () => reef.connect().then(connected, (e) => fail("who", e));
+      $("sign").onclick = () => reef.signPersonalMessage("Hello ReeF").then((r) => show("signed", r), (e) => fail("signed", e));
+      $("send").onclick = () =>
+        reef.signAndExecuteTransaction({ transaction: selfTransfer(user.address) }).then((r) => show("sent", { digest: r.digest }), (e) => fail("sent", e));
+      $("docs").onclick = (ev) => {
+        if (!reef.isInReef) return;
+        ev.preventDefault();
+        reef.openUrl(ev.currentTarget.href);
+      };
+    </script>
+  </body>
+</html>

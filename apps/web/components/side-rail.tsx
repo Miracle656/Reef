@@ -47,6 +47,9 @@ export function WalletIcon({ className = cls }: { className?: string }) {
 export function FeedIcon({ className = cls }: { className?: string }) {
   return <svg className={className} viewBox="0 0 24 24" {...stroke}><rect x="3.5" y="4" width="17" height="16" rx="3.5" /><path d="M7.5 9h9M7.5 12.5h9M7.5 16h5" /></svg>;
 }
+export function AppsIcon({ className = cls }: { className?: string }) {
+  return <svg className={className} viewBox="0 0 24 24" {...stroke}><rect x="3.5" y="3.5" width="7" height="7" rx="2" /><rect x="13.5" y="3.5" width="7" height="7" rx="2" /><rect x="3.5" y="13.5" width="7" height="7" rx="2" /><rect x="13.5" y="13.5" width="7" height="7" rx="2" /></svg>;
+}
 export function PlusIcon({ className = cls }: { className?: string }) {
   return <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>;
 }
@@ -114,6 +117,7 @@ function useNav() {
           { href: "/notifications", label: "Notifications", active: pathname.startsWith("/notifications"), icon: <BellIcon />, badge: unread },
         ]
       : []),
+    { href: "/apps", label: "Apps", active: pathname.startsWith("/apps"), icon: <AppsIcon /> },
     ...(SOCIAL_EXTRAS
       ? [
           { href: "/trade", label: "Trade", active: pathname === "/trade" || pathname.startsWith("/m/"), icon: <MarketsIcon /> },
@@ -212,6 +216,7 @@ export function MobileNav() {
   const home = items.find((i) => i.label === "Home");
   const feed = items.find((i) => i.label === "Feed");
   const me = items.find((i) => i.label === "Profile");
+  const apps = items.find((i) => i.label === "Apps");
   const tabClass = (active: boolean) =>
     `relative grid h-11 w-11 shrink-0 place-items-center rounded-full transition-colors [&>svg]:h-[21px] [&>svg]:w-[21px] ${
       active ? "bg-surface text-ink dark:bg-background" : "text-on-ink opacity-70 hover:opacity-100 dark:text-ink"
@@ -225,7 +230,7 @@ export function MobileNav() {
   // The feed's bell counts for the Feed tab on a phone, where Notifications has no tab of its own.
   const unread = items.find((i) => i.label === "Notifications")?.badge ?? 0;
   return (
-    <nav className="fixed inset-x-3 bottom-4 z-30 mx-auto flex w-fit items-center gap-3 rounded-full bg-ink p-2 shadow-[var(--glass-shadow-lg)] dark:bg-surface-muted dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_18px_40px_-12px_rgba(0,0,0,0.9)] md:hidden">
+    <nav className="fixed inset-x-3 bottom-4 z-30 mx-auto flex w-fit items-center gap-2 rounded-full bg-ink p-2 shadow-[var(--glass-shadow-lg)] dark:bg-surface-muted dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_18px_40px_-12px_rgba(0,0,0,0.9)] md:hidden">
       {home ? tab({ ...home, active: home.active && !onActivity }) : null}
       {social && feed ? (
         <Link href={feed.href} aria-label="Feed" aria-current={feed.active ? "page" : undefined} className={tabClass(feed.active)}>
@@ -240,10 +245,11 @@ export function MobileNav() {
           </svg>
         </Link>
       )}
+      {apps ? tab(apps) : null}
       <button
         type="button"
         onClick={() => openWalletPanel("send", pathname, (href) => router.push(href))}
-        className="lift inline-flex h-11 items-center gap-2 rounded-full bg-accent px-6 text-[15px] font-bold text-on-accent"
+        className="lift inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-[15px] font-bold text-on-accent"
       >
         <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M21 3 10.5 13.5" />

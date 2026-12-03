@@ -1,8 +1,8 @@
 /**
  * Which pages this build shows.
  *
- * The wallet, and the feed beside it (profiles, posts, search, notifications),
- * are open. Everything else the code still holds (trade, predict, messages,
+ * The wallet, mini apps, and the feed beside them (profiles, posts, search,
+ * notifications) are open. Everything else the code still holds (trade, predict, messages,
  * stats) signs with the Google account that no longer exists, so it is hidden
  * and sends people to the wallet until it is moved to the passkey
  * (lib/mode.ts: SOCIAL_EXTRAS). With the feed switched off, only the wallet's
@@ -17,12 +17,14 @@ import { FEED, SOCIAL_EXTRAS } from "@/lib/mode";
 /** The wallet's pages. `/auth` is the sign-in return page older phone builds rely on. */
 const WALLET_PAGES = [/^\/$/, /^\/wallet(\/|$)/, /^\/settings(\/|$)/, /^\/auth(\/|$)/];
 /** The feed's pages. */
+/** Mini apps: other people's Sui apps, opened inside ReeF (lib/miniapp.ts). */
+const APP_PAGES = [/^\/apps(\/|$)/];
 const FEED_PAGES = [/^\/feed(\/|$)/, /^\/onboarding$/, /^\/u\//, /^\/p\//, /^\/search(\/|$)/, /^\/notifications(\/|$)/];
 
 export function middleware(req: NextRequest) {
   if (SOCIAL_EXTRAS) return NextResponse.next();
   const { pathname } = req.nextUrl;
-  const open = FEED ? [...WALLET_PAGES, ...FEED_PAGES] : WALLET_PAGES;
+  const open = FEED ? [...WALLET_PAGES, ...APP_PAGES, ...FEED_PAGES] : [...WALLET_PAGES, ...APP_PAGES];
   if (open.some((re) => re.test(pathname))) return NextResponse.next();
   return NextResponse.redirect(new URL("/wallet", req.url));
 }

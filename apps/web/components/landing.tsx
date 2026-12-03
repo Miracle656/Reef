@@ -23,6 +23,7 @@ const TICKERS = [
   "Earn on your dollars",
   "Scan a code to pay",
   "Only you hold the key",
+  "Sui apps open inside ReeF",
 ];
 
 const PILLARS = [
@@ -52,17 +53,19 @@ const PRIMITIVES = [
   { cap: "Profiles · posts · follows", prim: "Sui Move objects you own", status: "preview" },
   { cap: "Likes · reposts · bookmarks", prim: "Signed off-chain, counted by the indexer", status: "preview" },
   { cap: "Photos", prim: "Walrus", status: "preview" },
+  { cap: "Mini apps", prim: "Open manifest + SDK, ReeF as the wallet", status: "live" },
   { cap: "Messages", prim: "Sui Messaging SDK + Seal", status: "planned" },
   { cap: "Tips and trading", prim: "USDC + DeepBook", status: "planned" },
 ];
 
-type IconName = "receive" | "send" | "bank" | "swap" | "earn" | "feed";
+type IconName = "receive" | "send" | "bank" | "swap" | "earn" | "feed" | "apps";
 const ICONS: Record<IconName, string[]> = {
   receive: ["M12 5v14", "M6 13l6 6 6-6"],
   send: ["M21 3 10.5 13.5", "M21 3l-6.5 18-4-7.5L3 9.5 21 3z"],
   bank: ["M3 10 12 4l9 6", "M5 10v8M9.5 10v8M14.5 10v8M19 10v8", "M3 20h18"],
   swap: ["M7 4 3 8l4 4", "M3 8h14", "m17 12 4 4-4 4", "M21 16H7"],
   earn: ["M4 18l6-6 4 4 6-8", "M15 8h5v5"],
+  apps: ["M5.5 3.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z", "M15.5 3.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z", "M5.5 13.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z", "M15.5 13.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z"],
   feed: ["M5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11A2.5 2.5 0 0 1 5.5 4z", "M7.5 9h9M7.5 12.5h9M7.5 16h5"],
 };
 function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
@@ -77,12 +80,12 @@ const FEATURES: { icon: IconName; bg: string; t: string; d: string }[] = [
   { icon: "send", bg: "rgba(24,194,194,.16)", t: "Send for free", d: "Type an address or a .sui name, or scan a code. Sending USDC or USDSUI has no network fee." },
   { icon: "bank", bg: "rgba(255,122,69,.16)", t: "Cash out to naira", d: "Turn dollars into naira in your Nigerian bank account. You see the rate and the amount before you confirm." },
   { icon: "swap", bg: "rgba(124,252,216,.3)", t: "Swap SUI to dollars", d: "Paid in SUI? Swap it to USDC inside the wallet, straight against DeepBook, with no ReeF fee." },
-  { icon: "earn", bg: "rgba(255,209,102,.3)", t: "Earn on your dollars", d: "Lend dollars on NAVI for a rate that moves, and take them back when you like. Lending carries risk, and the app says so." },
+  { icon: "apps", bg: "rgba(255,209,102,.3)", t: "Mini apps", d: "Other Sui apps open inside ReeF with the account you already have. Anyone can build one: it is a web page and one small file." },
   { icon: "feed", bg: "rgba(21,21,26,.08)", t: "The feed", d: "Post, follow and like with the same account. A preview on Sui testnet for now: posts may be reset, and it never touches your money." },
 ];
 const STATUSES = [
-  { label: "Working", color: "#18C2C2", text: "The wallet on the web: receive, send, swap SUI to USDC, earn, and cash out to a Nigerian bank account." },
-  { label: "Working", color: "#18C2C2", text: "The Android app, with the same wallet and the same passkey." },
+  { label: "Working", color: "#18C2C2", text: "The wallet, on the web and Android: receive, send, swap SUI to USDC, earn, and cash out to a Nigerian bank account." },
+    { label: "Working", color: "#18C2C2", text: "Mini apps: an open protocol for Sui apps to run inside ReeF, with a sample app and a guide for builders." },
   { label: "Preview", color: "#FFD166", text: "The feed: profiles, posts, follows and likes, on Sui testnet beside the wallet." },
   { label: "Later", color: "#9A9AA6", text: "A backup passkey, messages, tips, an iPhone app." },
 ];
@@ -199,7 +202,7 @@ export function Landing() {
 
         <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: "clamp(20px,4vh,40px)", fontFamily: MONO, fontSize: 11.5, letterSpacing: ".16em", textTransform: "uppercase", color: "#565660", animation: "reefFade 1s .2s both" }}>
           <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#0A84FF", animation: "reefPulse 2.4s infinite" }} />
-          Wallet · cash-out · feed
+          Wallet · mini apps · feed
         </div>
 
         <h1 style={{ margin: 0, fontWeight: 900, fontSize: "clamp(54px,10.5vw,176px)", lineHeight: 0.86, letterSpacing: "-.035em" }}>
@@ -398,7 +401,7 @@ export function Landing() {
               <a data-magnetic className="rl-onink" href="#start" style={{ alignSelf: "flex-start", background: "#0A84FF", fontWeight: 700, fontSize: 16, padding: "15px 26px", borderRadius: 100, boxShadow: "0 12px 30px -10px rgba(10,132,255,.55)" }}>
                 Create my wallet
               </a>
-              <span style={{ fontFamily: MONO, fontSize: 11.5, letterSpacing: ".06em", lineHeight: 1.7, color: "rgba(234,231,223,.6)" }}>ReeF: your dollars on Sui. No seed phrase, no network fee on dollars, and only you hold the key.</span>
+              <span style={{ fontFamily: MONO, fontSize: 11.5, letterSpacing: ".06em", lineHeight: 1.7, color: "rgba(234,231,223,.6)" }}>ReeF, formerly ATLANTIS: your dollars and your Sui apps in one place. No seed phrase, no network fee on dollars, and only you hold the key.</span>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8, fontWeight: 700, fontSize: "clamp(17px,1.6vw,21px)", letterSpacing: "-.01em" }}>
               <a href="#reef-root">Home</a>
@@ -416,7 +419,7 @@ export function Landing() {
             </div>
           </div>
           <div style={{ marginTop: "clamp(30px,5vh,50px)", display: "flex", flexWrap: "wrap", gap: 18, justifyContent: "space-between", fontFamily: MONO, fontSize: 11, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(234,231,223,.55)" }}>
-            <span>2026 © ReeF · built on Sui</span>
+            <span>2026 © ReeF (ex ATLANTIS) · built on Sui</span>
           </div>
         </div>
 
