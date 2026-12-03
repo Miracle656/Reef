@@ -11,7 +11,7 @@ import { PageSkeleton } from "@/components/skeleton";
 import { Button } from "@/components/ui";
 import { useDirectory } from "@/lib/apps";
 import { fetchMiniApp } from "@/lib/miniapp";
-import { openMiniApp } from "@/lib/miniapp-panel";
+import { openMiniApp, openSite } from "@/lib/miniapp-panel";
 
 const label = "font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint";
 const card = "rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-5";
@@ -24,6 +24,7 @@ interface Shown {
   facts: string[];
   /** a mini app opens inside ReeF; anything else opens its own site */
   open: { inside: string } | { site: string };
+  iconFor: { name: string; iconUrl: string | null };
   host: string;
 }
 
@@ -49,15 +50,24 @@ export default function AppPage() {
       iconUrl: m.iconUrl,
       facts: ["Mini app", ...(m.developer ? [`by ${m.developer}`] : [])],
       open: { inside: m.origin },
+      iconFor: m,
       host: new URL(m.origin).host,
     };
   } else if (id && !origin) {
     const d = directory.data?.find((a) => a.id === id);
     if (d) {
       const tvl = apps.formatTvl(d.tvlUsd);
-      shown = { name: d.name, description: d.description, iconUrl: d.iconUrl, facts: [d.category, ...(tvl ? [`${tvl} held on Sui`] : [])], open: { site: d.url }, host: new URL(d.url).host };
+      shown = { name: d.name, description: d.description, iconUrl: d.iconUrl, facts: [d.category, ...(tvl ? [`${tvl} held on Sui`] : [])], open: { site: d.url }, iconFor: d, host: new URL(d.url).host };
     }
   }
+  // A listed app that isn't a mini app can still open here if its site allows a frame.
+  const frame = useQuery({
+    queryKey: ["apps", "frame", id],
+    queryFn: async () => ((await (await fetch(`/api/apps/frame?id=${encodeURIComponent(id!)}`)).json()) as { frame?: string | null }).frame ?? null,
+    enabled: Boolean(id && !origin),
+    staleTime: 30 * 60_000,
+    retry: 0,
+  });
   const loading = id === undefined || (origin ? mini.isLoading : directory.isLoading);
 
   return (
@@ -91,14 +101,26 @@ export default function AppPage() {
                   </Button>
                 ) : (
                   <>
-                    <a href={shown.open.site} target="_blank" rel="noreferrer noopener" className="inline-flex h-14 items-center justify-center gap-2 rounded-full bg-ink px-7 text-base font-semibold text-background">
+                    <div className="flex flex-wrap items-center gap-2">
+                    {frame.data ? (
+                      <Button size="lg" onClick={() => openSite({ id: id!, name: shown!.name, iconUrl: shown!.iconFor.iconUrl, url: frame.data! })}>
+                        Open here
+                      </Button>
+                    ) : null}
+                    <a href={shown.open.site} target="_blank" rel="noreferrer noopener" className={`inline-flex h-14 items-center justify-center gap-2 rounded-full px-7 text-base font-semibold ${frame.data ? "border border-[color:var(--glass-border)] text-ink" : "bg-ink text-background"}`}>
                       Open site
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                         <path d="M8 16 16 8M9 8h7v7" />
                       </svg>
                     </a>
+                    </div>
                     <p className="mt-2.5 text-[12px] leading-relaxed text-ink-faint">
-                      Opens {shown.host} in a new tab, outside ReeF. ReeF lists this app but didn&apos;t make it and hasn&apos;t checked it.
+                      {frame.data
+                        ? `"Open here" shows ${shown.host} in a panel beside ReeF, without your ReeF wallet: this app hasn't added ReeF yet. `
+                        : frame.isLoading
+                          ? ""
+                          : `${shown.host} doesn't allow being shown inside another site, so it opens in a new tab. `}
+                      ReeF lists this app but didn&apos;t make it and hasn&apos;t checked it.
                     </p>
                   </>
                 )}

@@ -81,6 +81,33 @@ describe("the directory", () => {
   });
 });
 
+describe("can a site be shown in a frame", () => {
+  const REEF = "https://intodreef.xyz";
+  const can = (xFrameOptions: string | null, csp: string | null) => apps.canBeFramed({ xFrameOptions, csp }, REEF);
+  it("yes when the site sets no rule", () => {
+    expect(can(null, null)).toBe(true);
+    expect(can("", "default-src 'self'; img-src *")).toBe(true);
+  });
+  it("no when X-Frame-Options is set", () => {
+    expect(can("DENY", null)).toBe(false);
+    expect(can("SAMEORIGIN", "default-src 'self'")).toBe(false);
+  });
+  it("frame-ancestors decides when it is there", () => {
+    expect(can(null, "frame-ancestors 'self'")).toBe(false);
+    expect(can(null, "frame-ancestors 'none'")).toBe(false);
+    expect(can(null, "default-src 'self'; frame-ancestors 'self' https://sui.m-safe.io")).toBe(false);
+    expect(can("DENY", "frame-ancestors 'self' https://intodreef.xyz")).toBe(true);
+    expect(can(null, "FRAME-ANCESTORS https://IntoDReeF.xyz/")).toBe(true);
+    expect(can(null, "frame-ancestors *")).toBe(true);
+    expect(can(null, "frame-ancestors https:")).toBe(true);
+    expect(can(null, "frame-ancestors https://intodreef.xyz.evil.example")).toBe(false);
+  });
+  it("needs every policy to agree", () => {
+    expect(can(null, "frame-ancestors *, frame-ancestors 'none'")).toBe(false);
+    expect(can(null, "frame-ancestors *, default-src 'self'")).toBe(true);
+  });
+});
+
 const review = (over: Partial<apps.AppReview> = {}): apps.AppReview => ({ app: APP, owner: A, rating: 4, text: "good", used: false, createdAtMs: T0, updatedAtMs: T0, ...over });
 
 function storeSuite(name: string, make: () => Promise<AppReviewStore>) {

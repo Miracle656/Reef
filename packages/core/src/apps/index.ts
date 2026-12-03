@@ -189,6 +189,32 @@ export function directoryFromLlama(json: unknown): DirectoryApp[] {
   return out.sort((a, b) => b.tvlUsd - a.tvlUsd || a.name.localeCompare(b.name));
 }
 
+/**
+ * May a page at `by` (an origin, `https://intodreef.xyz`) show this site in a
+ * frame, going by the headers the site answered with? The browser enforces
+ * these; this only saves offering a frame that would come up blank. A
+ * `frame-ancestors` rule decides when there is one (browsers then ignore
+ * X-Frame-Options); otherwise any X-Frame-Options means no.
+ */
+export function canBeFramed(headers: { xFrameOptions?: string | null; csp?: string | null }, by: string): boolean {
+  let ruled = false;
+  // Several policies arrive joined by commas, and every one of them must allow it.
+  for (const policy of (headers.csp ?? "").split(",")) {
+    for (const directive of policy.split(";")) {
+      const [name, ...sources] = directive.trim().split(/\s+/);
+      if (name?.toLowerCase() !== "frame-ancestors") continue;
+      ruled = true;
+      const ok = sources.some((src) => {
+        const s = src.toLowerCase().replace(/\/+$/, "");
+        return s === "*" || s === "https:" || s === by.toLowerCase();
+      });
+      if (!ok) return false;
+    }
+  }
+  if (ruled) return true;
+  return !(headers.xFrameOptions ?? "").trim();
+}
+
 /** `1234567` -> `"$1.2M"`. Empty when there is nothing to show. */
 export function formatTvl(usd: number): string {
   if (!(usd >= 1000)) return "";

@@ -11,9 +11,21 @@ import { listedMiniApps } from "./miniapp";
 const RECENT_KEY = "reef:miniapp:recent";
 const MAX_RECENT = 12;
 
+/** A listed app's own site, shown in a frame as it is: it isn't a mini app, so ReeF's wallet isn't in it. */
+export interface FramedSite {
+  /** the app's id in the directory (`llama:<slug>`) */
+  id: string;
+  name: string;
+  iconUrl: string | null;
+  /** the address to show, already checked to allow a frame (/api/apps/frame) */
+  url: string;
+}
+
 interface PanelState {
-  /** the open app's web address, or null */
+  /** the open mini app's web address, or null */
   origin: string | null;
+  /** or a listed app's site, open in a plain frame */
+  site?: FramedSite;
   /** tucked away at the bottom of the screen, still running */
   minimized: boolean;
 }
@@ -56,6 +68,8 @@ export function openMiniApp(origin: string) {
   }
   set({ origin, minimized: false });
 }
+/** Open a listed app's own site in the panel. Not remembered in "Your apps": those are mini apps. */
+export const openSite = (site: FramedSite) => set({ origin: null, site, minimized: false });
 export const closeMiniApp = () => set({ origin: null, minimized: false });
 export const minimizeMiniApp = (minimized: boolean) => set({ ...state, minimized });
 
