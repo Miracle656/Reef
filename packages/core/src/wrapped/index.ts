@@ -371,3 +371,42 @@ export function packagesToName(rows: readonly WrappedRow[], limit = 50): string[
   for (const r of rows) for (const pkg of new Set(r.calls.map((c) => c.split("::")[0]!))) count.set(pkg, (count.get(pkg) ?? 0) + 1);
   return [...count].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([p]) => p);
 }
+
+// ---- whose year: an address or a SuiNS name ---------------------------------------------
+
+/** What someone may type in the box besides an address: `alice.sui`, `pay.alice.sui`, `@alice`, `pay@alice`. */
+const SUINS_NAME = /^(?:@[a-z0-9-]{1,63}|[a-z0-9-]{1,63}@[a-z0-9-]{1,63}|(?:[a-z0-9-]{1,63}\.)+sui)$/;
+
+/** The address typed, or the SuiNS name, tidied; null when it is neither. */
+export function parseWrappedInput(input: string): { address: string } | { name: string } | null {
+  const text = input.trim();
+  if (/^0x[0-9a-fA-F]{1,64}$/.test(text)) return { address: normalizeSuiAddress(text) };
+  const name = text.toLowerCase();
+  return name.length <= 100 && SUINS_NAME.test(name) ? { name } : null;
+}
+
+/**
+ * Whose year to read. A name is looked up on mainnet (null when nobody holds
+ * it); an address is given its default SuiNS name when it has one, so the
+ * story can say `alice.sui` in place of `0x12…ab`. Throws if the service can't be read.
+ */
+export async function resolveWrappedOwner(input: string, options: { signal?: AbortSignal; fetch?: typeof fetch } = {}): Promise<{ address: string; name: string | null } | null> {
+  const parsed = parseWrappedInput(input);
+  if (!parsed) return null;
+  const data = await gql<{ address?: { address?: string | null; defaultNameRecord?: { domain?: string | null } | null } | null }>(
+    "name" in parsed
+      ? `query($n: String!) { address(name: $n) { address defaultNameRecord { domain } } }`
+      : `query($a: SuiAddress!) { address(address: $a) { address defaultNameRecord { domain } } }`,
+    "name" in parsed ? { n: parsed.name } : { a: parsed.address },
+    options,
+  ).catch((e) => {
+    // An address is good without its name; a name that can't be looked up is an error.
+    if ("address" in parsed) return { address: { address: parsed.address, defaultNameRecord: null } };
+    throw e;
+  });
+  const address = data.address?.address ?? ("address" in parsed ? parsed.address : null);
+  if (!address) return null;
+  // Show the name they typed when it is a `.sui` name; otherwise the wallet's own default name.
+  const typed = "name" in parsed && parsed.name.endsWith(".sui") ? parsed.name : null;
+  return { address: normalizeSuiAddress(address), name: typed ?? data.address?.defaultNameRecord?.domain ?? null };
+}

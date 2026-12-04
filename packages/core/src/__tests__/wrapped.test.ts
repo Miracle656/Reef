@@ -97,3 +97,30 @@ describe("wrapped.summarise", () => {
     expect(wrapped.packagesToName(rows)).toEqual([PKG_A, PKG_B]);
   });
 });
+
+describe("wrapped: whose year", () => {
+  it("reads an address or a SuiNS name, and nothing else", () => {
+    expect(wrapped.parseWrappedInput(" 0xAB ")).toEqual({ address: "0x" + "0".repeat(62) + "ab" });
+    expect(wrapped.parseWrappedInput("Alice.SUI")).toEqual({ name: "alice.sui" });
+    expect(wrapped.parseWrappedInput("pay.alice.sui")).toEqual({ name: "pay.alice.sui" });
+    expect(wrapped.parseWrappedInput("@alice")).toEqual({ name: "@alice" });
+    expect(wrapped.parseWrappedInput("alice")).toBeNull();
+    expect(wrapped.parseWrappedInput("alice.eth")).toBeNull();
+    expect(wrapped.parseWrappedInput("a b.sui")).toBeNull();
+  });
+
+  const answer = (address: unknown) => (async () => new Response(JSON.stringify({ data: { address } }))) as unknown as typeof fetch;
+
+  it("looks a name up, and keeps the name that was typed", async () => {
+    const who = await wrapped.resolveWrappedOwner("alice.sui", { fetch: answer({ address: "0xab", defaultNameRecord: { domain: "other.sui" } }) });
+    expect(who).toEqual({ address: "0x" + "0".repeat(62) + "ab", name: "alice.sui" });
+    expect(await wrapped.resolveWrappedOwner("nobody.sui", { fetch: answer(null) })).toBeNull();
+  });
+
+  it("gives an address its default name, and still works when the lookup fails", async () => {
+    expect((await wrapped.resolveWrappedOwner("0xab", { fetch: answer({ address: "0xab", defaultNameRecord: { domain: "alice.sui" } }) }))?.name).toBe("alice.sui");
+    const down = (async () => new Response("no", { status: 500 })) as unknown as typeof fetch;
+    expect(await wrapped.resolveWrappedOwner("0xab", { fetch: down })).toEqual({ address: "0x" + "0".repeat(62) + "ab", name: null });
+    await expect(wrapped.resolveWrappedOwner("alice.sui", { fetch: down })).rejects.toThrow();
+  });
+});
