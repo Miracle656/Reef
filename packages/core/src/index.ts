@@ -37,6 +37,8 @@ export * as cashout from "./cashout/index";
 
 // apps: the directory of Sui apps and signed reviews (the half that stores them is server-only)
 export * as apps from "./apps/index";
+// Sui Wrapped: one address's year on mainnet, read from the chain (display only)
+export * as wrapped from "./wrapped/index";
 
 // DeepBook v3 (creator-coin markets)
 export * as deepbook from "./deepbook/index";

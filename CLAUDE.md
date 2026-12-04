@@ -341,6 +341,14 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
   - **Reviews on the phone:** `app/app.tsx` (the "i" on an app's row) is the app's page: open it, read its reviews, write or remove one with a passkey signature.
   - Checked: typecheck, and the phone's requests against the live `/api/social`. **Nothing here has run on a phone.** The feed screens are light-only; the wallet's dark mode doesn't reach them yet.
   - Still not on the phone that the web has: a mini app's manifest (name and icon), stats.
+- **D-23** (2026-12-04) **Sui Wrapped: any address's year on mainnet, as a story, read from the chain.** The owner's idea for the end of the year, open to every Sui wallet because ReeF is new. `/wrapped` (and `/wrapped?a=0x…`), plus `/pitch` (the deck) and `/docs`: three public pages that sign nothing.
+  - **Data** (`wrapped` in `@umbra/core`, `packages/core/src/wrapped`): what the address SENT, from Sui's public GraphQL service, 50 a page (about a second each; history goes back to genesis). `/api/wrapped` hands the page batches of up to 300 and the page asks again until the year is read, up to 3,000 transactions. A wallet with more is told its numbers are its most recent 3,000.
+  - **Every number is `wrapped.summarise`**, a pure function with tests: totals, active days, streak, months, busiest day, time of day in the viewer's own time zone, gas, coins, apps, "eras" (each month's most used app) and the creature at the end.
+  - **Apps are named by the Move Registry** (`mainnet.mvr.mystenlabs.com` reverse resolution, through `/api/wrapped/names`): `@deepbook/core` is "DeepBook". A contract the registry doesn't know is counted as a contract, never shown as an app. `PRETTY` in that file fixes names the registry's handle gets wrong.
+  - **The creature** (trader, farmer, collector, builder and so on) is a guess from function names. It is for fun and says nothing about money.
+  - **Sharing** draws one 1080x1920 picture on a canvas in the browser (`drawShareCard`) and hands it to the phone's share sheet, or downloads it and opens a post on X.
+  - It shows no balance and no dollar value on purpose: only counts.
+  - Checked against real mainnet wallets locally (story, every card, the picture). Not done: `.sui` names in the box, app icons, a percentile ("top 5%"), which would need everyone's numbers.
 
 ## TODO
 
