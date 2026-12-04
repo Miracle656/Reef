@@ -331,9 +331,7 @@ export default function PitchPage() {
             <a href="https://github.com/Miracle656/Reef" target="_blank" rel="noreferrer">
               Read the code
             </a>
-            <a href="https://github.com/Miracle656/Reef/blob/main/docs/miniapps.md" target="_blank" rel="noreferrer">
-              Build a mini app
-            </a>
+            <a href="/docs">Read the docs</a>
           </div>
           <p className="pd-note">ReeF is made by Divinity Labs.</p>
         </div>

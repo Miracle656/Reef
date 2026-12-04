@@ -14,8 +14,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { FEED, SOCIAL_EXTRAS } from "@/lib/mode";
 
-/** The wallet's pages. `/auth` is the sign-in return page older phone builds rely on; `/pitch` is the deck, a page of words only. */
-const WALLET_PAGES = [/^\/$/, /^\/wallet(\/|$)/, /^\/settings(\/|$)/, /^\/auth(\/|$)/, /^\/pitch$/];
+/** The wallet's pages. `/auth` is the sign-in return page older phone builds rely on; `/pitch` (the deck) and `/docs` are pages of words only. */
+const WALLET_PAGES = [/^\/$/, /^\/wallet(\/|$)/, /^\/settings(\/|$)/, /^\/auth(\/|$)/, /^\/pitch$/, /^\/docs$/];
 /** The feed's pages. */
 /** Mini apps: other people's Sui apps, opened inside ReeF (lib/miniapp.ts). */
 const APP_PAGES = [/^\/apps(\/|$)/];
