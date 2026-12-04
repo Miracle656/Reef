@@ -363,7 +363,7 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
 - [x] Swap SUI to USDC in the wallet, and SUI counted in the total (D-16). The other direction (USDC to SUI) and USDSUI aren't built.
 - [x] Mini apps, protocol version 1 (D-19): manifest, SDK, host, `/apps`, a sample app and the builders' guide.
 - [x] Apps directory with wallet-signed reviews and a chain-checked "Used this app" badge (D-20).
-- [ ] Phone build 0.3.0 (D-21, D-22). **Don't build until the owner says the phone matches the web.** Then `eas build --profile wallet`, and on a phone: connect to an app and sign one small transaction, make a feed profile, post, like.
+- [ ] Phone build 0.3.0 (D-21, D-22): **built 2026-12-03** (build 3, the owner said ship; it is behind "Install update" in `app-release.json`). Still to do on a phone, none of it run yet: connect to an app and sign one small transaction, make a feed profile, post, like, write a review.
 - [ ] Feed go-live: a sponsor key in Vercel (`ENOKI_PRIVATE_API_KEY` or `SPONSOR_SECRET_KEY`). The Enoki portal's allowed-calls list needs nothing for the feed: the server names the allowed calls in each request.
 - [ ] Mini apps next: run a real transaction through one on mainnet, the ATLANTIS registry as the list, sponsored transactions, the phone app as a host.
 - [ ] A backup passkey for the mainnet wallet (`address_alias`), so a lost passkey isn't lost money.
