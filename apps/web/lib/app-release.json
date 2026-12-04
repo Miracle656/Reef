@@ -1,14 +1,14 @@
 {
   "android": {
-    "version": "0.2.0",
-    "build": 2,
-    "url": "https://expo.dev/artifacts/eas/NLj7_3JtpORAHSVtygO8k_suqYeVOb31AMLSMRXEo_8.apk",
-    "released": "2026-11-30",
+    "version": "0.3.0",
+    "build": 3,
+    "url": "https://expo.dev/artifacts/eas/UYPKg-Ww3hVqt12WL5W-mZ5Bg-62oJpkr_mUkbAwfac.apk",
+    "released": "2026-12-03",
     "notes": [
-      "Receive has its own screen, with your address as a QR code.",
-      "Send can scan a QR code.",
-      "A fix for making a new wallet in the app.",
-      "An About screen that tells you when an update is out."
+      "Apps: a browser for Sui apps, with your ReeF wallet ready to connect in every one.",
+      "Feed: read, post, follow and like with the same passkey as your wallet.",
+      "Set up or edit your feed profile in the app.",
+      "Read and write app reviews."
     ]
   }
 }
