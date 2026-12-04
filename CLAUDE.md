@@ -348,7 +348,7 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
   - **The creature** (trader, farmer, collector, builder and so on) is a guess from function names. It is for fun and says nothing about money.
   - **Sharing** draws one 1080x1920 picture on a canvas in the browser (`drawShareCard`) and hands it to the phone's share sheet, or downloads it and opens a post on X.
   - It shows no balance and no dollar value on purpose: only counts.
-  - Checked against real mainnet wallets locally (story, every card, the picture). The box takes a `.sui` name too (`/api/wrapped/who`, Sui GraphQL's `address(name:)`), and a wallet with a default name is shown by it. Every size on the cards follows the stage (CSS container units), not the window, so it fits a short laptop window and a small phone. Not done: app icons, a percentile ("top 5%"), which would need everyone's numbers.
+  - Checked against real mainnet wallets locally (story, every card, the picture). The box takes a `.sui` name too (`/api/wrapped/who`, Sui GraphQL's `address(name:)`), and a wallet with a default name is shown by it. Every size on the cards follows the stage (CSS container units), not the window, so it fits a short laptop window and a small phone. On a wide screen (900px and wider, landscape) the story fills the window, words on the left and the picture on the right, with arrows at the sides; a phone or a narrow window keeps the tall card. The owner didn't want a phone shape on a computer. Not done: app icons, a percentile ("top 5%"), which would need everyone's numbers.
 
 ## TODO
 

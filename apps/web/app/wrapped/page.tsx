@@ -20,6 +20,7 @@ const short = (a: string) => (a.startsWith("0x") && a.length > 20 ? `${a.slice(0
 const num = (n: number) => n.toLocaleString("en-US");
 const sui = (mist: number) => {
   const v = mist / 1e9;
+  if (v === 0) return "0";
   return v >= 100 ? v.toFixed(0) : v >= 1 ? v.toFixed(2) : v.toFixed(v >= 0.01 ? 3 : 4);
 };
 
@@ -110,6 +111,50 @@ const CSS = `
 .sw-stats small{display:block;font-family:var(--font-space-mono),monospace;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.6)}
 .sw-stats b{display:block;font-weight:900;font-size:21px;letter-spacing:-.015em;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sw-note{font-size:12px;line-height:1.45;color:var(--soft);font-weight:500;max-width:34ch}
+.sw-l,.sw-r{display:contents}
+.sw-arrow{display:none}
+/* A computer gets the whole window: words on the left, the picture on the right. */
+@media (min-width:900px) and (min-aspect-ratio:5/4){
+.sw-stage{width:100vw;height:100dvh;border-radius:0;box-shadow:none}
+.sw-slide{padding:clamp(70px,12cqh,120px) clamp(90px,9cqw,200px) clamp(96px,14cqh,130px)}
+.sw-two{flex-direction:row;gap:clamp(40px,7cqw,130px)}
+.sw-two>.sw-l,.sw-two>.sw-r{display:flex;flex-direction:column;justify-content:center;flex:1 1 0;min-width:0;max-width:560px}
+.sw-two>.sw-l{align-items:flex-start;text-align:left}
+.sw-two>.sw-r{align-items:center}
+.sw-huge{font-size:clamp(80px,min(22cqh,17cqw),250px)}
+.sw-big{font-size:clamp(34px,8.5cqh,92px)}
+.sw-t{font-size:clamp(16px,2.9cqh,25px);max-width:32ch}
+.sw-oval{font-size:clamp(19px,4.2cqh,40px)}
+.sw-box{font-size:clamp(17px,3.5cqh,32px)}
+.sw-k{font-size:clamp(11.5px,1.7cqh,15px)}
+.sw-note{font-size:clamp(12px,1.6cqh,14px)}
+.sw-chip{font-size:clamp(14px,2cqh,18px);padding:.65em 1.1em}
+.sw-months{height:min(360px,38cqh);gap:10px}
+.sw-months span{font-size:12px}
+.sw-orbs{height:min(360px,42cqh);max-width:440px}
+.sw-art svg{height:min(340px,36cqh)}
+.sw-ticket b,.sw-era b{font-size:clamp(17px,2.6cqh,23px)}
+.sw-ticket em{font-size:clamp(26px,5cqh,46px)}
+.sw-row b,.sw-pill{font-size:clamp(18px,2.7cqh,24px)}
+.sw-card{max-width:600px;margin:0 auto;padding:clamp(18px,3.4cqh,32px)}
+.sw-stats{grid-template-columns:1fr 1fr 1fr}
+.sw-stats b{font-size:clamp(19px,3cqh,27px)}
+.sw-bars{top:20px;left:34px;right:34px;gap:6px}.sw-bars i{height:4px}
+.sw-head{top:40px;left:34px;right:28px}.sw-brand{font-size:21px}
+.sw-foot{left:50%;right:auto;transform:translateX(-50%);width:min(460px,80cqw);bottom:clamp(18px,4cqh,36px)}
+.sw-arrow{display:block;position:absolute;top:50%;margin-top:-26px;width:52px;height:52px;padding:13px;border-radius:50%;border:2.5px solid currentColor;opacity:.75;transition:opacity .15s,transform .15s}
+.sw-tap:hover .sw-arrow{opacity:1;transform:scale(1.08)}
+.sw-tap:first-of-type .sw-arrow{left:28px}.sw-tap:last-of-type .sw-arrow{right:28px}
+.sw-bed{height:38%}
+.sw-ask .sw-bed{height:34%;opacity:.7}
+.sw-ask.sw-two>.sw-l{max-width:none;flex:1.15 1 0;align-items:flex-end;text-align:center}
+.sw-ask.sw-two>.sw-l>*{align-self:center}
+.sw-ask.sw-two>.sw-r{align-items:flex-start;text-align:left;max-width:460px}
+.sw-ask .sw-huge{font-size:clamp(90px,min(30cqh,19cqw),300px)!important}
+.sw-ask .sw-gap{margin-top:clamp(10px,2.4cqh,26px)}
+.sw-ask.sw-two .sw-r>.sw-gap:first-child{margin-top:0}
+.sw-in{text-align:left;font-size:15px}
+}
 `;
 
 function Bubbles({ n = 7 }: { n?: number }) {
@@ -135,6 +180,8 @@ function Orb({ name, size, i = 0, style }: { name: string; size: number; i?: num
 
 interface Slide {
   theme: Theme;
+  /** On a wide screen: words on the left, the picture on the right. */
+  two?: boolean;
   body: ReactNode;
 }
 
@@ -252,9 +299,11 @@ function buildSlides(s: wrapped.WrappedSummary, who: string, since: number | nul
     const max = Math.max(...s.months);
     slides.push({
       theme: "violet",
+    two: true,
       body: (
         <>
-          <A>
+          <div className="sw-l">
+<A>
             <span className="sw-oval">Your tides</span>
           </A>
           <A i={1} style={{ marginTop: 26 }}>
@@ -262,7 +311,9 @@ function buildSlides(s: wrapped.WrappedSummary, who: string, since: number | nul
               High tide was <b>{MONTHS_LONG[s.busiestMonth]}</b>, with <b>{num(s.months[s.busiestMonth]!)}</b> transactions.
             </p>
           </A>
-          <div className="sw-months">
+          </div>
+<div className="sw-r">
+<div className="sw-months">
             {s.months.map((m, i) => (
               <div key={i}>
                 <i className={i === s.busiestMonth ? "top" : ""} style={{ height: `${Math.max(3, (m / max) * 100)}%`, ["--i" as string]: i }} />
@@ -277,6 +328,7 @@ function buildSlides(s: wrapped.WrappedSummary, who: string, since: number | nul
               </span>
             </A>
           ) : null}
+</div>
         </>
       ),
     });
@@ -292,9 +344,11 @@ function buildSlides(s: wrapped.WrappedSummary, who: string, since: number | nul
   const top = [...parts].sort((a, b) => b[2] - a[2])[0]!;
   slides.push({
     theme: "coral",
+    two: true,
     body: (
       <>
-        <A>
+        <div className="sw-l">
+<A>
           <span className="sw-oval">Your rhythm</span>
         </A>
         <A i={1} style={{ marginTop: 22, marginBottom: 18 }}>
@@ -302,7 +356,9 @@ function buildSlides(s: wrapped.WrappedSummary, who: string, since: number | nul
             You are a <b>{top[0].toLowerCase()}</b> swimmer.{r.night > s.total * 0.15 ? " And the reef saw you after midnight more than once." : ""}
           </p>
         </A>
-        <div style={{ display: "flex", flexDirection: "column", gap: 13, width: "100%" }}>
+        </div>
+<div className="sw-r">
+<div style={{ display: "flex", flexDirection: "column", gap: 13, width: "100%" }}>
           {parts.map(([label, hours, count, colour], i) => (
             <A key={label} i={i + 2}>
               <div className="sw-ticket" style={{ background: colour, ["--hole" as string]: "#ff8f72" }}>
@@ -315,6 +371,7 @@ function buildSlides(s: wrapped.WrappedSummary, who: string, since: number | nul
             </A>
           ))}
         </div>
+</div>
       </>
     ),
   });
@@ -322,14 +379,18 @@ function buildSlides(s: wrapped.WrappedSummary, who: string, since: number | nul
   if (s.contracts > 0) {
     slides.push({
       theme: "sky",
+    two: true,
       body: (
         <>
-          <A>
+          <div className="sw-l">
+<A>
             <span className="sw-box">
               You dived into {num(named.length || s.contracts)} {named.length ? `app${named.length === 1 ? "" : "s"}` : `contract${s.contracts === 1 ? "" : "s"}`} this year
             </span>
           </A>
-          <div className="sw-orbs" style={{ marginTop: 26 }}>
+          </div>
+<div className="sw-r">
+<div className="sw-orbs" style={{ marginTop: 26 }}>
             {(named.length ? named.map((a) => a.name) : s.apps.map((a) => a.module)).slice(0, ORB_SPOTS.length).map((name, i) => (
               <Orb key={name + i} name={name} size={ORB_SPOTS[i]!.size} i={i} style={{ left: ORB_SPOTS[i]!.left, top: ORB_SPOTS[i]!.top }} />
             ))}
@@ -339,6 +400,7 @@ function buildSlides(s: wrapped.WrappedSummary, who: string, since: number | nul
               {num(s.contracts)} contract{s.contracts === 1 ? "" : "s"} called in all. Apps are named by Sui&apos;s Move Registry; contracts it doesn&apos;t know aren&apos;t counted as apps.
             </p>
           </A>
+</div>
         </>
       ),
     });
@@ -347,16 +409,20 @@ function buildSlides(s: wrapped.WrappedSummary, who: string, since: number | nul
   if (named.length >= 2) {
     slides.push({
       theme: "deep",
+    two: true,
       body: (
         <>
           <Bubbles n={5} />
-          <A>
+          <div className="sw-l">
+<A>
             <span className="sw-oval">Your top apps</span>
           </A>
           <A i={1} style={{ marginTop: 20 }}>
             <Orb name={named[0]!.name} size={104} />
           </A>
-          <div className="sw-list">
+          </div>
+<div className="sw-r">
+<div className="sw-list">
             {named.slice(0, 5).map((a, i) => (
               <A key={a.name} i={i + 2}>
                 <div className="sw-row">
@@ -367,6 +433,7 @@ function buildSlides(s: wrapped.WrappedSummary, who: string, since: number | nul
               </A>
             ))}
           </div>
+</div>
         </>
       ),
     });
@@ -378,15 +445,19 @@ function buildSlides(s: wrapped.WrappedSummary, who: string, since: number | nul
     const changes = s.eras.filter((e, i) => i === 0 || e.app !== s.eras[i - 1]!.app).slice(0, 5);
     slides.push({
       theme: "kelp",
+    two: true,
       body: (
         <>
-          <A>
+          <div className="sw-l">
+<A>
             <span className="sw-oval">Your eras</span>
           </A>
           <A i={1} style={{ marginTop: 20, marginBottom: 16 }}>
             <p className="sw-t">Zooming out, your year came in waves.</p>
           </A>
-          <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%" }}>
+          </div>
+<div className="sw-r">
+<div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%" }}>
             {changes.map((e, i) => (
               <A key={e.month} i={i + 2}>
                 <div className="sw-era" style={{ background: tints[i % tints.length] }}>
@@ -396,6 +467,7 @@ function buildSlides(s: wrapped.WrappedSummary, who: string, since: number | nul
               </A>
             ))}
           </div>
+</div>
         </>
       ),
     });
@@ -405,9 +477,11 @@ function buildSlides(s: wrapped.WrappedSummary, who: string, since: number | nul
     const tints = ["#14aeff", "#7cfcd8", "#c9b8ff", "#e9eef3", "#ff9a8a"];
     slides.push({
       theme: "sky",
+    two: true,
       body: (
         <>
-          <A>
+          <div className="sw-l">
+<A>
             <span className="sw-oval">Your coins</span>
           </A>
           <A i={1} style={{ marginTop: 20, marginBottom: 18 }}>
@@ -415,7 +489,9 @@ function buildSlides(s: wrapped.WrappedSummary, who: string, since: number | nul
               <b>{num(s.coins.length)}</b> different coin{s.coins.length === 1 ? "" : "s"} moved through this wallet. These moved most.
             </p>
           </A>
-          <div style={{ display: "flex", flexDirection: "column", gap: 11, width: "100%" }}>
+          </div>
+<div className="sw-r">
+<div style={{ display: "flex", flexDirection: "column", gap: 11, width: "100%" }}>
             {s.coins.slice(0, 5).map((c, i) => (
               <A key={c.symbol} i={i + 2}>
                 <div className="sw-pill" style={{ background: tints[i % tints.length], width: `${100 - i * 5}%`, margin: "0 auto" }}>
@@ -425,6 +501,7 @@ function buildSlides(s: wrapped.WrappedSummary, who: string, since: number | nul
               </A>
             ))}
           </div>
+</div>
         </>
       ),
     });
@@ -822,7 +899,7 @@ export default function WrappedPage() {
       <div className="sw-stage">
         {state.step === "story" ? (
           <>
-            <div key={at} className={`sw-slide sw-${theme}`}>
+            <div key={at} className={`sw-slide sw-${theme}${slides[at]!.two ? " sw-two" : ""}`}>
               {slides[at]!.body}
             </div>
             <div className={`sw-bars${darkInk ? " sw-dark-bars" : ""}`}>
@@ -840,8 +917,12 @@ export default function WrappedPage() {
                 </svg>
               </button>
             </div>
-            <button className="sw-tap" style={{ left: 0, width: "32%" }} aria-label="Back" onClick={() => go(-1)} />
-            <button className="sw-tap" style={{ right: 0, width: "68%" }} aria-label="Next" onClick={() => go(1)} />
+            <button className="sw-tap" style={{ left: 0, width: "32%", color: darkInk ? "#06131f" : "#fff", visibility: at === 0 ? "hidden" : "visible" }} aria-label="Back" onClick={() => go(-1)}>
+              <svg className="sw-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+            </button>
+            <button className="sw-tap" style={{ right: 0, width: "68%", color: darkInk ? "#06131f" : "#fff", visibility: at === last ? "hidden" : "visible" }} aria-label="Next" onClick={() => go(1)}>
+              <svg className="sw-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg>
+            </button>
             <div className="sw-foot">
               <button className="sw-btn round" aria-label="Save the picture" disabled={sharing} onClick={() => void share(true)}>
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
@@ -862,7 +943,7 @@ export default function WrappedPage() {
             </div>
           </>
         ) : (
-          <div className="sw-slide sw-deep sw-ask">
+          <div className={`sw-slide sw-deep sw-ask${state.step === "reading" ? "" : " sw-two"}`}>
             <Bubbles />
             <div className="sw-bed" />
             {state.step === "reading" ? (
@@ -888,6 +969,7 @@ export default function WrappedPage() {
               </>
             ) : (
               <>
+                <div className="sw-l">
                 <A>
                   <div className="sw-k">The year on Sui, by ReeF</div>
                 </A>
@@ -899,6 +981,8 @@ export default function WrappedPage() {
                 <A i={2} className="sw-gap">
                   <span className="sw-oval">Sui Wrapped</span>
                 </A>
+                </div>
+                <div className="sw-r">
                 <A i={3} className="sw-gap">
                   <p className="sw-t">Type a .sui name or paste any Sui address and see its year: the apps, the coins, the rhythm, and which reef creature it is.</p>
                 </A>
@@ -924,6 +1008,7 @@ export default function WrappedPage() {
                 <p className="sw-note" style={{ position: "relative", zIndex: 6 }}>
                   Mainnet only. It reads public history and signs nothing.
                 </p>
+                </div>
               </>
             )}
           </div>
