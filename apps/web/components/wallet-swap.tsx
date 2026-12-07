@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { swap, wallet } from "@umbra/core";
 import { swapErrorMessage, swapMarket, useSwapRules, useWalletSwap, type PreparedSwap, type SwapEstimate } from "@/lib/wallet-swap";
 import { CoinIcon } from "./coin-icon";
@@ -78,6 +79,22 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
     <div className="flex items-start justify-between gap-4 py-2">
       <span className="shrink-0 text-sm text-ink-soft">{label}</span>
       <span className="min-w-0 text-right text-sm font-semibold text-ink">{children}</span>
+    </div>
+  );
+}
+
+/**
+ * Why the swap can't go ahead, said where it can't be missed: a typed amount
+ * that only gets a greyed-out button back looks like a screen that is stuck.
+ */
+function Blocked({ children }: { children: React.ReactNode }) {
+  return (
+    <div role="status" className="mt-4 flex items-start gap-2.5 rounded-2xl bg-[color:color-mix(in_srgb,var(--accent)_12%,transparent)] p-3.5 text-sm font-semibold leading-relaxed text-ink">
+      <svg className="mt-0.5 h-[18px] w-[18px] shrink-0 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 8v5M12 16.5v.01" />
+      </svg>
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }
@@ -331,9 +348,11 @@ export function WalletSwap({
     ["50%", share(50n)],
     ["Max", share(100n)],
   ];
+  /** buying SUI with too little SUI for the network fee: nothing typed can work, so say it before anything is typed */
+  const needsSui = buying && heldSui < swap.SWAP_FEE_RESERVE;
   const note =
     unreadable ??
-    problem?.text ??
+    (needsSui ? null : problem?.text) ??
     (rules.isError
       ? "The market isn't answering right now. Try again in a moment."
       : rules.data && most <= 0n
@@ -412,10 +431,19 @@ export function WalletSwap({
         </div>
       ) : null}
 
-      {note ? <p className="mt-4 text-[13px] font-medium leading-relaxed text-ink-soft">{note}</p> : null}
+      {needsSui ? (
+        <Blocked>
+          This wallet has {suiText(heldSui, 4)}. A swap&apos;s network fee is paid in {sui.symbol}, so it needs {suiText(swap.SWAP_FEE_RESERVE)} before it can swap.{" "}
+          <Link href="/wallet/receive" className="text-accent underline underline-offset-2">
+            Receive {sui.symbol}
+          </Link>
+        </Blocked>
+      ) : note ? (
+        <Blocked>{note}</Blocked>
+      ) : null}
       {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
 
-      <Button size="lg" className="mt-5 w-full" disabled={busy || quoting || typed === null || typed <= 0n || Boolean(problem?.blocks)} onClick={review}>
+      <Button size="lg" className="mt-5 w-full" disabled={busy || quoting || needsSui || typed === null || typed <= 0n || Boolean(problem?.blocks)} onClick={review}>
         {busy ? <Spinner className="border-on-ink" /> : null}
         {busy ? "Checking the market…" : "Review swap"}
       </Button>
