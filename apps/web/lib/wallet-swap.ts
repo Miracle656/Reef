@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Swap SUI for USDC from the wallet (see `swap` in @umbra/core for the rules).
+ * Swap SUI for USDC from the wallet, or USDC for SUI (see `swap` in @umbra/core for the rules).
  *
  * Kept apart from lib/wallet.ts on purpose: this file pulls in the DeepBook SDK,
  * so it is only loaded when the swap screen is opened.
@@ -12,7 +12,7 @@ import { passkey, swap, wallet } from "@umbra/core";
 import { walletConfig } from "./config";
 import { sendErrorMessage, useWalletExecute, walletClient } from "./wallet";
 
-/** The swap this build offers, or null (mainnet only). */
+/** The swap this build offers (SUI for USDC), or null (mainnet only). The arrow on the screen turns it round with `swap.flipMarket`. */
 export const swapMarket = walletConfig ? swap.swapMarket(walletConfig) : null;
 
 /** A swap that has been quoted, built and dry-run, ready for the user to confirm. */
@@ -21,7 +21,7 @@ export interface PreparedSwap extends swap.SwapOutcome {
   bytes: Uint8Array;
   /** what the user typed */
   amount: bigint;
-  /** what will be sold: `amount` rounded down to a whole step of the market */
+  /** what the trade is expected to take: `amount` in whole steps of the market, or the dollars that buy whole steps */
   quantity: bigint;
   /** the swap cancels itself if it would pay out less than this */
   minReceived: bigint;
@@ -64,9 +64,9 @@ export function useSwapRules(sender: string | null) {
 
 /** What the market would pay for what was typed, right now. An estimate: the review step has the exact figures. */
 export interface SwapEstimate {
-  /** what will be sold: the typed amount rounded down to a whole step */
+  /** what the trade would take: the typed amount in whole steps (selling SUI), or the dollars that buy whole steps (buying it) */
   quantity: bigint;
-  /** USDC out, in base units */
+  /** what comes out, in base units of the coin bought */
   out: bigint;
 }
 
@@ -78,48 +78,51 @@ export function useWalletSwap() {
    * no signature; it is what fills in the "you get" side while someone types.
    * Throws a WalletInputError when the amount can't be swapped from `held`.
    */
-  const estimate = useCallback(async (sender: string, amount: bigint, held: bigint, rules: swap.SwapRules): Promise<SwapEstimate> => {
-    if (!walletClient || !swapMarket) throw new Error("Swapping isn't available here");
-    const { quantity, offer } = swap.planSwap(swapMarket, rules, amount, held);
-    const quote = await swap.quoteSwap(swap.createSwapClient(walletClient, swapMarket, sender), swapMarket, offer);
-    if (quote.out <= 0n) throw new wallet.WalletInputError("The market won't take that amount right now. Try a different amount.");
-    return { quantity, out: quote.out };
+  const estimate = useCallback(async (market: swap.SwapMarket, sender: string, amount: bigint, held: bigint, heldSui: bigint, rules: swap.SwapRules): Promise<SwapEstimate> => {
+    if (!walletClient) throw new Error("Swapping isn't available here");
+    const plan = swap.planSwap(market, rules, amount, held, heldSui);
+    const quote = await swap.quoteSwap(swap.createSwapClient(walletClient, market, sender), market, plan.offer);
+    swap.checkQuote(market, rules, quote);
+    return { quantity: swap.spendFor(market, plan, quote), out: quote.out };
   }, []);
 
   /**
-   * Quote, build and dry-run a swap of the `amount` typed (base units of SUI)
-   * from `sender`, who holds `held`. What comes back is what the network says
+   * Quote, build and dry-run a swap of the `amount` typed (base units of what
+   * is sold) from `sender`, who holds `held` of it and `heldSui` SUI. What comes back is what the network says
    * would happen right now. Needs no signature, so it also works for a
    * read-only preview.
    */
-  const prepare = useCallback(async (sender: string, amount: bigint, held: bigint, rules: swap.SwapRules): Promise<PreparedSwap> => {
-    if (!walletClient || !swapMarket) throw new Error("Swapping isn't available here");
-    // What was typed, as a whole number of the market's steps, with its fee added on top.
-    const { quantity, offer } = swap.planSwap(swapMarket, rules, amount, held);
-    const db = swap.createSwapClient(walletClient, swapMarket, sender);
+  const prepare = useCallback(async (market: swap.SwapMarket, sender: string, amount: bigint, held: bigint, heldSui: bigint, rules: swap.SwapRules): Promise<PreparedSwap> => {
+    if (!walletClient) throw new Error("Swapping isn't available here");
+    // Selling SUI: what was typed, as a whole number of the market's steps, with its fee added on top.
+    // Buying SUI: the dollars typed; the market takes what buys whole steps and hands the rest back.
+    const plan = swap.planSwap(market, rules, amount, held, heldSui);
+    const { offer } = plan;
+    const db = swap.createSwapClient(walletClient, market, sender);
 
-    const quote = await swap.quoteSwap(db, swapMarket, offer);
-    if (quote.out <= 0n) throw new wallet.WalletInputError("The market won't take that amount right now. Try a different amount.");
+    const quote = await swap.quoteSwap(db, market, offer);
+    swap.checkQuote(market, rules, quote);
+    const quantity = swap.spendFor(market, plan, quote);
     const minReceived = swap.minOutFor(quote.out);
 
-    const tx = swap.buildSwapTx(db, swapMarket, sender, offer, minReceived);
+    const tx = swap.buildSwapTx(db, market, sender, offer, minReceived);
     const bytes = await tx.build({ client: walletClient });
     const sim = await walletClient.core.simulateTransaction({ transaction: bytes, include: { effects: true, balanceChanges: true } });
     const ran = sim.Transaction ?? sim.FailedTransaction;
     if (sim.$kind !== "Transaction" || !ran?.effects?.status.success) {
       throw new Error(ran?.effects?.status.error?.message ?? "The network rejected this swap");
     }
-    const outcome = swap.readSwapOutcome(swapMarket, sender, ran.balanceChanges ?? [], ran.effects.gasUsed);
-    // Belt and braces: never offer to sign a swap that wouldn't pay out what was quoted.
-    if (outcome.received < minReceived || outcome.paid <= 0n) throw new Error("This swap wouldn't pay out what was quoted. Nothing was swapped.");
+    const outcome = swap.readSwapOutcome(market, sender, ran.balanceChanges ?? [], ran.effects.gasUsed);
+    // Belt and braces: never offer to sign a swap that wouldn't pay out what was quoted, or that takes more than was typed.
+    if (outcome.received < minReceived || outcome.paid <= 0n || (market.side === "buy" && outcome.paid > amount)) throw new Error("This swap wouldn't pay out what was quoted. Nothing was swapped.");
     return { bytes, amount, quantity, minReceived, ...outcome };
   }, []);
 
   /** Sign exactly the reviewed bytes and run them. Gives back what really happened. */
   const run = useCallback(
-    async (sender: string, prepared: PreparedSwap): Promise<{ digest: string; outcome: swap.SwapOutcome | null }> => {
+    async (market: swap.SwapMarket, sender: string, prepared: PreparedSwap): Promise<{ digest: string; outcome: swap.SwapOutcome | null }> => {
       const done = await execute(prepared.bytes, "The price moved before the swap landed, so it cancelled itself. Nothing was swapped.");
-      const outcome = swapMarket && done.gasUsed ? swap.readSwapOutcome(swapMarket, sender, done.balanceChanges, done.gasUsed) : null;
+      const outcome = done.gasUsed ? swap.readSwapOutcome(market, sender, done.balanceChanges, done.gasUsed) : null;
       return { digest: done.digest, outcome };
     },
     [execute],

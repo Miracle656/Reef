@@ -1,5 +1,6 @@
 /**
- * Swap SUI for USDC inside the wallet, on DeepBook (Sui's on-chain order book).
+ * Swap SUI for USDC inside the wallet, and USDC back for SUI, on DeepBook
+ * (Sui's on-chain order book).
  *
  * People get paid in SUI but the wallet is about dollars (and cash-out only
  * takes dollars), so this turns one into the other. The wallet trades straight
@@ -21,6 +22,16 @@
  * exactly those bytes. The minimum to receive is inside the signed transaction,
  * so if the price moves too far before it lands the swap cancels itself.
  *
+ * The other way round (USDC for SUI, a market with `side: "buy"`) uses the same
+ * pool and the same flow, with these differences:
+ * - the pool still deals in whole steps of SUI, so it spends as much of the
+ *   USDC offered as buys a whole number of steps (at least the minimum, 1 SUI)
+ *   and hands the rest straight back. What was really spent is read from the
+ *   dry run, like everything else on the review screen
+ * - its fee comes out of the USDC going in
+ * - the network fee is still paid in SUI, and it can't be paid out of the SUI
+ *   being bought. So the wallet must already hold {@link SWAP_FEE_RESERVE}
+ *
  * This file pulls in the DeepBook SDK, so the web app loads it only when the
  * swap screen is opened.
  */
@@ -29,8 +40,13 @@ import { Transaction } from "@mysten/sui/transactions";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import { SWAP_NETWORK, WalletInputError, formatAmount, type WalletCoin, type WalletConfig, type WalletNetwork } from "./index";
 
+/** Which way a swap goes: "sell" is SUI for USDC, "buy" is USDC for SUI. */
+export type SwapSide = "sell" | "buy";
+
 export interface SwapMarket {
   network: WalletNetwork;
+  /** "sell": the pool's own coin (SUI) is sold for dollars. "buy": dollars buy it. */
+  side: SwapSide;
   /** DeepBook's name for the pool */
   poolKey: string;
   /** what is sold */
@@ -45,12 +61,24 @@ export interface SwapMarket {
  * The swap this wallet offers, or null. Mainnet only: the testnet DeepBook
  * trades its own test dollar, not the test USDC the wallet holds.
  */
-export function swapMarket(config: WalletConfig): SwapMarket | null {
+export function swapMarket(config: WalletConfig, side: SwapSide = "sell"): SwapMarket | null {
   if (config.network !== SWAP_NETWORK) return null;
-  const from = config.coins.find((c) => c.symbol === "SUI");
-  const to = config.coins.find((c) => c.symbol === "USDC");
+  const sui = config.coins.find((c) => c.symbol === "SUI");
+  const usdc = config.coins.find((c) => c.symbol === "USDC");
   const deep = mainnetCoins.DEEP;
-  return from && to && deep ? { network: config.network, poolKey: "SUI_USDC", from, to, deepType: deep.type } : null;
+  if (!sui || !usdc || !deep) return null;
+  const [from, to] = side === "sell" ? [sui, usdc] : [usdc, sui];
+  return { network: config.network, side, poolKey: "SUI_USDC", from, to, deepType: deep.type };
+}
+
+/** The same market the other way round: what the arrow between the two coins does. */
+export function flipMarket(market: SwapMarket): SwapMarket {
+  return { ...market, side: market.side === "sell" ? "buy" : "sell", from: market.to, to: market.from };
+}
+
+/** The coin the pool counts its steps in (SUI), whichever way the swap goes. */
+export function stepCoin(market: SwapMarket): WalletCoin {
+  return market.side === "sell" ? market.from : market.to;
 }
 
 /**
@@ -75,7 +103,7 @@ export function createSwapClient(client: DeepBookCompatibleClient, market: SwapM
 }
 
 export interface SwapRules {
-  /** the pool sells whole multiples of this, in base units of what is sold */
+  /** the pool trades whole multiples of this, in base units of {@link stepCoin} (SUI) */
   step: bigint;
   /** and nothing smaller than this */
   smallest: bigint;
@@ -98,8 +126,8 @@ const INPUT_FEE_MULTIPLIER = 1.25;
 export async function readSwapRules(db: DeepBookClient, market: SwapMarket): Promise<SwapRules> {
   const [book, trade] = await Promise.all([db.poolBookParams(market.poolKey), db.poolTradeParams(market.poolKey)]);
   return {
-    step: baseUnits(book.lotSize, market.from.decimals),
-    smallest: baseUnits(book.minSize, market.from.decimals),
+    step: baseUnits(book.lotSize, stepCoin(market).decimals),
+    smallest: baseUnits(book.minSize, stepCoin(market).decimals),
     feePpb: BigInt(Math.round(trade.takerFee * INPUT_FEE_MULTIPLIER * 1e9)),
   };
 }
@@ -170,12 +198,46 @@ export function checkSwapAmount(market: SwapMarket, rules: SwapRules, quantity: 
 }
 
 /**
+ * What a "25%" / "50%" / "Max" button fills in, whichever way the swap goes.
+ * Selling SUI it is {@link swapShare}. Buying SUI it is that share of the
+ * dollars, in whole cents: the network fee isn't paid from them, so Max is all
+ * of them. 0 switches the button off.
+ */
+export function quickAmount(market: SwapMarket, rules: SwapRules, balance: bigint, percent: bigint): bigint {
+  if (market.side === "sell") return swapShare(rules, balance, percent);
+  if (balance <= 0n || percent <= 0n) return 0n;
+  if (percent >= 100n) return balance;
+  const cent = 10n ** BigInt(Math.max(market.from.decimals - 2, 0));
+  const part = (balance * percent) / 100n;
+  return part - (part % cent);
+}
+
+/**
  * Turn what the user typed into a swap: the quantity the pool will sell (typed,
  * rounded down to a whole step) and what to hand it for that (the quantity plus
  * its fee). Throws {@link WalletInputError} if it can't be done from `balance`.
+ *
+ * Buying SUI, what is typed is dollars and all of it is offered: the pool
+ * decides how much of it buys whole steps (see {@link quoteSwap}). `suiBalance`
+ * is then the wallet's SUI, which must cover the network fee.
  */
-export function planSwap(market: SwapMarket, rules: SwapRules, typed: bigint, balance: bigint): { quantity: bigint; offer: bigint } {
+export function planSwap(
+  market: SwapMarket,
+  rules: SwapRules,
+  typed: bigint,
+  balance: bigint,
+  suiBalance: bigint = balance,
+): { quantity: bigint; offer: bigint } {
   if (typed <= 0n) throw new WalletInputError("Enter an amount");
+  if (market.side === "buy") {
+    const { from } = market;
+    if (typed > balance) throw new WalletInputError(`You only have ${formatAmount(balance, from.decimals, 4)} ${from.symbol}`);
+    if (suiBalance < SWAP_FEE_RESERVE) {
+      const need = `${formatAmount(SWAP_FEE_RESERVE, market.to.decimals, 4)} ${market.to.symbol}`;
+      throw new WalletInputError(`The network fee is paid in ${market.to.symbol}, so this wallet needs ${need} before it can swap`);
+    }
+    return { quantity: typed, offer: typed };
+  }
   const quantity = sellable(rules, typed);
   // A typed amount under one step rounds to nothing: say what the minimum is, not "enter an amount".
   checkSwapAmount(market, rules, quantity > 0n ? quantity : 1n, balance);
@@ -191,8 +253,35 @@ export interface SwapQuote {
 
 /** Ask the pool what handing it `offer` would fetch right now, with its fee paid out of the offer. Moves nothing. */
 export async function quoteSwap(db: DeepBookClient, market: SwapMarket, offer: bigint): Promise<SwapQuote> {
+  if (market.side === "buy") {
+    const q = await db.getBaseQuantityOutInputFee(market.poolKey, offer);
+    return { out: baseUnits(q.baseOut, market.to.decimals), back: baseUnits(q.quoteOut, market.from.decimals) };
+  }
   const q = await db.getQuoteQuantityOutInputFee(market.poolKey, offer);
   return { out: baseUnits(q.quoteOut, market.to.decimals), back: baseUnits(q.baseOut, market.from.decimals) };
+}
+
+/**
+ * Refuse a quote that would trade nothing, with a sentence for the screen.
+ * Buying, that means the dollars offered don't reach the pool's smallest trade.
+ */
+export function checkQuote(market: SwapMarket, rules: SwapRules, quote: SwapQuote): void {
+  if (quote.out > 0n) return;
+  if (market.side === "buy") {
+    const { to } = market;
+    throw new WalletInputError(`That is too little: the smallest swap buys ${formatAmount(rules.smallest, to.decimals, 4)} ${to.symbol}`);
+  }
+  throw new WalletInputError("The market won't take that amount right now. Try a different amount.");
+}
+
+/**
+ * What a quoted swap would really take from the wallet for the trade, in base
+ * units of what is sold. Selling SUI it is the planned quantity. Buying SUI it
+ * is the dollars offered less what the pool hands back.
+ */
+export function spendFor(market: SwapMarket, plan: { quantity: bigint; offer: bigint }, quote: SwapQuote): bigint {
+  if (market.side === "sell") return plan.quantity;
+  return plan.offer > quote.back ? plan.offer - quote.back : 0n;
 }
 
 /**
@@ -208,6 +297,18 @@ export function buildSwapTx(db: DeepBookClient, market: SwapMarket, sender: stri
   tx.setSender(normalizeSuiAddress(sender));
   // The SDK would otherwise reserve 0.25 SUI for the fee, more than a small wallet holds.
   tx.setGasBudget(SWAP_FEE_RESERVE);
+  if (market.side === "buy") {
+    // No DEEP is offered, so the pool takes its fee from the dollars going in.
+    const [suiBought, unspent, noDeep] = db.deepBook.swapExactQuoteForBase({ poolKey: market.poolKey, amount, deepAmount: 0n, minOut })(tx);
+    tx.moveCall({ target: "0x2::coin::destroy_zero", typeArguments: [market.deepType], arguments: [noDeep] });
+    // Our own minimum, as below: taking `minOut` out of a coin that holds less aborts everything.
+    const [least] = tx.splitCoins(suiBought, [minOut]);
+    tx.mergeCoins(suiBought, [least]);
+    // The SUI joins the wallet's own SUI; the dollars that didn't buy a whole step go back.
+    tx.mergeCoins(tx.gas, [suiBought]);
+    tx.transferObjects([unspent], normalizeSuiAddress(sender));
+    return tx;
+  }
   // No DEEP is offered, so the pool takes its fee from the SUI going in.
   const [unsold, bought, deep] = db.deepBook.swapExactBaseForQuote({ poolKey: market.poolKey, amount, deepAmount: 0n, minOut })(tx);
   // What didn't fit a whole step goes back into the coin it came from.
@@ -225,7 +326,7 @@ export function buildSwapTx(db: DeepBookClient, market: SwapMarket, sender: stri
 export interface SwapOutcome {
   /** received, in base units of what is bought */
   received: bigint;
-  /** what left the wallet for the trade itself (sold plus the pool's fee), in base units of what is sold */
+  /** what left the wallet for the trade itself (sold plus the pool's fee; buying, what was handed back is not counted), in base units of what is sold */
   paid: bigint;
   /** network fee in MIST, never below zero */
   fee: bigint;
@@ -239,8 +340,9 @@ interface GasUsed {
 
 /**
  * Read what a simulated (or executed) swap did to `sender`, from the network's
- * own account of it. The fee is paid from the same coin that is sold, so it is
- * taken back out of the change in that coin.
+ * own account of it. The network fee is paid in SUI: selling SUI it is taken
+ * back out of the change in what was sold, buying SUI it is added back to what
+ * was received.
  */
 export function readSwapOutcome(
   market: SwapMarket,
@@ -254,8 +356,8 @@ export function readSwapOutcome(
       .filter((c) => normalizeSuiAddress(c.address) === me && normalizeStructTag(c.coinType) === normalizeStructTag(coin.type))
       .reduce((sum, c) => sum + BigInt(c.amount), 0n);
   const netFee = BigInt(gasUsed.computationCost) + BigInt(gasUsed.storageCost) - BigInt(gasUsed.storageRebate);
-  const received = change(market.to);
-  // change in what is sold = -(paid) - (network fee)
-  const paid = -change(market.from) - netFee;
+  // selling SUI: change in SUI = -(paid) - (network fee). buying SUI: change in SUI = received - (network fee)
+  const received = market.side === "buy" ? change(market.to) + netFee : change(market.to);
+  const paid = market.side === "buy" ? -change(market.from) : -change(market.from) - netFee;
   return { received: received > 0n ? received : 0n, paid: paid > 0n ? paid : 0n, fee: netFee > 0n ? netFee : 0n };
 }

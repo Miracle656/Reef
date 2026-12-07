@@ -105,5 +105,67 @@ try {
   check("and which can't be built into a do-nothing swap", /abort|insufficient|balance/i.test(short(e)), short(e).slice(0, 90));
 }
 
+// ---- the other way round: USDC for SUI ----
+const buy = swap.flipMarket(market);
+const heldUsdc = balances.find((b) => b.coin.symbol === buy.from.symbol)?.total ?? 0n;
+const spendTyped = wallet.toBaseUnits(process.argv[4] ?? "2.5", buy.from.decimals);
+console.log(`\n5. Swapping ${usdc(spendTyped)} for SUI (wallet holds ${usdc(heldUsdc)})`);
+if (heldUsdc < spendTyped) {
+  console.log("     skipped: this wallet doesn't hold that much USDC. Pass an address that does.");
+} else {
+  try {
+    const plan = swap.planSwap(buy, rules, spendTyped, heldUsdc, held);
+    const q = await swap.quoteSwap(db, buy, plan.offer);
+    swap.checkQuote(buy, rules, q);
+    const spend = swap.spendFor(buy, plan, q);
+    check("the pool quotes whole steps of SUI and hands the rest back", q.out >= rules.smallest && q.out % rules.step === 0n && spend > 0n && spend <= plan.offer, `${sui(q.out)} for ${usdc(spend)}, ${usdc(q.back)} back`);
+    const least = swap.minOutFor(q.out);
+    const tx = swap.buildSwapTx(db, buy, sender, plan.offer, least);
+    const bytes = await tx.build({ client });
+    const sim = await client.core.simulateTransaction({ transaction: bytes, include: { effects: true, balanceChanges: true, objectTypes: true } });
+    const t = sim.Transaction ?? sim.FailedTransaction;
+    check("the network would run it", sim.$kind === "Transaction" && t?.effects?.status.success === true, JSON.stringify(t?.effects?.status.error ?? "")?.slice(0, 160));
+    const out = swap.readSwapOutcome(buy, sender, t?.balanceChanges ?? [], t!.effects!.gasUsed);
+    check("it pays out at least the minimum, in whole steps", out.received >= least && out.received % rules.step === 0n, `${sui(out.received)} for ${usdc(out.paid)}, minimum ${sui(least)}, network fee ${sui(out.fee)}`);
+    check("it spends what the quote said, and never more than was typed", out.paid > 0n && out.paid <= plan.offer && out.paid === spend, `quoted ${usdc(spend)}, paid ${usdc(out.paid)}`);
+    if (price) {
+      const rate = (out.paid * 10n ** 9n) / out.received; // micro-dollars per SUI
+      const off = Number(rate - price) / Number(price);
+      check("at a rate close to the price shown in the wallet", Math.abs(off) < 0.02, `$${wallet.formatAmount(rate, 6, 4)} per SUI, ${(off * 100).toFixed(2)}% from the mid price`);
+    }
+    const types = t?.objectTypes ?? {};
+    const coins = (t?.effects?.changedObjects ?? [])
+      .filter((o) => o.idOperation === "Created")
+      .map((o) => types[o.objectId] ?? "?")
+      .filter((type) => /::coin::Coin</.test(type))
+      .map((type) => type.replace(/0x[0-9a-f]{60,}/g, (m) => `${m.slice(0, 8)}…`));
+    check("it leaves at most one new coin, the USDC handed back", coins.length <= 1 && coins.every((c) => /usdc::USDC/.test(c)), coins.join(", ") || "no coin created");
+    console.log(`     other coins touched: ${(t?.balanceChanges ?? []).filter((c) => !/::sui::SUI$|::usdc::USDC$/.test(c.coinType)).map((c) => c.coinType).join(", ") || "none"}`);
+
+    try {
+      await swap.buildSwapTx(db, buy, sender, plan.offer, q.out * 2n).build({ client });
+      check("a minimum the market can't meet is refused", false, "it built");
+    } catch (e) {
+      check("a minimum the market can't meet is refused", /abort|insufficient|balance/i.test(short(e)), short(e).slice(0, 90));
+    }
+    const few = wallet.toBaseUnits("0.2", buy.from.decimals);
+    const fewQuote = await swap.quoteSwap(db, buy, few);
+    try {
+      swap.checkQuote(buy, rules, fewQuote);
+      check("dollars that don't reach the pool's minimum (app check)", false, `accepted, ${sui(fewQuote.out)}`);
+    } catch (e) {
+      check("dollars that don't reach the pool's minimum (app check)", e instanceof wallet.WalletInputError, short(e));
+    }
+    try {
+      await swap.buildSwapTx(db, buy, sender, few, 1n).build({ client });
+      check("and which can't be built into a do-nothing swap", false, "it built");
+    } catch (e) {
+      check("and which can't be built into a do-nothing swap", /abort|insufficient|balance/i.test(short(e)), short(e).slice(0, 90));
+    }
+  } catch (e) {
+    check("the swap builds and simulates", false, short(e));
+  }
+}
+
 console.log(failures === 0 ? "\nAll checks passed." : `\n${failures} check(s) FAILED.`);
 process.exit(failures === 0 ? 0 : 1);

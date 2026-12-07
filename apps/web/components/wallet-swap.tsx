@@ -38,17 +38,37 @@ function Held({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** The line between the two sides, with the direction of the swap on it. */
-function Arrow() {
+/**
+ * The line between the two sides, with the direction of the swap on it. Given
+ * `onFlip` it is a button that turns the swap round (the two coins change
+ * places); on the review screen it only shows the direction.
+ */
+function Arrow({ onFlip, label }: { onFlip?: () => void; label?: string }) {
+  const disc = "grid h-9 w-9 place-items-center rounded-full bg-accent text-on-accent";
   return (
-    <div className="my-5 flex items-center gap-3" aria-hidden>
-      <span className="h-px flex-1 bg-[color:var(--glass-border)]" />
-      <span className="grid h-9 w-9 place-items-center rounded-full bg-accent text-on-accent">
-        <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 5v14M6 13l6 6 6-6" />
-        </svg>
-      </span>
-      <span className="h-px flex-1 bg-[color:var(--glass-border)]" />
+    <div className="my-5 flex items-center gap-3">
+      <span className="h-px flex-1 bg-[color:var(--glass-border)]" aria-hidden />
+      {onFlip ? (
+        <button
+          type="button"
+          onClick={onFlip}
+          aria-label={label}
+          title={label}
+          className={`${disc} transition-transform hover:scale-105 active:rotate-180 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--accent)]`}
+        >
+          <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M8 4v16M4 16l4 4 4-4" />
+            <path d="M16 20V4M12 8l4-4 4 4" />
+          </svg>
+        </button>
+      ) : (
+        <span className={disc} aria-hidden>
+          <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 5v14M6 13l6 6 6-6" />
+          </svg>
+        </span>
+      )}
+      <span className="h-px flex-1 bg-[color:var(--glass-border)]" aria-hidden />
     </div>
   );
 }
@@ -65,7 +85,8 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
 const BIG = "text-[40px] font-black leading-none tracking-tight";
 
 /**
- * "Swap": SUI in this wallet -> USDC in this wallet, on DeepBook.
+ * "Swap": SUI in this wallet -> USDC in this wallet, on DeepBook, or the other
+ * way round: the arrow between the two coins turns the swap round.
  *
  * One screen, the way swaps usually look: what you give on top with quick
  * amounts, an arrow, what you get underneath, filled in from the market as you
@@ -91,6 +112,8 @@ export function WalletSwap({
   const { estimate, prepare, run, canSign } = useWalletSwap();
   const rules = useSwapRules(address);
 
+  /** which way the swap goes; the arrow turns it round */
+  const [market, setMarket] = useState(swapMarket);
   const [amount, setAmount] = useState("");
   const [step, setStep] = useState<Step>({ name: "form" });
   const [busy, setBusy] = useState(false);
@@ -102,10 +125,13 @@ export function WalletSwap({
   const [problem, setProblem] = useState<{ text: string; blocks: boolean } | null>(null);
   const seq = useRef(0);
 
-  const from = swapMarket?.from;
-  const to = swapMarket?.to;
+  const from = market?.from;
+  const to = market?.to;
+  const buying = market?.side === "buy";
   const held = balances.find((b) => b.coin.symbol === from?.symbol)?.total ?? 0n;
   const heldTo = balances.find((b) => b.coin.symbol === to?.symbol)?.total ?? 0n;
+  /** the network fee is paid in SUI whichever way the swap goes */
+  const heldSui = buying ? heldTo : held;
 
   let typed: bigint | null = null;
   let unreadable: string | null = null;
@@ -122,14 +148,14 @@ export function WalletSwap({
     const mine = ++seq.current;
     setQuote(null);
     setProblem(null);
-    if (step.name !== "form" || !rules.data || typed === null || typed <= 0n) {
+    if (step.name !== "form" || !market || !rules.data || typed === null || typed <= 0n) {
       setQuoting(false);
       return;
     }
     setQuoting(true);
     const wait = setTimeout(async () => {
       try {
-        const q = await estimate(address, typed!, held, rules.data!);
+        const q = await estimate(market, address, typed!, held, heldSui, rules.data!);
         if (seq.current === mine) setQuote(q);
       } catch (e) {
         if (seq.current === mine) setProblem({ text: swapErrorMessage(e), blocks: e instanceof wallet.WalletInputError });
@@ -143,16 +169,34 @@ export function WalletSwap({
     };
     // `typed` is derived from `amount`; listing the string keeps this from re-running on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [amount, held, rules.data, address, estimate, step.name]);
+  }, [amount, held, heldSui, market, rules.data, address, estimate, step.name]);
 
-  if (!swapMarket || !from || !to) return null;
+  if (!market || !from || !to) return null;
+  const sui = swap.stepCoin(market);
+  const suiText = (v: bigint, digits = 2) => `${wallet.formatAmount(v, sui.decimals, digits)} ${sui.symbol}`;
   const fromText = (v: bigint, digits = 4) => `${wallet.formatAmount(v, from.decimals, digits)} ${from.symbol}`;
   const toText = (v: bigint) => `${wallet.formatAmount(v, to.decimals, 4)} ${to.symbol}`;
-  const most = rules.data ? swap.maxSwap(rules.data, held) : 0n;
+  const most = rules.data ? swap.quickAmount(market, rules.data, held, 100n) : 0n;
   /** what a quick-amount button fills in; 0 switches it off (that share is under the market's minimum) */
-  const share = (percent: bigint) => (rules.data ? swap.swapShare(rules.data, held, percent) : 0n);
-  const dollarsOf = (v: bigint) => (price ? (v * price) / 10n ** BigInt(from.decimals) : null);
-  const typedDollars = typed !== null && typed > 0n ? dollarsOf(typed) : null;
+  const share = (percent: bigint) => (rules.data ? swap.quickAmount(market, rules.data, held, percent) : 0n);
+  /** millionths of a dollar: USDC is its own dollar figure, SUI goes by the price */
+  const dollarsOf = (coin: wallet.WalletCoin, v: bigint) => (coin.symbol === "SUI" ? (price ? (v * price) / 10n ** BigInt(coin.decimals) : null) : v);
+  const dollarText = (coin: wallet.WalletCoin, v: bigint) => {
+    const d = dollarsOf(coin, v);
+    return d === null ? "\u00a0" : `$${wallet.formatAmount(d, 6)}`;
+  };
+  /** always "1 SUI = x USDC", from what is paid and what is got, whichever way the swap goes */
+  const rateText = (paid: bigint, got: bigint) => {
+    const [suiAmount, usd, usdCoin] = buying ? [got, paid, from] : [paid, got, to];
+    const rate = suiAmount > 0n ? (usd * 10n ** BigInt(sui.decimals)) / suiAmount : 0n;
+    return `1 ${sui.symbol} = ${wallet.formatAmount(rate, usdCoin.decimals, 4)} ${usdCoin.symbol}`;
+  };
+
+  function flip() {
+    setMarket(swap.flipMarket(market!));
+    setAmount("");
+    setError(null);
+  }
 
   async function review() {
     setError(null);
@@ -165,7 +209,7 @@ export function WalletSwap({
     }
     setBusy(true);
     try {
-      setStep({ name: "review", prepared: await prepare(address, value, held, rules.data) });
+      setStep({ name: "review", prepared: await prepare(market!, address, value, held, heldSui, rules.data) });
     } catch (e) {
       setError(swapErrorMessage(e));
     } finally {
@@ -177,7 +221,7 @@ export function WalletSwap({
     setError(null);
     setBusy(true);
     try {
-      const { digest, outcome } = await run(address, prepared);
+      const { digest, outcome } = await run(market!, address, prepared);
       // What really happened if the network told us; otherwise what was reviewed.
       const received = outcome && outcome.received > 0n ? outcome.received : prepared.received;
       setStep({ name: "done", received, exact: Boolean(outcome && outcome.received > 0n), digest });
@@ -224,9 +268,8 @@ export function WalletSwap({
 
   if (step.name === "review") {
     const p = step.prepared;
-    // The market sells whole steps; the rest of what was typed never leaves the wallet.
-    const kept = p.amount > p.quantity ? p.amount - p.quantity : 0n;
-    const rate = p.paid > 0n ? (p.received * 10n ** BigInt(from.decimals)) / p.paid : 0n;
+    // The market trades whole steps of SUI; the rest of what was typed stays in the wallet.
+    const kept = buying ? (p.amount > p.paid ? p.amount - p.paid : 0n) : p.amount > p.quantity ? p.amount - p.quantity : 0n;
     return (
       <Card className="p-5">
         <h2 className="text-lg font-bold">Check and swap</h2>
@@ -250,14 +293,12 @@ export function WalletSwap({
             {toText(p.minReceived)}
             <span className="block text-xs font-medium text-ink-faint">or the swap cancels itself</span>
           </Detail>
-          <Detail label="Rate">
-            1 {from.symbol} = {wallet.formatAmount(rate, to.decimals, 4)} {to.symbol}
-          </Detail>
+          <Detail label="Rate">{rateText(p.paid, p.received)}</Detail>
           <Detail label="Network fee">{p.fee === 0n ? "None" : `${wallet.formatAmount(p.fee, 9, 6)} SUI`}</Detail>
         </div>
         {rules.data && kept > 0n ? (
           <p className="mt-3 text-[13px] leading-relaxed text-ink-soft">
-            This market trades {from.symbol} in steps of {fromText(rules.data.step, 2)}, so {fromText(kept)} of what you entered stays in your wallet.
+            This market trades {sui.symbol} in steps of {suiText(rules.data.step)}, so {fromText(kept)} of what you entered stays in your wallet.
           </p>
         ) : null}
         <p className="mt-3 text-[13px] leading-relaxed text-ink-soft">
@@ -296,7 +337,9 @@ export function WalletSwap({
     (rules.isError
       ? "The market isn't answering right now. Try again in a moment."
       : rules.data && most <= 0n
-        ? `${held === 0n ? `This wallet has no ${from.symbol} yet. ` : ""}You need a little over ${fromText(rules.data.smallest + swap.SWAP_FEE_RESERVE, 2)} here to make a swap.`
+        ? buying
+          ? `This wallet has no ${from.symbol} yet. Tap the arrow to swap ${to.symbol} for ${from.symbol} instead.`
+          : `${held === 0n ? `This wallet has no ${from.symbol} yet. ` : ""}You need a little over ${fromText(rules.data.smallest + swap.SWAP_FEE_RESERVE, 2)} here to make a swap.`
         : null);
 
   return (
@@ -321,7 +364,7 @@ export function WalletSwap({
         className={`mt-3 w-full bg-transparent text-ink placeholder:text-ink-faint focus:outline-none ${BIG}`}
       />
       <p className="mt-1.5 text-sm text-ink-faint">
-        {typed !== null && typed > 0n ? (typedDollars !== null ? `$${wallet.formatAmount(typedDollars, 6)}` : "\u00a0") : "$0.00"}
+        {typed !== null && typed > 0n ? dollarText(from, typed) : "$0.00"}
       </p>
 
       <div className="mt-4 grid grid-cols-3 gap-2">
@@ -341,7 +384,7 @@ export function WalletSwap({
         ))}
       </div>
 
-      <Arrow />
+      <Arrow onFlip={busy ? undefined : flip} label={`Swap ${to.symbol} for ${from.symbol} instead`} />
 
       {/* ---- what you get ---- */}
       <div className="flex items-center justify-between gap-3">
@@ -351,18 +394,19 @@ export function WalletSwap({
       <p className={`mt-3 break-all ${BIG} ${quote ? "text-ink" : "text-ink-faint"} ${quoting ? "animate-pulse" : ""}`} aria-live="polite">
         {quote ? wallet.formatAmount(quote.out, to.decimals, 4) : "0"}
       </p>
-      <p className="mt-1.5 text-sm text-ink-faint">{quote ? `$${wallet.formatAmount(quote.out, to.decimals)}` : "$0.00"}</p>
+      <p className="mt-1.5 text-sm text-ink-faint">{quote ? dollarText(to, quote.out) : "$0.00"}</p>
 
       {quote && quote.quantity > 0n ? (
         <div className="mt-4 divide-y divide-[color:var(--glass-border)] border-t border-[color:var(--glass-border)]">
-          <Detail label="Rate">
-            1 {from.symbol} = {wallet.formatAmount((quote.out * 10n ** BigInt(from.decimals)) / quote.quantity, to.decimals, 4)} {to.symbol}
-          </Detail>
+          <Detail label="Rate">{rateText(quote.quantity, quote.out)}</Detail>
           <Detail label="At least">{toText(swap.minOutFor(quote.out))}</Detail>
           {rules.data && typed !== null && quote.quantity !== typed ? (
             <Detail label="Swapping">
-              {fromText(quote.quantity, 2)}
-              <span className="block text-xs font-medium text-ink-faint">this market trades in steps of {fromText(rules.data.step, 2)}</span>
+              {fromText(quote.quantity, buying ? 4 : 2)}
+              <span className="block text-xs font-medium text-ink-faint">
+                this market trades {buying ? `${sui.symbol} ` : ""}in steps of {suiText(rules.data.step)}
+                {buying ? "; the rest stays in your wallet" : ""}
+              </span>
             </Detail>
           ) : null}
         </div>
@@ -377,7 +421,9 @@ export function WalletSwap({
       </Button>
       <p className="mt-3 text-xs leading-relaxed text-ink-faint">
         {rules.data
-          ? `Swaps start at ${fromText(rules.data.smallest, 2)} and go in steps of ${fromText(rules.data.step, 2)}. ${fromText(swap.SWAP_FEE_RESERVE, 2)} stays behind for the network fee.`
+          ? buying
+            ? `Swaps buy at least ${suiText(rules.data.smallest)}, in steps of ${suiText(rules.data.step)}. The network fee is paid in ${sui.symbol}, so the wallet needs ${suiText(swap.SWAP_FEE_RESERVE)} already.`
+            : `Swaps start at ${fromText(rules.data.smallest, 2)} and go in steps of ${fromText(rules.data.step, 2)}. ${fromText(swap.SWAP_FEE_RESERVE, 2)} stays behind for the network fee.`
           : "Loading the market…"}
       </p>
     </Card>

@@ -304,3 +304,110 @@ describe("reading what a swap did", () => {
     expect(out).toEqual({ received: 0n, paid: 0n, fee: 1_900_000n });
   });
 });
+
+describe("the swap the other way round: USDC for SUI", () => {
+  const buy = swap.flipMarket(market);
+  const usdc = (n: string) => wallet.toBaseUnits(n, 6);
+  const ENOUGH_SUI = swap.SWAP_FEE_RESERVE;
+
+  it("is the same pool with the coins changed over, and flips back", () => {
+    expect(market.side).toBe("sell");
+    expect(buy).toMatchObject({ side: "buy", poolKey: market.poolKey, from: USDC, to: SUI, deepType: market.deepType });
+    expect(swap.swapMarket(mainnet, "buy")).toEqual(buy);
+    expect(swap.flipMarket(buy)).toEqual(market);
+    // the pool counts its steps in SUI whichever way the swap goes
+    expect(swap.stepCoin(market)).toBe(SUI);
+    expect(swap.stepCoin(buy)).toBe(SUI);
+    expect(swap.swapMarket(wallet.walletConfig("testnet"), "buy")).toBeNull();
+  });
+
+  it("offers every dollar typed: the pool decides how much buys whole steps", () => {
+    expect(swap.planSwap(buy, rules, usdc("2.5"), usdc("10"), ENOUGH_SUI)).toEqual({ quantity: usdc("2.5"), offer: usdc("2.5") });
+    // all of it can go: the network fee isn't paid in dollars
+    expect(swap.planSwap(buy, rules, usdc("10"), usdc("10"), ENOUGH_SUI).offer).toBe(usdc("10"));
+  });
+
+  it("refuses nothing, more than is held, and a wallet with no SUI for the network fee", () => {
+    expect(() => swap.planSwap(buy, rules, 0n, usdc("10"), ENOUGH_SUI)).toThrow("Enter an amount");
+    expect(() => swap.planSwap(buy, rules, usdc("10.01"), usdc("10"), ENOUGH_SUI)).toThrow("You only have 10.00 USDC");
+    expect(() => swap.planSwap(buy, rules, usdc("5"), usdc("10"), ENOUGH_SUI - 1n)).toThrow(/network fee is paid in SUI.*0\.05 SUI/);
+    expect(() => swap.planSwap(buy, rules, usdc("5"), usdc("10"), 0n)).toThrow(wallet.WalletInputError);
+  });
+
+  it("fills quick amounts in whole cents, and Max is everything", () => {
+    expect(swap.quickAmount(buy, rules, usdc("10.555555"), 25n)).toBe(usdc("2.63"));
+    expect(swap.quickAmount(buy, rules, usdc("10.555555"), 50n)).toBe(usdc("5.27"));
+    expect(swap.quickAmount(buy, rules, usdc("10.555555"), 100n)).toBe(usdc("10.555555"));
+    expect(swap.quickAmount(buy, rules, 0n, 50n)).toBe(0n);
+    // selling SUI it is the old rule
+    expect(swap.quickAmount(market, rules, sui("10"), 50n)).toBe(swap.swapShare(rules, sui("10"), 50n));
+  });
+
+  it("says what the smallest swap is when the dollars buy nothing", () => {
+    expect(() => swap.checkQuote(buy, rules, { out: 0n, back: usdc("0.2") })).toThrow("That is too little: the smallest swap buys 1.00 SUI");
+    expect(() => swap.checkQuote(market, rules, { out: 0n, back: sui("0.5") })).toThrow(/won't take that amount/);
+    expect(() => swap.checkQuote(buy, rules, { out: sui("4.2"), back: 13_399n })).not.toThrow();
+  });
+
+  it("counts what the pool hands back as not spent", () => {
+    const plan = { quantity: usdc("2.5"), offer: usdc("2.5") };
+    expect(swap.spendFor(buy, plan, { out: sui("4.2"), back: 13_399n })).toBe(2_486_601n);
+    expect(swap.spendFor(market, { quantity: sui("1.4"), offer: sui("1.40035") }, { out: 827_540n, back: 0n })).toBe(sui("1.4"));
+  });
+
+  describe("its transaction", () => {
+    const db = swap.createSwapClient({} as DeepBookCompatibleClient, buy, ME);
+    const tx = swap.buildSwapTx(db, buy, ME, usdc("2.5"), sui("4.158"));
+    const data = tx.getData();
+    const commands = data.commands;
+
+    it("comes from the wallet, with the fee capped at the reserve", () => {
+      expect(data.sender).toBe(ME);
+      expect(BigInt(data.gasData.budget ?? 0)).toBe(swap.SWAP_FEE_RESERVE);
+    });
+
+    it("trades on the same pool, dollars in, with no DEEP offered", () => {
+      const call = commands.find((c) => c.$kind === "MoveCall" && c.MoveCall.function === "swap_exact_quote_for_base");
+      if (call?.$kind !== "MoveCall") throw new Error("no swap call");
+      expect(call.MoveCall.module).toBe("pool");
+      expect(call.MoveCall.typeArguments).toEqual([expect.stringMatching(/::sui::SUI$/), USDC.type]);
+      expect(commands.some((c) => c.$kind === "MoveCall" && c.MoveCall.function === "swap_exact_base_for_quote")).toBe(false);
+    });
+
+    it("clears the empty DEEP coin, checks the minimum itself, keeps the SUI and hands the unspent dollars back", () => {
+      // ... the swap, destroy_zero(DEEP), SplitCoins(minimum), MergeCoins(back), MergeCoins(SUI into the wallet's SUI), TransferObjects(unspent USDC)
+      expect(commands.map((c) => c.$kind).slice(-5)).toEqual(["MoveCall", "SplitCoins", "MergeCoins", "MergeCoins", "TransferObjects"]);
+      const [destroy, split, , keep, transfer] = commands.slice(-5);
+      if (destroy?.$kind !== "MoveCall" || split?.$kind !== "SplitCoins" || keep?.$kind !== "MergeCoins" || transfer?.$kind !== "TransferObjects") {
+        throw new Error("unexpected command shapes");
+      }
+      expect(`${destroy.MoveCall.module}::${destroy.MoveCall.function}`).toBe("coin::destroy_zero");
+      expect(destroy.MoveCall.typeArguments).toEqual([buy.deepType]);
+      // the bought SUI is the coin the minimum is taken from, and it joins the wallet's own SUI
+      expect(keep.MergeCoins.destination.$kind).toBe("GasCoin");
+      expect(keep.MergeCoins.sources).toEqual([split.SplitCoins.coin]);
+      // exactly one thing is sent to the wallet, and it isn't the SUI
+      expect(transfer.TransferObjects.objects).toHaveLength(1);
+      expect(transfer.TransferObjects.objects[0]).not.toEqual(split.SplitCoins.coin);
+    });
+
+    it("can't be built without a minimum, or for nothing", () => {
+      expect(() => swap.buildSwapTx(db, buy, ME, usdc("2.5"), 0n)).toThrow(/minimum/);
+      expect(() => swap.buildSwapTx(db, buy, ME, 0n, 1n)).toThrow(wallet.WalletInputError);
+    });
+  });
+
+  it("reads what it did: the network fee comes out of the SUI received, not the dollars paid", () => {
+    const out = swap.readSwapOutcome(
+      buy,
+      ME,
+      [
+        { coinType: "0x2::sui::SUI", address: ME, amount: "4198100000" }, // 4.2 SUI bought - 0.0019 SUI fee
+        { coinType: USDC.type, address: ME, amount: "-2486601" },
+        { coinType: USDC.type, address: "0x" + "b".repeat(64), amount: "2486601" },
+      ],
+      { computationCost: "100000", storageCost: "3000000", storageRebate: "1200000" },
+    );
+    expect(out).toEqual({ received: sui("4.2"), paid: 2_486_601n, fee: 1_900_000n });
+  });
+});
