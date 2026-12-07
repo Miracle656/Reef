@@ -173,7 +173,11 @@ export function WalletSwap({
     const wait = setTimeout(async () => {
       try {
         const q = await estimate(market, address, typed!, held, heldSui, rules.data!);
-        if (seq.current === mine) setQuote(q);
+        if (seq.current === mine) {
+          setQuote(q);
+          // The price is shown either way; what the wallet is missing only holds the button back.
+          if (q.blocked) setProblem({ text: q.blocked, blocks: true });
+        }
       } catch (e) {
         if (seq.current === mine) setProblem({ text: swapErrorMessage(e), blocks: e instanceof wallet.WalletInputError });
       } finally {

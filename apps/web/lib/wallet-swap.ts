@@ -68,6 +68,8 @@ export interface SwapEstimate {
   quantity: bigint;
   /** what comes out, in base units of the coin bought */
   out: bigint;
+  /** why this wallet can't make the swap it is being shown the price of (not enough of the coin, or no SUI for the network fee), or null */
+  blocked: string | null;
 }
 
 export function useWalletSwap() {
@@ -76,14 +78,27 @@ export function useWalletSwap() {
   /**
    * Ask the market what the typed `amount` would fetch. Moves nothing and needs
    * no signature; it is what fills in the "you get" side while someone types.
-   * Throws a WalletInputError when the amount can't be swapped from `held`.
+   * The price is fetched whatever the wallet holds: someone with too little
+   * still sees what the amount would fetch, and `blocked` says what is missing.
+   * Throws a WalletInputError only when the market itself can't trade the
+   * amount (under its minimum).
    */
   const estimate = useCallback(async (market: swap.SwapMarket, sender: string, amount: bigint, held: bigint, heldSui: bigint, rules: swap.SwapRules): Promise<SwapEstimate> => {
     if (!walletClient) throw new Error("Swapping isn't available here");
-    const plan = swap.planSwap(market, rules, amount, held, heldSui);
+    // First as if the wallet held anything: only the market's own rules (its minimum and its steps) can refuse.
+    const plenty = 1n << 100n;
+    const plan = swap.planSwap(market, rules, amount, plenty, plenty);
     const quote = await swap.quoteSwap(swap.createSwapClient(walletClient, market, sender), market, plan.offer);
     swap.checkQuote(market, rules, quote);
-    return { quantity: swap.spendFor(market, plan, quote), out: quote.out };
+    // Then against what the wallet really holds.
+    let blocked: string | null = null;
+    try {
+      swap.planSwap(market, rules, amount, held, heldSui);
+    } catch (e) {
+      if (!(e instanceof wallet.WalletInputError)) throw e;
+      blocked = e.message;
+    }
+    return { quantity: swap.spendFor(market, plan, quote), out: quote.out, blocked };
   }, []);
 
   /**
