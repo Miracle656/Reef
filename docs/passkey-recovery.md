@@ -77,3 +77,46 @@ Adding the passkey is the safety net this PR ships. The sign-in flow that
 2. Sign in with a **new** Google account, which gives zkLogin address `Y`.
 3. The passkey signs **as X**: `buildAddAliasTx(X, Y)`, optionally rotating out the lost zkLogin address with `buildRotateAliasTx`. This is proven by steps 3 and 6 above.
 4. The app then needs an "acting as" identity. When the signed-in Enoki address `Y` is an alias of `X`, `useSocialAccount()` returns `X`, and gasless txs use `sender = X` while `Y` signs. The self-run sponsor already handles this (step 3). Whether Enoki sponsors `sender ≠ signer` is the open question that step 3b answers.
+
+## Quantum-safe keys in the alias set (rehearsed on devnet, 2026-12-09)
+
+The alias set takes any address, so the same plumbing that adds a backup
+passkey can hand an account to a quantum-safe key later. Sui's key type for
+that is ML-DSA-65 (`MLDSA65Keypair`, in `@mysten/sui` since 2.36). On
+2026-12-09 it was on for devnet and testnet and **off on mainnet** (it arrives
+with protocol 145), so nothing here is a mainnet feature yet.
+
+`pnpm --filter @umbra/indexer pq:rehearsal` runs the whole hand-over with
+throwaway keys. `account` is a software passkey standing in for a ReeF wallet,
+`hybrid` is a 2-of-2 multisig of that passkey and an ML-DSA-65 key, and a
+separate sponsor key pays the gas, so the account never holds SUI. Devnet,
+protocol 146:
+
+| Step | Result |
+|---|---|
+| 1. account turns aliases on, 2. adds hybrid | ✅ `{account, hybrid}` |
+| 3. **hybrid sends as account** (sponsored) | ✅ signature 5,593 B |
+| 4. hybrid signs a personal message as account | ✅ verifies; `canSignFor` allows it |
+| 5. only the ML-DSA half signs | ✅ rejected ("Insufficient weight=1 threshold=2") |
+| 6. passkey alone still sends | ✅ signature 284 B |
+| 7. hybrid removes the passkey's own address | ✅ `{hybrid}` |
+| 8. passkey alone sends | ✅ rejected ("Required Signature from … is absent") |
+| 9. hybrid still sends | ✅ |
+| 10. hybrid adds a plain ML-DSA-65 address, 11. it sends as account | ✅ signature 5,262 B |
+
+What it settles: a passkey and an ML-DSA-65 key do work together as one
+multisig member set, sponsored transactions accept it, and off-chain messages
+verify with the SDK we already have. A whole transaction stays near 6 KB, well
+under the 16 KB gasless limit.
+
+What it does not settle:
+
+- **Testnet and mainnet.** Testnet's faucet turns scripts away. Run it there
+  with `PQ_NETWORK=testnet SPONSOR_SECRET_KEY=<a throwaway key funded at faucet.sui.io>`.
+- **Where the ML-DSA key lives.** A phone or browser can't keep it inside the
+  passkey. That (a recovery phrase, or a key derived from the passkey) is the
+  open design question, and it decides how safe the hybrid really is.
+- **Step 7 is one-way.** Never remove the passkey's own address until the new
+  signer has sent a transaction as the account (step 3 before step 7).
+- ReeF's sponsors and the app's "who am I signing as" code have not been run
+  with a multisig signer.
