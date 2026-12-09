@@ -10,6 +10,7 @@
  */
 import { PasskeyKeypair, type PasskeyProvider } from "@mysten/sui/keypairs/passkey";
 import { toBase64 } from "@mysten/sui/utils";
+import { passkey } from "@umbra/core";
 import { NETWORK, PASSKEY_RP_ID } from "./config";
 
 export function passkeysSupported(): boolean {
@@ -93,7 +94,15 @@ export class ReefPasskeyProvider implements PasskeyProvider {
     return credential as Created;
   }
 
+  /** Extra WebAuthn extensions for a prompt. None here; {@link QuantumReefPasskeyProvider} asks for the secret. */
+  protected extensions(): AuthenticationExtensionsClientInputs | undefined {
+    return undefined;
+  }
+  /** Called with every answer, before it is handed back. */
+  protected answered(_credential: PublicKeyCredential): void {}
+
   async get(challenge: Uint8Array, credentialId?: Uint8Array): Promise<Asserted> {
+    const extensions = this.extensions();
     const credential = await navigator.credentials.get({
       publicKey: {
         rpId: passkeyRpId(),
@@ -101,10 +110,35 @@ export class ReefPasskeyProvider implements PasskeyProvider {
         userVerification: "required",
         timeout: PROMPT_TIMEOUT_MS,
         ...(credentialId ? { allowCredentials: [{ type: "public-key" as const, id: credentialId as BufferSource }] } : {}),
+        ...(extensions ? { extensions } : {}),
       },
     });
     if (!credential) throw new Error("No passkey answered");
+    this.answered(credential as PublicKeyCredential);
     return credential as Asserted;
+  }
+}
+
+/**
+ * The same passkey, also asked for its secret (the WebAuthn `prf` extension):
+ * what the wallet's quantum-safe key is made from (`passkey.signTransactionHybrid`
+ * in @umbra/core). Used only for a wallet that has it switched on, and for the
+ * check that asks whether a passkey can do it.
+ */
+export class QuantumReefPasskeyProvider extends ReefPasskeyProvider implements passkey.QuantumPasskeyProvider {
+  #secret: Uint8Array | null = null;
+
+  protected override extensions(): AuthenticationExtensionsClientInputs {
+    return { prf: { eval: { first: passkey.QUANTUM_KEY_INPUT as BufferSource } } };
+  }
+  protected override answered(credential: PublicKeyCredential): void {
+    const first = credential.getClientExtensionResults().prf?.results?.first;
+    this.#secret = first ? new Uint8Array(first as ArrayBuffer) : null;
+  }
+  takeSecret(): Uint8Array | null {
+    const secret = this.#secret;
+    this.#secret = null;
+    return secret;
   }
 }
 

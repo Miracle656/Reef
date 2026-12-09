@@ -93,3 +93,73 @@ export async function signTransactionHybrid(wallet: PasskeyWallet, provider: Qua
   if (!(await hybrid.verifyTransaction(bytes, signature).catch(() => false))) throw new Error("The combined signature didn't check out. Nothing was signed.");
   return { signature, hybridAddress: hybrid.toSuiAddress(), quantumPublicKey: quantum.getPublicKey().toBase64() };
 }
+
+// ---- turning it on for a wallet ---------------------------------------------
+
+/** What the one-prompt check learns about a wallet's quantum-safe key. All of it is public. */
+export interface QuantumKeyInfo {
+  /** the hybrid's address: what goes on the wallet's alias list */
+  hybridAddress: string;
+  /** the quantum-safe key's public key, base64 */
+  quantumPublicKey: string;
+}
+
+/** What the passkey signs when it is only being asked whether it can give a secret. It authorises nothing. */
+export const QUANTUM_CHECK_MESSAGE = new TextEncoder().encode("ReeF wallet check: can this passkey make a quantum-safe key? This signs nothing else.");
+
+/**
+ * Ask the wallet's passkey for its secret (one prompt) and say which hybrid
+ * address it makes. Moves nothing and changes nothing. Throws a PasskeyError
+ * with code "unsupported" when this passkey gives no secret here.
+ */
+export async function learnQuantumKey(wallet: PasskeyWallet, provider: QuantumPasskeyProvider): Promise<QuantumKeyInfo> {
+  const passkeyPublicKey = new PasskeyPublicKey(fromBase64(wallet.publicKey));
+  const { signature } = await passkeySigner(wallet, provider).signPersonalMessage(QUANTUM_CHECK_MESSAGE);
+  const secret = provider.takeSecret();
+  if (!(await passkeyPublicKey.verifyPersonalMessage(QUANTUM_CHECK_MESSAGE, signature).catch(() => false))) {
+    throw new PasskeyError("different-passkey", "That passkey doesn't belong to this wallet.");
+  }
+  if (!secret) throw new PasskeyError("unsupported", NO_SECRET.replace(" Nothing was signed.", ""));
+  const quantum = quantumKeyFromSecret(secret);
+  secret.fill(0);
+  return { hybridAddress: hybridKey(passkeyPublicKey, quantum.getPublicKey()).toSuiAddress(), quantumPublicKey: quantum.getPublicKey().toBase64() };
+}
+
+/**
+ * Where a wallet stands, read from its alias list:
+ *  - "off":   only the passkey signs (the list is off, or the hybrid isn't on it)
+ *  - "both":  the hybrid is listed and so is the passkey's own address: either signs
+ *  - "on":    the passkey's own address is off the list: only the hybrid signs
+ */
+export type QuantumStatus = "off" | "both" | "on";
+
+/** The part of an alias list this needs (`readAliasState` in ../contracts/address-alias gives it). */
+export interface AliasList {
+  owner: string;
+  enabled: boolean;
+  aliases: string[];
+}
+
+/** `hybridAddress` is what `learnQuantumKey` found on this device, or null when it was never asked here. */
+export function quantumStatus(list: AliasList, hybridAddress: string | null): QuantumStatus {
+  if (!list.enabled) return "off";
+  // The wallet's own key is refused by the network: whatever signs for it now, it isn't the passkey alone.
+  if (!list.aliases.includes(list.owner)) return "on";
+  return hybridAddress !== null && list.aliases.includes(hybridAddress) ? "both" : "off";
+}
+
+/** Whether transactions from this wallet should carry the hybrid signature. */
+export const signsWithHybrid = (status: QuantumStatus): boolean => status !== "off";
+
+/**
+ * The transactions still needed before the hybrid signs for the wallet, in
+ * order. Each is one prompt, signed by the passkey alone. (Taking the passkey's
+ * own address off the list afterwards is signed by the hybrid, so it can only
+ * happen once the hybrid really works.)
+ */
+export type QuantumStep = "enable" | "add";
+
+export function quantumStepsLeft(list: AliasList, hybridAddress: string): QuantumStep[] {
+  if (!list.enabled) return ["enable", "add"];
+  return list.aliases.includes(hybridAddress) ? [] : ["add"];
+}

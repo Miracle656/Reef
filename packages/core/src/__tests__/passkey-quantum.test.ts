@@ -93,4 +93,47 @@ describe("the quantum-safe key behind a passkey", () => {
     const impostor = { create: () => theirs.create(), get: (c: Uint8Array) => theirs.get(c), takeSecret: () => theirs.takeSecret() };
     await expect(passkey.signTransactionHybrid(wallet, impostor, await someBytes())).rejects.toMatchObject({ code: "different-passkey" });
   });
+
+  it("learns the hybrid address from one prompt that signs nothing else", async () => {
+    const provider = new SecretAuthenticator("device-secret");
+    const wallet = await passkey.createPasskey(provider);
+    const info = await passkey.learnQuantumKey(wallet, provider);
+    const signed = await passkey.signTransactionHybrid(wallet, provider, await someBytes());
+    expect(info.hybridAddress).toBe(signed.hybridAddress);
+    expect(info.quantumPublicKey).toBe(signed.quantumPublicKey);
+    await expect(passkey.learnQuantumKey(wallet, new SecretAuthenticator(null))).rejects.toBeInstanceOf(Error);
+    const none = new SecretAuthenticator(null);
+    const other = await passkey.createPasskey(none);
+    await expect(passkey.learnQuantumKey(other, none)).rejects.toMatchObject({ code: "unsupported" });
+  });
+});
+
+describe("where a wallet stands, from its alias list", () => {
+  const ME = "0x" + "1".repeat(64);
+  const HYBRID = "0x" + "2".repeat(64);
+  const OTHER = "0x" + "3".repeat(64);
+  const list = (enabled: boolean, aliases: string[]) => ({ owner: ME, enabled, aliases });
+
+  it("is off until the hybrid is listed", () => {
+    expect(passkey.quantumStatus(list(false, [ME]), HYBRID)).toBe("off");
+    expect(passkey.quantumStatus(list(true, [ME]), HYBRID)).toBe("off");
+    expect(passkey.quantumStatus(list(true, [ME, OTHER]), HYBRID)).toBe("off");
+    // Listed, but this browser never asked its passkey: it can't know that, so it signs the old way, which still works.
+    expect(passkey.quantumStatus(list(true, [ME, HYBRID]), null)).toBe("off");
+    expect(passkey.signsWithHybrid("off")).toBe(false);
+  });
+  it("is 'both' while the passkey's own address is still listed", () => {
+    expect(passkey.quantumStatus(list(true, [ME, HYBRID]), HYBRID)).toBe("both");
+    expect(passkey.signsWithHybrid("both")).toBe(true);
+  });
+  it("is on once the passkey's own address is gone, even on a browser that never asked", () => {
+    expect(passkey.quantumStatus(list(true, [HYBRID]), HYBRID)).toBe("on");
+    expect(passkey.quantumStatus(list(true, [HYBRID]), null)).toBe("on");
+    expect(passkey.signsWithHybrid("on")).toBe(true);
+  });
+  it("lists the steps still to do, in order", () => {
+    expect(passkey.quantumStepsLeft(list(false, [ME]), HYBRID)).toEqual(["enable", "add"]);
+    expect(passkey.quantumStepsLeft(list(true, [ME]), HYBRID)).toEqual(["add"]);
+    expect(passkey.quantumStepsLeft(list(true, [ME, HYBRID]), HYBRID)).toEqual([]);
+  });
 });

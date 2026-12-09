@@ -15,9 +15,17 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createSuiClient, passkey, wallet } from "@umbra/core";
 import { SIGN_IN, WALLET_NETWORK, walletConfig } from "./config";
 import { usePasskeyWallet, walletPasskeyProvider } from "./passkey-wallet";
+import { quantumPasskeyProvider, useQuantumStatus } from "./quantum";
 
 /** gRPC client for the wallet's network, or null when the app has no wallet. */
-export const walletClient = walletConfig ? createSuiClient(walletConfig) : null;
+export const walletClient = walletConfig
+  ? createSuiClient(
+      // Development only: point the wallet at another node (a devnet, to try signing with test money).
+      process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_DEV_WALLET_NODE
+        ? { ...walletConfig, fullnodeUrl: process.env.NEXT_PUBLIC_DEV_WALLET_NODE }
+        : walletConfig,
+    )
+  : null;
 
 /**
  * Whose wallet is shown: the signed-in account (the passkey wallet, or the
@@ -113,6 +121,8 @@ function useWalletSigner(): WalletSigner | null {
   const googleWallet = useWallets().find(isEnokiWallet);
   const googleAccount = googleWallet?.accounts[0];
   const passkeyWallet = usePasskeyWallet();
+  // Known before the tap, because a passkey prompt has to follow the tap at once: no reading the chain in between.
+  const quantum = useQuantumStatus(walletClient, SIGN_IN === "passkey" ? (passkeyWallet?.address ?? null) : null);
 
   return useMemo<WalletSigner | null>(() => {
     if (!WALLET_NETWORK) return null;
@@ -120,7 +130,11 @@ function useWalletSigner(): WalletSigner | null {
     if (SIGN_IN === "passkey") {
       if (!passkeyWallet) return null;
       return {
-        signTransaction: (bytes) => passkey.signTransactionWithPasskey(passkeyWallet, walletPasskeyProvider(), bytes),
+        // A wallet with its quantum-safe key switched on signs with both keys, in the same single prompt.
+        signTransaction: async (bytes) =>
+          passkey.signsWithHybrid(quantum.status)
+            ? (await passkey.signTransactionHybrid(passkeyWallet, quantumPasskeyProvider(), bytes)).signature
+            : passkey.signTransactionWithPasskey(passkeyWallet, walletPasskeyProvider(), bytes),
         signPersonalMessage: (message) => passkey.signMessageWithPasskey(passkeyWallet, walletPasskeyProvider(), message),
       };
     }
@@ -143,7 +157,7 @@ function useWalletSigner(): WalletSigner | null {
         return (await feature.signPersonalMessage({ message, account: googleAccount, chain })).signature;
       },
     };
-  }, [googleWallet, googleAccount, passkeyWallet]);
+  }, [googleWallet, googleAccount, passkeyWallet, quantum.status]);
 }
 
 /**
