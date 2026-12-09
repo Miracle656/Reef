@@ -83,8 +83,9 @@ Adding the passkey is the safety net this PR ships. The sign-in flow that
 The alias set takes any address, so the same plumbing that adds a backup
 passkey can hand an account to a quantum-safe key later. Sui's key type for
 that is ML-DSA-65 (`MLDSA65Keypair`, in `@mysten/sui` since 2.36). On
-2026-12-09 it was on for devnet and testnet and **off on mainnet** (it arrives
-with protocol 145), so nothing here is a mainnet feature yet.
+2026-12-09 it is on for devnet, testnet and, since that day's upgrade to
+protocol 145, **mainnet** too. No audit of it has been published, so ReeF
+does not offer it to users yet.
 
 `pnpm --filter @umbra/indexer pq:rehearsal` runs the whole hand-over with
 throwaway keys. `account` is a software passkey standing in for a ReeF wallet,
