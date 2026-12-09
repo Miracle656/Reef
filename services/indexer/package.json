@@ -24,6 +24,7 @@
     "sponsor:smoke": "tsx scripts/sponsor-smoke.ts",
     "alias:smoke": "tsx scripts/alias-smoke.ts",
     "pq:rehearsal": "tsx scripts/pq-rehearsal.ts",
+    "allowance:smoke": "tsx scripts/allowance-smoke.ts",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev"
