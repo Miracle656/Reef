@@ -113,6 +113,13 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
           </Card>
         ) : null}
 
+        <Row title="Quantum-safe signing" hint="A second key, made by your passkey. A preview." onClick={() => router.push("/settings/quantum")}>
+          <svg {...icon}>
+            <path d="M12 3l7 3v5.5c0 4.2-2.9 7.9-7 9.5-4.1-1.6-7-5.3-7-9.5V6l7-3z" />
+            <path d="M9 12l2.2 2.2L15 10.4" />
+          </svg>
+        </Row>
+
         <Row title={theme.dark ? "Light mode" : "Dark mode"} hint="How the wallet looks on this device" onClick={theme.toggle}>
           <svg {...icon}>
             <path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" />

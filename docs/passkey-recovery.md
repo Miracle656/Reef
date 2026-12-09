@@ -135,13 +135,14 @@ ReeF's own passkey code, against devnet: the key is the same on every prompt;
 the passkey adds the hybrid; one prompt then signs as the wallet (5.6 KB); the
 hybrid removes the passkey's own address; the passkey alone is refused.
 
-The screen is `/settings/quantum` on the web (a preview: reached by its
-address, not listed in the profile). It checks the passkey, switches the hybrid
+The screen is `/settings/quantum` on the web (a preview, listed in the profile). It checks the passkey, switches the hybrid
 on (`enable`, then `add`), and from then on `useWalletSigner` signs every wallet
 transaction with both keys. Retiring the passkey-only key, bringing it back and
 turning the whole thing off are there too. Run end to end 2026-12-10 in headless
 Chromium against devnet (`NEXT_PUBLIC_DEV_WALLET_NODE`), including an ordinary
-Send from a two-key wallet. Not yet run with a real passkey or on mainnet.
+Send from a two-key wallet. On 2026-12-09 23:24 UTC the owner switched it on for a real mainnet wallet
+with a real passkey (one made before `prf` was asked for at creation, and it
+still gave the secret), and sent a payment signed with both keys (5,583 B).
 
 Known limits:
 
