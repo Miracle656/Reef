@@ -1,0 +1,96 @@
+import { createHmac } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { PasskeyPublicKey } from "@mysten/sui/keypairs/passkey";
+import { Transaction } from "@mysten/sui/transactions";
+import { fromBase64 } from "@mysten/sui/utils";
+import { verifyTransactionSignature } from "@mysten/sui/verify";
+import * as passkey from "../passkey/index";
+import { SoftAuthenticator } from "./helpers/soft-authenticator";
+
+/** A software passkey that also gives a secret, the way a real one does with the `prf` extension: the same bytes for the same passkey and input. */
+class SecretAuthenticator extends SoftAuthenticator implements passkey.QuantumPasskeyProvider {
+  #secret: Uint8Array | null = null;
+  constructor(
+    private readonly prfKey: string | null,
+    origin?: string,
+  ) {
+    super(origin);
+  }
+  override async get(challenge: Uint8Array, credentialId?: Uint8Array) {
+    const out = await super.get(challenge, credentialId);
+    this.#secret = this.prfKey === null ? null : new Uint8Array(createHmac("sha256", this.prfKey).update(passkey.QUANTUM_KEY_INPUT).digest());
+    return out;
+  }
+  takeSecret() {
+    const s = this.#secret;
+    this.#secret = null;
+    return s;
+  }
+}
+
+const A = "0x" + "a".repeat(64);
+async function someBytes(n = 1) {
+  const tx = new Transaction();
+  tx.setSender(A);
+  tx.setGasPrice(1000);
+  tx.setGasBudget(1_000_000);
+  tx.setGasPayment([{ objectId: "0x" + "b".repeat(64), version: String(n), digest: "11111111111111111111111111111111" }]);
+  tx.moveCall({ target: "0x2::address_alias::enable", arguments: [tx.pure.u64(n)] });
+  return tx.build();
+}
+
+describe("the quantum-safe key behind a passkey", () => {
+  it("is the same key every time, and a different one for another passkey", () => {
+    const one = new Uint8Array(32).fill(7);
+    const other = new Uint8Array(32).fill(8);
+    expect(passkey.quantumKeyFromSecret(one).toSuiAddress()).toBe(passkey.quantumKeyFromSecret(one).toSuiAddress());
+    expect(passkey.quantumKeyFromSecret(one).toSuiAddress()).not.toBe(passkey.quantumKeyFromSecret(other).toSuiAddress());
+    expect(passkey.quantumKeyFromSecret(one).getPublicKey().toRawBytes().length).toBe(1952);
+  });
+  it("refuses a secret of the wrong size", () => {
+    expect(() => passkey.quantumKeyFromSecret(new Uint8Array(16))).toThrow(passkey.PasskeyError);
+  });
+  it("never changes what the passkey is asked for", () => {
+    expect(new TextDecoder().decode(passkey.QUANTUM_KEY_INPUT)).toBe("ReeF wallet: quantum-safe signing key v1");
+  });
+
+  it("signs with both keys in one prompt, as one address that stays the same", async () => {
+    const provider = new SecretAuthenticator("device-secret");
+    const wallet = await passkey.createPasskey(provider);
+    const bytes = await someBytes(1);
+    const first = await passkey.signTransactionHybrid(wallet, provider, bytes);
+    const second = await passkey.signTransactionHybrid(wallet, provider, await someBytes(2));
+    expect(second.hybridAddress).toBe(first.hybridAddress);
+    expect(first.hybridAddress).not.toBe(wallet.address);
+
+    const hybrid = passkey.hybridKey(new PasskeyPublicKey(fromBase64(wallet.publicKey)), passkey.quantumKeyFromSecret(new Uint8Array(createHmac("sha256", "device-secret").update(passkey.QUANTUM_KEY_INPUT).digest())).getPublicKey());
+    expect(hybrid.toSuiAddress()).toBe(first.hybridAddress);
+    expect((await verifyTransactionSignature(bytes, first.signature)).toSuiAddress()).toBe(first.hybridAddress);
+    // The signature is for those bytes only.
+    await expect(verifyTransactionSignature(await someBytes(3), first.signature)).rejects.toThrow();
+    // Both halves are in it: far larger than a passkey signature alone.
+    expect(fromBase64(first.signature).length).toBeGreaterThan(5000);
+  });
+
+  it("hands the secret over once", async () => {
+    const provider = new SecretAuthenticator("device-secret");
+    const wallet = await passkey.createPasskey(provider);
+    await passkey.signTransactionHybrid(wallet, provider, await someBytes());
+    expect(provider.takeSecret()).toBeNull();
+  });
+
+  it("says so plainly when the passkey gives no secret, and signs nothing", async () => {
+    const provider = new SecretAuthenticator(null);
+    const wallet = await passkey.createPasskey(provider);
+    await expect(passkey.signTransactionHybrid(wallet, provider, await someBytes())).rejects.toMatchObject({ code: "unsupported" });
+  });
+
+  it("refuses a passkey that isn't this wallet's", async () => {
+    const mine = new SecretAuthenticator("a");
+    const wallet = await passkey.createPasskey(mine);
+    const theirs = new SecretAuthenticator("b");
+    await passkey.createPasskey(theirs);
+    const impostor = { create: () => theirs.create(), get: (c: Uint8Array) => theirs.get(c), takeSecret: () => theirs.takeSecret() };
+    await expect(passkey.signTransactionHybrid(wallet, impostor, await someBytes())).rejects.toMatchObject({ code: "different-passkey" });
+  });
+});

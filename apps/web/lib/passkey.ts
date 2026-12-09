@@ -82,6 +82,11 @@ export class ReefPasskeyProvider implements PasskeyProvider {
           userVerification: "required",
         },
         timeout: PROMPT_TIMEOUT_MS,
+        // Ask for the passkey to be able to give a secret later (`prf`). Nothing uses it yet; it is
+        // what a quantum-safe key for this wallet would be made from (`passkey.signTransactionHybrid`
+        // in @umbra/core), and some passkey stores only give it when it was asked for at creation.
+        // A store that doesn't know the extension ignores it.
+        extensions: { prf: {} },
       },
     });
     if (!credential) throw new Error("No passkey was made");

@@ -114,10 +114,37 @@ What it does not settle:
 
 - **Testnet and mainnet.** Testnet's faucet turns scripts away. Run it there
   with `PQ_NETWORK=testnet SPONSOR_SECRET_KEY=<a throwaway key funded at faucet.sui.io>`.
-- **Where the ML-DSA key lives.** A phone or browser can't keep it inside the
-  passkey. That (a recovery phrase, or a key derived from the passkey) is the
-  open design question, and it decides how safe the hybrid really is.
+- **Where the ML-DSA key lives.** Decided 2026-12-09: behind the passkey. See
+  the next section.
 - **Step 7 is one-way.** Never remove the passkey's own address until the new
   signer has sent a transaction as the account (step 3 before step 7).
 - ReeF's sponsors and the app's "who am I signing as" code have not been run
   with a multisig signer.
+
+## The quantum-safe key comes from the passkey itself (`prf`)
+
+A passkey can't hold an ML-DSA key, but it can give a secret while it signs
+(the WebAuthn `prf` extension): 32 bytes, the same every time, only from this
+passkey and only after Face ID or a fingerprint. `packages/core/src/passkey/quantum.ts`
+uses those bytes as the ML-DSA-65 seed, so **one prompt** gives the passkey
+signature and the quantum-safe one, combined as the 2-of-2 hybrid
+(`signTransactionHybrid`). Nothing is stored and there is no phrase.
+
+Proven 2026-12-09 in headless Chromium with its virtual authenticator, through
+ReeF's own passkey code, against devnet: the key is the same on every prompt;
+the passkey adds the hybrid; one prompt then signs as the wallet (5.6 KB); the
+hybrid removes the passkey's own address; the passkey alone is refused.
+
+Not built: any screen. No wallet can turn this on yet.
+
+Known limits:
+
+- **Old passkeys may not give a secret.** Chromium's authenticator gave none
+  for a passkey made without `prf` asked for at creation. Since 2026-12-09 the
+  web app asks at creation. Whether iCloud Keychain and Google Password Manager
+  give one for ReeF passkeys made earlier has to be tried on a real phone, on
+  intodreef.xyz.
+- **It is not a backup.** Both keys come from the one passkey.
+- **The key is in the page's memory while it signs**, unlike the passkey's own
+  key, which never leaves the device's secure store.
+- The phone app's passkey code does not ask for the secret yet.

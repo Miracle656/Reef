@@ -292,3 +292,6 @@ export function describePasskeyError(e: unknown, step: PasskeyStep): { code: Pas
       return { code: "failed", message: "The passkey step didn't work. Try again." };
   }
 }
+
+// the quantum-safe key behind the passkey (PRF), and the hybrid of the two
+export * from "./quantum";
