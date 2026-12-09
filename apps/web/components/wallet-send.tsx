@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { wallet } from "@umbra/core";
 import { sendErrorMessage, useWalletSend, walletClient, type PreparedSend } from "@/lib/wallet";
 import { toast } from "./toaster";
+import { WalletDone } from "./wallet-done";
 import { Bone } from "./skeleton";
 import { Button, Card, Input, Spinner } from "./ui";
 
@@ -135,31 +136,17 @@ export function WalletSend({
   }
 
   if (step.name === "done") {
+    const sent = amountText(step.prepared.coin, step.prepared.amount);
+    const who = toName ?? `${step.prepared.recipient.slice(0, 6)}…${step.prepared.recipient.slice(-4)}`;
     return (
-      <Card className="p-5">
-        <div className="flex items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#16c784] text-white">
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20 6 9 17l-5-5" />
-            </svg>
-          </span>
-          <div>
-            <h2 className="text-lg font-bold">Sent {amountText(step.prepared.coin, step.prepared.amount)}</h2>
-            <p className="font-mono text-xs text-ink-faint">to {toName ? `${toName} (` : ""}{step.prepared.recipient.slice(0, 10)}…{step.prepared.recipient.slice(-6)}{toName ? ")" : ""}</p>
-          </div>
-        </div>
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <Button onClick={reset}>Done</Button>
-          <a
-            href={wallet.explorerTxUrl(config.network, step.digest)}
-            target="_blank"
-            rel="noreferrer"
-            className="text-sm font-medium text-accent hover:underline"
-          >
-            View receipt
-          </a>
-        </div>
-      </Card>
+      <WalletDone
+        title={`Sent ${sent}`}
+        detail={<span className="font-mono text-xs">to {toName ? `${toName} (` : ""}{step.prepared.recipient.slice(0, 10)}…{step.prepared.recipient.slice(-6)}{toName ? ")" : ""}</span>}
+        justNow={`Sent ${sent} to ${who} just now`}
+        receiptUrl={wallet.explorerTxUrl(config.network, step.digest)}
+        again="Send again"
+        onAgain={reset}
+      />
     );
   }
 

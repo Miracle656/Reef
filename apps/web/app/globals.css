@@ -310,7 +310,39 @@ select {
 }
 .reef-fade { animation: reef-fade-in 0.25s ease both; }
 
+/* A number whose digits roll (components/rolling.tsx): each place is a wheel of 0-9 and a dot. */
+.reef-roll { font-variant-numeric: tabular-nums; }
+.reef-roll-cell {
+  display: inline-block;
+  height: 1.1em;
+  line-height: 1.1em;
+  overflow: hidden;
+  text-align: center;
+}
+.reef-roll-wheel {
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.reef-roll-wheel > span { height: 1.1em; }
+/* The tick at the end of a money action (components/wallet-done.tsx): the disc lands, then the tick draws. */
+@keyframes reef-tick-pop {
+  0% { transform: scale(0.4); opacity: 0; }
+  60% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); }
+}
+@keyframes reef-tick-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+.reef-tick { animation: reef-tick-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.reef-tick path { stroke-dasharray: 1; animation: reef-tick-draw 0.35s ease-out 0.28s both; }
+
 @media (prefers-reduced-motion: reduce) {
+  .reef-roll-wheel { transition: none; }
+  .reef-tick,
+  .reef-tick path { animation: none !important; stroke-dashoffset: 0; }
   .reef-tide,
   .reef-rise,
   .reef-sheet,

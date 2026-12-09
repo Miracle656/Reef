@@ -12,7 +12,9 @@ import { ReefMark } from "@/components/reef-mark";
 import { PageSkeleton, RowsSkeleton } from "@/components/skeleton";
 import { Badge, Card } from "@/components/ui";
 import { WalletActivity } from "@/components/wallet-activity";
-import { Spark, Waves, useCountUp, useSuiDay } from "@/components/wallet-home";
+import { RollingText, dotted, zeroed } from "@/components/rolling";
+import { takeJustNow } from "@/components/wallet-done";
+import { Spark, Waves, useSuiDay } from "@/components/wallet-home";
 import { useCashoutInfo } from "@/lib/cashout";
 import { useTheme } from "@/lib/theme";
 import { walletConfig } from "@/lib/config";
@@ -20,6 +22,7 @@ import { useUsdPrices, useWalletBalances, useWalletOwner } from "@/lib/wallet";
 import type { WalletPanel } from "@/lib/wallet-nav";
 
 const HIDE_KEY = "reef:wallet:hide-balance";
+const LAST_KEY = "reef:wallet:last-total";
 
 const stroke = { fill: "none", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round" } as const;
 function ArrowDown() {
@@ -94,7 +97,30 @@ export default function WalletPage() {
   const suiDay = useSuiDay(Boolean(address));
   // Hooks run on every render, so the count-up is asked before any early return.
   const total = balances.data && walletConfig ? wallet.walletValue(balances.data, prices.data).total : null;
-  const counted = useCountUp(total);
+  // What the balance read the last time this page showed it, so a change made elsewhere (a send, a swap)
+  // is seen happening on the way back; and the line that says what that change was.
+  const [lastShown, setLastShown] = useState<string | null>(null);
+  const [justNow, setJustNow] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      setLastShown(sessionStorage.getItem(LAST_KEY));
+    } catch {
+      /* no storage: the balance rolls up from zero */
+    }
+    const line = takeJustNow();
+    if (!line) return;
+    setJustNow(line);
+    const gone = setTimeout(() => setJustNow(null), 9000);
+    return () => clearTimeout(gone);
+  }, []);
+  useEffect(() => {
+    if (total === null || !address) return;
+    try {
+      sessionStorage.setItem(LAST_KEY, `${address}:${wallet.formatAmount(total, 6)}`);
+    } catch {
+      /* nothing to remember it in */
+    }
+  }, [total, address]);
 
   if (!walletConfig) {
     return (
@@ -128,7 +154,11 @@ export default function WalletPage() {
       return !h;
     });
   };
-  const [whole, cents] = value ? wallet.formatAmount(counted ?? value.total, 6).split(".") : ["—", undefined];
+  const shownTotal = value ? wallet.formatAmount(value.total, 6) : null;
+  // Roll from what this wallet's balance last read here, or from zero the first time.
+  const before = lastShown?.startsWith(`${address}:`) ? lastShown.slice(address!.length + 1) : null;
+  const [whole, cents] = shownTotal ? shownTotal.split(".") : ["—", undefined];
+  const [wholeFrom, centsFrom] = (before ?? (shownTotal ? zeroed(shownTotal) : "")).split(".");
   const mask = (text: string) => (hidden ? "••••" : text);
 
   if (!mounted || !address) {
@@ -196,9 +226,27 @@ export default function WalletPage() {
           <p className="relative mt-8 font-mono text-[11px] font-bold uppercase tracking-[0.22em] opacity-80">{test ? "Test money · available" : "Available to spend"}</p>
           <p className="relative mt-2 flex items-start font-black leading-[0.9] tracking-[-0.04em]" aria-label={hidden ? "Balance hidden" : undefined}>
             <span className="mt-2 text-[30px] opacity-90">$</span>
-            <span className="text-[84px]">{hidden ? "•••" : whole}</span>
-            {!hidden && cents ? <span className="mt-2 text-[30px] opacity-90">.{cents}</span> : null}
+            {value ? (
+              <RollingText key={address} className="text-[84px]" text={hidden ? dotted(whole!) : whole!} from={hidden ? undefined : wholeFrom || undefined} />
+            ) : (
+              <span className="text-[84px]">—</span>
+            )}
+            {value && cents ? (
+              <span className="mt-2 flex text-[30px] opacity-90">
+                .<RollingText key={address} text={hidden ? dotted(cents) : cents} from={hidden ? undefined : centsFrom || undefined} />
+              </span>
+            ) : null}
           </p>
+          {justNow ? (
+            <p role="status" className="reef-rise relative mt-3 inline-flex items-center gap-2 rounded-full bg-white/15 py-1.5 pl-2 pr-3.5 text-[13px] font-semibold backdrop-blur-md">
+              <span className="grid h-5 w-5 place-items-center rounded-full bg-[#16c784]">
+                <svg className="h-3 w-3" viewBox="0 0 24 24" {...stroke} strokeWidth="3.4" aria-hidden>
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+              </span>
+              {justNow}
+            </p>
+          ) : null}
           {value && Object.keys(value.priced).length > 0 && !hidden ? (
             <p className="relative mt-3 text-[13px] opacity-90">
               {value.dollars > 0n ? `$${wallet.formatAmount(value.dollars, 6)} in dollars, plus your ` : "Your "}

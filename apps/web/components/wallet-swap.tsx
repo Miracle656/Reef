@@ -6,6 +6,7 @@ import { swap, wallet } from "@umbra/core";
 import { swapErrorMessage, swapMarket, useSwapRules, useWalletSwap, type PreparedSwap, type SwapEstimate } from "@/lib/wallet-swap";
 import { CoinIcon } from "./coin-icon";
 import { toast } from "./toaster";
+import { WalletDone } from "./wallet-done";
 import { Button, Card, Spinner } from "./ui";
 
 type Step =
@@ -261,29 +262,16 @@ export function WalletSwap({
   }
 
   if (step.name === "done") {
+    const got = `${step.exact ? "" : "about "}${toText(step.received)}`;
     return (
-      <Card className="p-5">
-        <div className="flex items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#16c784] text-white">
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20 6 9 17l-5-5" />
-            </svg>
-          </span>
-          <div>
-            <h2 className="text-lg font-bold">
-              You got {step.exact ? "" : "about "}
-              {toText(step.received)}
-            </h2>
-            <p className="text-sm text-ink-soft">It is in this wallet now.</p>
-          </div>
-        </div>
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <Button onClick={reset}>Done</Button>
-          <a href={wallet.explorerTxUrl(config.network, step.digest)} target="_blank" rel="noreferrer" className="text-sm font-medium text-accent hover:underline">
-            View receipt
-          </a>
-        </div>
-      </Card>
+      <WalletDone
+        title={`You got ${got}`}
+        detail="It is in this wallet now."
+        justNow={`Swapped for ${got} just now`}
+        receiptUrl={wallet.explorerTxUrl(config.network, step.digest)}
+        again="Swap again"
+        onAgain={reset}
+      />
     );
   }
 
