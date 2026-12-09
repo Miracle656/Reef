@@ -287,3 +287,52 @@ describe("used this app", () => {
     await expect(check(APP, A)).rejects.toThrow("busy");
   });
 });
+
+describe("what an app may never ask the wallet to sign", async () => {
+  const { Transaction } = await import("@mysten/sui/transactions");
+  const call = (target: string) => {
+    const tx = new Transaction();
+    tx.moveCall({ target });
+    return tx;
+  };
+  const viaJson = async (tx: InstanceType<typeof Transaction>) => Transaction.from(await tx.toJSON());
+
+  it("refuses a spending allowance over the wallet, however the package is written", async () => {
+    for (const target of ["0x2::allowance::new", `0x${"0".repeat(63)}2::allowance::new`, "0x2::allowance::propose_for_app", "0x2::allowance::issue", "0x2::allowance::something_new"]) {
+      expect(apps.refusedAppCall(await viaJson(call(target))), target).toMatch(/spending allowance/);
+    }
+  });
+  it("refuses any change to who signs for the wallet", async () => {
+    for (const fn of ["enable", "add", "remove", "replace_all"]) {
+      expect(apps.refusedAppCall(await viaJson(call(`0x2::address_alias::${fn}`))), fn).toMatch(/which keys sign/);
+    }
+  });
+  it("finds it among ordinary steps", async () => {
+    const tx = new Transaction();
+    const [coin] = tx.splitCoins(tx.gas, [1]);
+    tx.transferObjects([coin], A);
+    tx.moveCall({ target: `${B}::game::play` });
+    tx.moveCall({ target: "0x2::allowance::new" });
+    expect(apps.refusedAppCall(await viaJson(tx))).not.toBeNull();
+  });
+  it("lets through spending and ending an allowance, and everything else", async () => {
+    for (const target of ["0x2::allowance::balance_spend", "0x2::allowance::revoke", "0x2::coin::send_funds", `${B}::allowance::new`, `${B}::address_alias::add`]) {
+      expect(apps.refusedAppCall(await viaJson(call(target))), target).toBeNull();
+    }
+  });
+  it("is refused before anything is tried on the network", async () => {
+    const reach = () => {
+      throw new Error("the network was reached");
+    };
+    const attempt = apps.prepareAppTransaction({
+      transaction: await call("0x2::allowance::new").toJSON(),
+      chain: "sui:mainnet",
+      networks: ["mainnet"],
+      address: A,
+      execute: true,
+      clientFor: reach,
+      explain: String,
+    });
+    await expect(attempt).rejects.toMatchObject({ code: "invalid_request", message: expect.stringMatching(/spending allowance/) });
+  });
+});

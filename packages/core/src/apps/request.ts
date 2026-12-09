@@ -8,6 +8,9 @@
  *  - Someone else may pay the fee (a sponsored transaction), but then it must
  *    arrive complete and can only be signed, never sent, by ReeF.
  *  - A transaction the network refuses when tried out is never offered.
+ *  - A transaction that hands out standing power over the wallet (a spending
+ *    allowance, another key that may sign as the account) is refused: it moves
+ *    no coins when it is signed, so trying it out shows nothing leaving.
  */
 import { Transaction } from "@mysten/sui/transactions";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
@@ -70,6 +73,32 @@ export interface PrepareAppTxInput {
   explain: (e: unknown) => string;
 }
 
+const FRAMEWORK = normalizeSuiAddress("0x2");
+/** The only things in `0x2::allowance` an app may ask for: spending an allowance someone gave this wallet, and ending one. */
+const ALLOWANCE_OK = new Set(["balance_spend", "app_balance_spend", "revoke"]);
+
+/**
+ * Why ReeF won't sign `tx` for an app whatever trying it out says, or null.
+ *
+ * `0x2::allowance::new` lets a named address pull money from this wallet later,
+ * with no further signature. `0x2::address_alias::*` decides which keys may sign
+ * as this address at all. Both are `entry` functions, so they can only appear as
+ * top-level steps, which is what is checked here; neither moves a coin when it
+ * is signed, so the usual "what leaves your wallet" would read as harmless.
+ * Until ReeF has its own screens for these, an app can't ask for them.
+ */
+export function refusedAppCall(tx: Transaction): string | null {
+  for (const c of tx.getData().commands) {
+    const call = (c as { MoveCall?: { package: string; module: string; function: string } }).MoveCall;
+    if (!call || normalizeSuiAddress(call.package) !== FRAMEWORK) continue;
+    if (call.module === "address_alias") return "Apps can't change which keys sign for your wallet. Nothing was signed.";
+    if (call.module === "allowance" && !ALLOWANCE_OK.has(call.function)) {
+      return "Apps can't set up a spending allowance on your wallet. Nothing was signed.";
+    }
+  }
+  return null;
+}
+
 /** Build the app's transaction for this wallet and try it out on the network. */
 export async function prepareAppTransaction(input: PrepareAppTxInput): Promise<PreparedAppTx> {
   const { address, execute } = input;
@@ -87,6 +116,8 @@ export async function prepareAppTransaction(input: PrepareAppTxInput): Promise<P
   if (data.sender && normalizeSuiAddress(data.sender) !== normalizeSuiAddress(address)) {
     throw new AppRequestError("invalid_request", "The transaction is for a different address.");
   }
+  const refused = refusedAppCall(tx);
+  if (refused) throw new AppRequestError("invalid_request", refused);
   // Someone else paying the fee: their signature is over these exact bytes, so nothing may be
   // filled in here, and only they can send it.
   const sponsored = Boolean(data.gasData.owner && normalizeSuiAddress(data.gasData.owner) !== normalizeSuiAddress(address));
