@@ -96,12 +96,18 @@ export function Sheet({ open, onClose, label, children }: { open: boolean; onClo
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // The page behind stays where it is while the sheet is up.
+    const was = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = was;
+    };
   }, [open, onClose]);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center" role="dialog" aria-modal="true" aria-label={label}>
-      <button type="button" aria-label="Close" onClick={onClose} className="reef-fade absolute inset-0 cursor-default bg-black/55 backdrop-blur-sm" />
+      <button type="button" aria-label="Close" onClick={onClose} className="reef-fade absolute inset-0 cursor-default bg-black/45 backdrop-blur-md" />
       <div className="reef-sheet relative max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-[32px] bg-background px-3 pb-8 pt-2 shadow-[0_-20px_60px_rgba(0,0,0,0.35)] md:rounded-[32px] md:pb-3">
         <div className="sticky top-0 z-10 -mx-3 mb-1 flex items-center justify-center bg-[color:color-mix(in_srgb,var(--background)_88%,transparent)] px-3 pb-2 pt-1 backdrop-blur-md">
           <span aria-hidden className="h-1.5 w-11 rounded-full bg-[color:color-mix(in_srgb,var(--ink)_22%,transparent)]" />

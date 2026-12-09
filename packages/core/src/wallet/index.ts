@@ -216,6 +216,43 @@ export function parseRecipient(value: string): string {
   return normalizeSuiAddress(v);
 }
 
+/** What to say about an address while it is being typed, before anything is looked up. */
+export type RecipientHint =
+  | { state: "ok"; address: string }
+  /** not wrong yet: the start of an address, with how far along it is */
+  | { state: "typing"; text: string }
+  | { state: "problem"; text: string };
+
+/**
+ * A read of what is in "To" as it is typed: fine, on its way, or wrong and why.
+ * Null for nothing typed and for a .sui name, which is looked up on the network
+ * instead. This only helps the person typing; {@link parseRecipient} still
+ * decides what may be sent to.
+ */
+export function recipientHint(value: string): RecipientHint | null {
+  const v = value.trim();
+  if (!v || looksLikeName(v)) return null;
+  if (!/^0x/i.test(v)) {
+    return { state: "problem", text: "A Sui address starts with 0x. You can also type a .sui name." };
+  }
+  const body = v.slice(2);
+  if (/[^0-9a-fA-F]/.test(body)) {
+    return { state: "problem", text: "An address only has the digits 0-9 and the letters a-f. Check for a stray character." };
+  }
+  if (body.length === 40) {
+    return { state: "problem", text: "This is an Ethereum-style address (40 characters). A Sui address has 64, so money sent here would not arrive." };
+  }
+  if (body.length < 64) return { state: "typing", text: `${body.length} of 64 characters` };
+  if (body.length > 64) {
+    return { state: "problem", text: `Too long by ${body.length - 64}. A Sui address is 0x followed by 64 characters.` };
+  }
+  try {
+    return { state: "ok", address: parseRecipient(v) };
+  } catch {
+    return { state: "problem", text: "That isn't a valid Sui address." };
+  }
+}
+
 /** Who a payment is going to: the address, and the name that was typed for it if one was. */
 export interface Recipient {
   address: string;

@@ -278,3 +278,30 @@ describe("what a scanned QR code puts in To", () => {
     }
   });
 });
+
+describe("recipientHint", () => {
+  const full = "0x" + "ab".repeat(32);
+  it("says nothing for an empty field or a name", () => {
+    expect(wallet.recipientHint("  ")).toBeNull();
+    expect(wallet.recipientHint("alice.sui")).toBeNull();
+    expect(wallet.recipientHint("@alice")).toBeNull();
+  });
+  it("accepts a full address and normalizes it", () => {
+    expect(wallet.recipientHint(` 0x${"AB".repeat(32)} `)).toEqual({ state: "ok", address: full });
+  });
+  it("counts along while an address is being typed", () => {
+    expect(wallet.recipientHint("0x")).toEqual({ state: "typing", text: "0 of 64 characters" });
+    expect(wallet.recipientHint("0xabc")).toEqual({ state: "typing", text: "3 of 64 characters" });
+  });
+  it("names what is wrong", () => {
+    expect(wallet.recipientHint("abcdef")?.state).toBe("problem");
+    expect(wallet.recipientHint("0xzz")?.state).toBe("problem");
+    expect(wallet.recipientHint("0x" + "a".repeat(40))).toMatchObject({ state: "problem", text: expect.stringContaining("Ethereum") });
+    expect(wallet.recipientHint(full + "ab")).toMatchObject({ state: "problem", text: expect.stringContaining("Too long by 2") });
+  });
+  it("never passes what parseRecipient would refuse", () => {
+    for (const v of ["0x1", "0x" + "a".repeat(63), "0x" + "g".repeat(64), full + "0", "1x" + "a".repeat(64)]) {
+      expect(wallet.recipientHint(v)?.state, v).not.toBe("ok");
+    }
+  });
+});

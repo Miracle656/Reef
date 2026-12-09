@@ -5,7 +5,6 @@ import Link from "next/link";
 import { swap, wallet } from "@umbra/core";
 import { swapErrorMessage, swapMarket, useSwapRules, useWalletSwap, type PreparedSwap, type SwapEstimate } from "@/lib/wallet-swap";
 import { CoinIcon } from "./coin-icon";
-import { toast } from "./toaster";
 import { WalletDone } from "./wallet-done";
 import { Button, Card, Spinner } from "./ui";
 
@@ -247,7 +246,6 @@ export function WalletSwap({
       // What really happened if the network told us; otherwise what was reviewed.
       const received = outcome && outcome.received > 0n ? outcome.received : prepared.received;
       setStep({ name: "done", received, exact: Boolean(outcome && outcome.received > 0n), digest });
-      toast(`Swapped for ${toText(received)} ✓`);
     } catch (e) {
       setError(swapErrorMessage(e));
     } finally {

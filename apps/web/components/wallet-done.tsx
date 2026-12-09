@@ -1,5 +1,6 @@
 "use client";
 
+import { createContext, useContext } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card } from "./ui";
 
@@ -28,6 +29,12 @@ export function takeJustNow(): string | null {
 }
 
 /**
+ * Set by whatever holds the action when it isn't a page of its own (the sheet
+ * on the wallet home): called with the "just now" line when Done is tapped.
+ */
+export const WalletDoneContext = createContext<((justNow: string) => void) | null>(null);
+
+/**
  * The end of a money action: a tick that draws itself, what happened in one
  * line, and the way back. "Done" returns to the wallet home, where the balance
  * is seen moving to its new value with `justNow` beside it.
@@ -50,6 +57,7 @@ export function WalletDone({
   onAgain: () => void;
 }) {
   const router = useRouter();
+  const inSheet = useContext(WalletDoneContext);
   return (
     <Card className="p-6 text-center">
       <span className="reef-tick mx-auto grid h-16 w-16 place-items-center rounded-full bg-[#16c784] text-white">
@@ -70,6 +78,7 @@ export function WalletDone({
           size="lg"
           className="w-full"
           onClick={() => {
+            if (inSheet) return inSheet(justNow);
             noteJustNow(justNow);
             router.push(`/wallet${window.location.search}`);
           }}

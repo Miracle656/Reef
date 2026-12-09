@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { wallet } from "@umbra/core";
@@ -13,8 +13,9 @@ import { PageSkeleton, RowsSkeleton } from "@/components/skeleton";
 import { Badge, Card } from "@/components/ui";
 import { WalletActivity } from "@/components/wallet-activity";
 import { RollingText, dotted, zeroed } from "@/components/rolling";
-import { takeJustNow } from "@/components/wallet-done";
-import { Spark, Waves, useSuiDay } from "@/components/wallet-home";
+import { WalletActionBody } from "@/components/wallet-action";
+import { WalletDoneContext, takeJustNow } from "@/components/wallet-done";
+import { Sheet, Spark, Waves, useSuiDay } from "@/components/wallet-home";
 import { useCashoutInfo } from "@/lib/cashout";
 import { useTheme } from "@/lib/theme";
 import { walletConfig } from "@/lib/config";
@@ -23,6 +24,11 @@ import type { WalletPanel } from "@/lib/wallet-nav";
 
 const HIDE_KEY = "reef:wallet:hide-balance";
 const LAST_KEY = "reef:wallet:last-total";
+
+/** The actions short enough to happen in a sheet over the home. Cashing out is a longer road and keeps its page. */
+type SheetAction = "send" | "receive" | "swap";
+const isSheetAction = (v: string): v is SheetAction => v === "send" || v === "receive" || v === "swap";
+const SHEET_LABEL: Record<SheetAction, string> = { send: "Send", receive: "Receive", swap: "Swap" };
 
 const stroke = { fill: "none", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round" } as const;
 function ArrowDown() {
@@ -101,6 +107,12 @@ export default function WalletPage() {
   // is seen happening on the way back; and the line that says what that change was.
   const [lastShown, setLastShown] = useState<string | null>(null);
   const [justNow, setJustNow] = useState<string | null>(null);
+  const justTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const showJust = useCallback((line: string) => {
+    clearTimeout(justTimer.current);
+    setJustNow(line);
+    justTimer.current = setTimeout(() => setJustNow(null), 9000);
+  }, []);
   useEffect(() => {
     try {
       setLastShown(sessionStorage.getItem(LAST_KEY));
@@ -108,11 +120,44 @@ export default function WalletPage() {
       /* no storage: the balance rolls up from zero */
     }
     const line = takeJustNow();
-    if (!line) return;
-    setJustNow(line);
-    const gone = setTimeout(() => setJustNow(null), 9000);
-    return () => clearTimeout(gone);
+    if (line) showJust(line);
+    return () => clearTimeout(justTimer.current);
+  }, [showJust]);
+
+  // Send, Receive and Swap rise as a sheet over this page. The address bar gets #send (and so on), so
+  // the back button closes the sheet and a link can open one. Each still has a page of its own.
+  const [sheet, setSheet] = useState<SheetAction | null>(null);
+  const pushed = useRef(false);
+  useEffect(() => {
+    const sync = () => {
+      const wanted = window.location.hash.slice(1);
+      setSheet(isSheetAction(wanted) ? wanted : null);
+      if (!isSheetAction(wanted)) pushed.current = false;
+    };
+    sync();
+    window.addEventListener("popstate", sync);
+    window.addEventListener("hashchange", sync);
+    return () => {
+      window.removeEventListener("popstate", sync);
+      window.removeEventListener("hashchange", sync);
+    };
   }, []);
+  const closeSheet = useCallback(() => {
+    if (pushed.current) {
+      pushed.current = false;
+      window.history.back();
+    } else {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+    setSheet(null);
+  }, []);
+  const doneInSheet = useCallback(
+    (line: string) => {
+      closeSheet();
+      showJust(line);
+    },
+    [closeSheet, showJust],
+  );
   useEffect(() => {
     if (total === null || !address) return;
     try {
@@ -180,7 +225,12 @@ export default function WalletPage() {
   }
 
   // Each action has its own page. (The development preview's ?as= rides along.)
-  const open = (action: WalletPanel) => router.push(`/wallet/${action}${viewOnly ? window.location.search : ""}`);
+  const open = (action: WalletPanel) => {
+    if (!isSheetAction(action)) return router.push(`/wallet/${action}${viewOnly ? window.location.search : ""}`);
+    window.history.pushState(null, "", `#${action}`);
+    pushed.current = true;
+    setSheet(action);
+  };
   const day = suiDay.data;
   const dayMove = day && day.length > 1 ? ((day[day.length - 1]![1] - day[0]![1]) / day[0]![1]) * 100 : null;
   const rate = cashoutOn?.rate ?? null;
@@ -403,6 +453,13 @@ export default function WalletPage() {
         </div>
       </div>
 
+      <Sheet open={sheet !== null} onClose={closeSheet} label={sheet ? SHEET_LABEL[sheet] : ""}>
+        {sheet ? (
+          <WalletDoneContext.Provider value={doneInSheet}>
+            <WalletActionBody action={sheet} address={address} viewOnly={viewOnly} />
+          </WalletDoneContext.Provider>
+        ) : null}
+      </Sheet>
     </AppShell>
   );
 }

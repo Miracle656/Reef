@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { wallet } from "@umbra/core";
 import { sendErrorMessage, useWalletSend, walletClient, type PreparedSend } from "@/lib/wallet";
-import { toast } from "./toaster";
 import { WalletDone } from "./wallet-done";
 import { Bone } from "./skeleton";
 import { Button, Card, Input, Spinner } from "./ui";
@@ -85,6 +84,17 @@ export function WalletSend({
   const selected = balances.find((b) => b.coin.symbol === symbol) ?? balances[0];
   if (!selected) return null;
   const coin = selected.coin;
+  // Read the address as it is typed, so a wrong one is caught here and not at Review.
+  const hint = wallet.recipientHint(recipient);
+  const own = hint?.state === "ok" && hint.address === wallet.parseRecipient(address);
+  const toReady = hint ? hint.state === "ok" : lookup?.state === "found";
+  let typedAmount: bigint | null = null;
+  try {
+    typedAmount = amount.trim() ? wallet.toBaseUnits(amount, coin.decimals) : null;
+  } catch {
+    typedAmount = null;
+  }
+  const amountReady = typedAmount !== null && typedAmount > 0n && typedAmount <= selected.total;
   const max = coin.gasless ? selected.total : selected.total > SUI_FEE_RESERVE ? selected.total - SUI_FEE_RESERVE : 0n;
 
   async function review() {
@@ -119,7 +129,6 @@ export function WalletSend({
     try {
       const { digest } = await send(prepared);
       setStep({ name: "done", prepared, digest });
-      toast(`Sent ${amountText(prepared.coin, prepared.amount)} ✓`);
     } catch (e) {
       setError(sendErrorMessage(e));
     } finally {
@@ -134,6 +143,18 @@ export function WalletSend({
     setError(null);
     setStep({ name: "form" });
   }
+
+  // A tap fills in an amount: round dollar sums for a dollar coin, shares of the balance otherwise.
+  const unit = 10n ** BigInt(coin.decimals);
+  const quick: { label: string; value: bigint }[] = coin.stable
+    ? [5n, 10n, 50n].filter((n) => n * unit <= max).map((n) => ({ label: `$${n}`, value: n * unit }))
+    : max > 0n
+      ? [
+          { label: "25%", value: max / 4n },
+          { label: "50%", value: max / 2n },
+        ]
+      : [];
+  if (max > 0n) quick.push({ label: "Max", value: max });
 
   if (step.name === "done") {
     const sent = amountText(step.prepared.coin, step.prepared.amount);
@@ -249,6 +270,31 @@ export function WalletSend({
         </div>
       </label>
 
+      {quick.length > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {quick.map((q) => {
+            const on = typedAmount === q.value;
+            return (
+              <button
+                key={q.label}
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  setAmount(wallet.formatUnits(q.value, coin.decimals));
+                  setError(null);
+                }}
+                className={`rounded-full px-3.5 py-1.5 text-[13px] font-bold transition-[background-color,color,transform] active:scale-95 ${on ? "bg-ink text-on-ink" : "bg-surface-muted text-ink"}`}
+              >
+                {q.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      {typedAmount !== null && typedAmount > selected.total ? (
+        <p className="mt-2 text-[13px] text-danger">You only have {amountText(coin, selected.total)}.</p>
+      ) : null}
+
       <label className="mt-4 block">
         <span className="text-xs font-semibold uppercase tracking-wide text-ink-faint">To</span>
         <span className="mt-1.5 flex gap-2">
@@ -295,6 +341,20 @@ export function WalletSend({
           }}
         />
       ) : null}
+      {hint ? (
+        <p aria-live="polite" className={`mt-2 flex items-start gap-2 text-[13px] ${hint.state === "problem" ? "text-danger" : hint.state === "ok" ? "text-ink" : "text-ink-faint"}`}>
+          {hint.state === "ok" ? (
+            <>
+              <svg className="mt-0.5 h-4 w-4 shrink-0 text-[#16c784]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M20 6 9 17l-5-5" />
+              </svg>
+              <span>{own ? "A valid Sui address. It is this wallet: you would be sending to yourself." : "A valid Sui address."}</span>
+            </>
+          ) : (
+            hint.text
+          )}
+        </p>
+      ) : null}
       {lookup ? (
         <p aria-live="polite" className={`mt-2 flex items-start gap-2 text-[13px] ${lookup.state === "problem" ? "text-danger" : lookup.state === "found" ? "text-ink" : "text-ink-faint"}`}>
           {lookup.state === "checking" ? (
@@ -326,9 +386,9 @@ export function WalletSend({
       )}
       {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
 
-      <Button className="mt-5" disabled={busy || !amount.trim() || !recipient.trim()} onClick={review}>
+      <Button size="lg" className="mt-5 w-full transition-opacity duration-300" disabled={busy || !amountReady || !toReady} onClick={review}>
         {busy ? <Spinner className="border-on-ink" /> : null}
-        {busy ? "Checking…" : "Review"}
+        {busy ? "Checking…" : amountReady ? `Review ${wallet.formatAmount(typedAmount!, coin.decimals, coin.stable ? 2 : 4)} ${coin.symbol}` : "Review"}
       </Button>
     </Card>
   );

@@ -35,9 +35,6 @@ export function WalletAction({ action }: { action: WalletPanel }) {
   useEffect(() => setMounted(true), []);
 
   const { address, viewOnly } = useWalletOwner();
-  const balances = useWalletBalances(address);
-  const prices = useUsdPrices();
-  const cashoutInfo = useCashoutInfo(address);
 
   // Nobody signed in: the wallet home deals with that.
   useEffect(() => {
@@ -57,6 +54,37 @@ export function WalletAction({ action }: { action: WalletPanel }) {
       </AppShell>
     );
   }
+
+  return (
+    <AppShell bare>
+      <div className="mx-auto max-w-xl space-y-4 pb-4">
+        <div className="relative flex h-11 items-center justify-center">
+          <Link href={`/wallet${keep}`} aria-label="Back to wallet" className="absolute left-0 grid h-11 w-11 place-items-center rounded-full border border-[color:var(--glass-border)] bg-surface text-ink">
+            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M19 12H5M11 18l-6-6 6-6" />
+            </svg>
+          </Link>
+          <h1 className="text-[17px] font-bold">{TITLE[action]}</h1>
+        </div>
+        <div className="reef-rise">
+          <WalletActionBody action={action} address={address} viewOnly={viewOnly} />
+        </div>
+      </div>
+    </AppShell>
+  );
+}
+
+/**
+ * What an action shows, without the page around it: the same form on
+ * /wallet/send and in the sheet that rises over the wallet home.
+ */
+export function WalletActionBody({ action, address, viewOnly }: { action: WalletPanel; address: string; viewOnly: boolean }) {
+  const router = useRouter();
+  const balances = useWalletBalances(address);
+  const prices = useUsdPrices();
+  const cashoutInfo = useCashoutInfo(address);
+  if (!walletConfig) return null;
+  const keep = viewOnly ? window.location.search : "";
 
   const canSwap = walletConfig.network === wallet.SWAP_NETWORK;
   const suiHeld = balances.data?.find((b) => b.coin.symbol === "SUI")?.total ?? 0n;
@@ -103,19 +131,5 @@ export function WalletAction({ action }: { action: WalletPanel }) {
     );
   }
 
-  return (
-    <AppShell bare>
-      <div className="mx-auto max-w-xl space-y-4 pb-4">
-        <div className="relative flex h-11 items-center justify-center">
-          <Link href={`/wallet${keep}`} aria-label="Back to wallet" className="absolute left-0 grid h-11 w-11 place-items-center rounded-full border border-[color:var(--glass-border)] bg-surface text-ink">
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 12H5M11 18l-6-6 6-6" />
-            </svg>
-          </Link>
-          <h1 className="text-[17px] font-bold">{TITLE[action]}</h1>
-        </div>
-        <div className="reef-rise">{body}</div>
-      </div>
-    </AppShell>
-  );
+  return <>{body}</>;
 }
