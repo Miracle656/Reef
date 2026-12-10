@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { wallet, type activity } from "@umbra/core";
@@ -154,6 +155,156 @@ export function WalletActivity({ address, config, hidden, preview }: { address: 
           <p className="px-3 py-3 text-center text-xs text-ink-faint">That is everything.</p>
         )
       ) : null}
+    </div>
+  );
+}
+
+type Filter = "all" | "in" | "out" | "swap" | "cashout";
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: "all", label: "Everything" },
+  { id: "in", label: "Received" },
+  { id: "out", label: "Sent" },
+  { id: "swap", label: "Swapped" },
+  { id: "cashout", label: "Cashed out" },
+];
+
+/**
+ * The Activity page: every payment, a card per day, with a choice of what to show.
+ * On a wide screen the choice sits beside the list; on a phone it is a row of chips above it.
+ */
+export function ActivityHistory({ address, config, hidden }: { address: string; config: wallet.WalletConfig; hidden: boolean }) {
+  const history = useActivity(address, config.network);
+  const [filter, setFilter] = useState<Filter>("all");
+  // A transaction that only cost its fee moved no money worth a line.
+  const all = (history.data?.pages ?? []).flatMap((p) => p.items).filter((i) => i.kind !== "fee");
+  const items = filter === "all" ? all : all.filter((i) => i.kind === filter);
+  const count = (f: Filter) => (f === "all" ? all.length : all.filter((i) => i.kind === f).length);
+
+  // payments grouped under the day they happened, in the order they came
+  const days: { day: string; items: activity.ActivityItem[] }[] = [];
+  for (const item of items) {
+    const day = dayOf(item.at);
+    const last = days[days.length - 1];
+    if (last && last.day === day) last.items.push(item);
+    else days.push({ day, items: [item] });
+  }
+
+  const card = "wtile rounded-[28px] border border-[color:var(--glass-border)] bg-surface";
+
+  return (
+    <div className="lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:items-start lg:gap-5">
+      <div role="radiogroup" aria-label="What to show" className={`-mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-1 lg:sticky lg:top-6 lg:mx-0 lg:mb-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:rounded-[28px] lg:border lg:border-[color:var(--glass-border)] lg:bg-surface lg:p-2`}>
+        {FILTERS.map((f) => {
+          const on = filter === f.id;
+          return (
+            <button
+              key={f.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => setFilter(f.id)}
+              className={`flex h-11 shrink-0 items-center gap-2.5 rounded-full px-4 text-[14.5px] font-bold transition-colors lg:rounded-[18px] lg:px-3 ${
+                on ? "bg-ink text-on-ink" : "border border-[color:var(--glass-border)] bg-surface text-ink hover:bg-surface-muted lg:border-transparent lg:bg-transparent"
+              }`}
+            >
+              {f.id === "all" ? null : (
+                <span className={`hidden h-7 w-7 shrink-0 place-items-center rounded-full lg:grid ${CHIP[f.id]}`}>
+                  <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d={PATH[f.id]} />
+                  </svg>
+                </span>
+              )}
+              <span className="lg:flex-1 lg:text-left">{f.label}</span>
+              {history.data ? <span className={`hidden text-[12.5px] tabular-nums lg:inline ${on ? "opacity-70" : "text-ink-faint"}`}>{count(f.id)}</span> : null}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="space-y-4">
+        {history.isLoading ? (
+          <div className={`${card} p-2`}>
+            <RowsSkeleton rows={7} />
+          </div>
+        ) : history.isError ? (
+          <p className={`${card} p-5 text-sm text-ink-soft`}>
+            Your history can&apos;t be read right now. Your money isn&apos;t affected.{" "}
+            <button type="button" className="font-semibold underline" onClick={() => history.refetch()}>
+              Try again
+            </button>
+          </p>
+        ) : days.length === 0 ? (
+          <p className={`${card} p-5 text-sm text-ink-soft`}>
+            {all.length === 0
+              ? "Nothing yet. Payments you get, send or swap will show up here."
+              : history.hasNextPage
+                ? "None of these in what is loaded so far. Show older to look further back."
+                : "None of these yet."}
+          </p>
+        ) : (
+          days.map((group) => (
+            <section key={group.day} className={`${card} reef-rise p-2`}>
+              <h2 className="flex items-baseline justify-between px-3 pb-1 pt-2.5">
+                <span className="text-[15px] font-bold">{group.day}</span>
+                <span className="text-xs text-ink-faint">
+                  {group.items.length} {group.items.length === 1 ? "payment" : "payments"}
+                </span>
+              </h2>
+              {group.items.map((item) => {
+                const [first, second] = item.changes;
+                const who = item.kind === "cashout" ? "To your bank" : item.counterparty ? `${item.kind === "in" ? "From" : "To"} ${short(item.counterparty)}` : item.kind === "swap" ? "Inside your wallet" : "";
+                const time = group.day === "Today" ? when(item.at) : timeOf(item.at);
+                return (
+                  <a
+                    key={item.digest}
+                    href={wallet.explorerTxUrl(config.network, item.digest)}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`${TITLE[item.kind]}${first ? " " + amountText(first, hidden) : ""}. Open the receipt`}
+                    className="group/row flex items-center gap-3 rounded-[20px] px-3 py-2.5 transition-colors hover:bg-[color:color-mix(in_srgb,var(--ink)_5%,transparent)]"
+                  >
+                    <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${CHIP[item.kind]}`}>
+                      <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                        <path d={PATH[item.kind]} />
+                      </svg>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[16px] font-bold leading-tight">{TITLE[item.kind]}</span>
+                      <span className="block truncate text-xs text-ink-faint">
+                        {who}
+                        <span className="sm:hidden">{who ? " · " : ""}{time}</span>
+                      </span>
+                    </span>
+                    <span className="hidden w-24 shrink-0 text-right text-[13px] text-ink-faint sm:block">{time}</span>
+                    <span className="shrink-0 text-right sm:w-[8.5rem]">
+                      {first ? <span className={`block text-[15px] font-bold leading-tight tabular-nums ${first.amount > 0n ? "text-[#16c784]" : ""}`}>{amountText(first, hidden)}</span> : null}
+                      {second ? <span className="block text-xs tabular-nums text-ink-faint">{amountText(second, hidden)}</span> : null}
+                    </span>
+                    <svg className="hidden h-4 w-4 shrink-0 text-ink-faint opacity-0 transition-opacity group-hover/row:opacity-100 sm:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d="M7 17 17 7M8 7h9v9" />
+                    </svg>
+                  </a>
+                );
+              })}
+            </section>
+          ))
+        )}
+        {all.length > 0 ? (
+          history.hasNextPage ? (
+            <button
+              type="button"
+              onClick={() => history.fetchNextPage()}
+              disabled={history.isFetchingNextPage}
+              className="mx-auto flex h-11 items-center gap-2 rounded-full border border-[color:var(--glass-border)] bg-surface px-6 text-sm font-bold disabled:opacity-60"
+            >
+              {history.isFetchingNextPage ? <Spinner /> : null}
+              {history.isFetchingNextPage ? "Loading…" : "Show older"}
+            </button>
+          ) : (
+            <p className="py-1 text-center text-xs text-ink-faint">That is everything.</p>
+          )
+        ) : null}
+      </div>
     </div>
   );
 }

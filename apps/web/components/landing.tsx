@@ -1,441 +1,579 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef } from "react";
-import { gsap } from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { useEffect, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import { appRelease } from "@/lib/app-release";
 import { PasskeySignIn } from "./passkey-sign-in";
 
-const useIso = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+/**
+ * The page people see before they have a wallet.
+ *
+ * Every picture on it is one of the app's own screens, drawn here in HTML with
+ * example amounts, so the page shows the product and never a stand-in for it.
+ * The page keeps one light look whatever the app's theme is; only the sign-in
+ * card follows the theme, because it is the app's own component.
+ */
 
 const MONO = "var(--font-space-mono), ui-monospace, monospace";
-const INK = "#15151A";
-const FAINT = "#9A9AA6";
+const ANDROID = appRelease.android;
 
-// ── content ──────────────────────────────────────────────────────────────────
-// Things that are true of the app today. No prices: a number on this page would look like a quote.
-const TICKERS = [
-  "No network fee on USDC",
-  "Naira to your bank account",
-  "No seed phrase",
-  "Opens with your fingerprint",
-  "Swap SUI to dollars",
-  "Earn on your dollars",
-  "Scan a code to pay",
-  "Only you hold the key",
-  "Sui apps open inside ReeF",
-];
-
-const PILLARS = [
-  { n: "01", tag: "Account", t: "A passkey, not a seed phrase", color: "#0A84FF", d: "Your fingerprint, face or screen lock opens the wallet. No password, nothing to write down, nothing to install." },
-  { n: "02", tag: "Fees", t: "No fee to send dollars", color: "#FF7A45", d: "USDC and USDSUI move with no network fee, so you never need to buy SUI first just to send money." },
-  { n: "03", tag: "Custody", t: "Only you hold it", color: "#18C2C2", d: "The key lives in your passkey. ReeF never holds your money and can't move it, and every transfer is shown to you before you confirm." },
-];
-
-// Sample posts for the picture of the feed. Not quotes from anyone.
-const POSTS = [
-  { name: "Amaka O.", handle: "amaka", time: "2m", av: "linear-gradient(135deg,#FF8A5B,#FFD166)", replies: "8", reposts: "14", likes: "120", text: "first post from the reef. hello lagos." },
-  { name: "Tunde A.", handle: "tunde", time: "14m", av: "linear-gradient(135deg,#0A84FF,#18C2C2)", replies: "5", reposts: "9", likes: "84", text: "posting here costs nothing, and the post is mine, not a row in somebody's database." },
-  { name: "Zainab", handle: "zainab", time: "31m", av: "linear-gradient(135deg,#18C2C2,#7CFCD8)", replies: "3", reposts: "6", likes: "42", text: "same fingerprint for my wallet and my profile. one account for both." },
-];
-
-const STATUS_COLORS: Record<string, { color: string; border: string }> = {
-  live: { color: "#7CFCD8", border: "rgba(24,194,194,.55)" },
-  preview: { color: "#FFD166", border: "rgba(255,209,102,.5)" },
-  planned: { color: "#9A9AA6", border: "rgba(154,154,166,.45)" },
-};
-const PRIMITIVES = [
-  { cap: "Your account", prim: "Passkey signatures (secp256r1)", status: "live" },
-  { cap: "Sending dollars", prim: "Gasless stablecoin transfers", status: "live" },
-  { cap: "Naira cash-out", prim: "Linq offramp, paid to your bank", status: "live" },
-  { cap: "SUI to dollars", prim: "DeepBook v3 public pool", status: "live" },
-  { cap: "Earn", prim: "NAVI lending", status: "live" },
-  { cap: "Profiles · posts · follows", prim: "Sui Move objects you own", status: "preview" },
-  { cap: "Likes · reposts · bookmarks", prim: "Signed off-chain, counted by the indexer", status: "preview" },
-  { cap: "Photos", prim: "Walrus", status: "preview" },
-  { cap: "Mini apps", prim: "Open manifest + SDK, ReeF as the wallet", status: "live" },
-  { cap: "Messages", prim: "Sui Messaging SDK + Seal", status: "planned" },
-  { cap: "Tips and trading", prim: "USDC + DeepBook", status: "planned" },
-];
-
-type IconName = "receive" | "send" | "bank" | "swap" | "earn" | "feed" | "apps";
-const ICONS: Record<IconName, string[]> = {
-  receive: ["M12 5v14", "M6 13l6 6 6-6"],
+// ── icons ────────────────────────────────────────────────────────────────────
+const ICONS = {
+  down: ["M12 5v14", "M6 13l6 6 6-6"],
+  up: ["M12 19V5", "M6 11l6-6 6 6"],
   send: ["M21 3 10.5 13.5", "M21 3l-6.5 18-4-7.5L3 9.5 21 3z"],
   bank: ["M3 10 12 4l9 6", "M5 10v8M9.5 10v8M14.5 10v8M19 10v8", "M3 20h18"],
   swap: ["M7 4 3 8l4 4", "M3 8h14", "m17 12 4 4-4 4", "M21 16H7"],
   earn: ["M4 18l6-6 4 4 6-8", "M15 8h5v5"],
-  apps: ["M5.5 3.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z", "M15.5 3.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z", "M5.5 13.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z", "M15.5 13.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z"],
-  feed: ["M5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11A2.5 2.5 0 0 1 5.5 4z", "M7.5 9h9M7.5 12.5h9M7.5 16h5"],
-};
-function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
+  check: ["M5 12.5l4.5 4.5L19 7.5"],
+  lock: ["M7 11V8a5 5 0 0 1 10 0v3", "M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z"],
+  key: ["M4 12a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0", "M11 12h10", "M17.5 12v3", "M21 12v2.5"],
+  eye: ["M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z", "M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"],
+  shop: ["M4 9.5 5.5 4h13L20 9.5", "M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0", "M5.5 12.5V20h13v-7.5", "M10 20v-4h4v4"],
+  apps: ["M4 4h6v6H4z", "M14 4h6v6h-6z", "M4 14h6v6H4z", "M14 14h6v6h-6z"],
+  arrow: ["M5 12h14", "m13 6 6 6-6 6"],
+  back: ["M19 12H5", "m11 6-6 6 6 6"],
+} as const;
+type IconName = keyof typeof ICONS;
+
+function Icon({ name, size = 20, width = 2 }: { name: IconName; size?: number; width?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       {ICONS[name].map((d) => <path key={d} d={d} />)}
     </svg>
   );
 }
-const FEATURES: { icon: IconName; bg: string; t: string; d: string }[] = [
-  { icon: "receive", bg: "rgba(10,132,255,.12)", t: "Get paid", d: "Share your address or let someone scan your QR code. Dollars arrive in seconds, from anywhere." },
-  { icon: "send", bg: "rgba(24,194,194,.16)", t: "Send for free", d: "Type an address or a .sui name, or scan a code. Sending USDC or USDSUI has no network fee." },
-  { icon: "bank", bg: "rgba(255,122,69,.16)", t: "Cash out to naira", d: "Turn dollars into naira in your Nigerian bank account. You see the rate and the amount before you confirm." },
-  { icon: "swap", bg: "rgba(124,252,216,.3)", t: "Swap SUI to dollars", d: "Paid in SUI? Swap it to USDC inside the wallet, straight against DeepBook, with no ReeF fee." },
-  { icon: "apps", bg: "rgba(255,209,102,.3)", t: "Mini apps", d: "Other Sui apps open inside ReeF with the account you already have. Anyone can build one: it is a web page and one small file." },
-  { icon: "feed", bg: "rgba(21,21,26,.08)", t: "The feed", d: "Post, follow and like with the same account. A preview on Sui testnet for now: posts may be reset, and it never touches your money." },
-];
-const STATUSES = [
-  { label: "Working", color: "#18C2C2", text: "The wallet, on the web and Android: receive, send, swap SUI to USDC, earn, and cash out to a Nigerian bank account." },
-    { label: "Working", color: "#18C2C2", text: "Mini apps: an open protocol for Sui apps to run inside ReeF, with a sample app and a guide for builders." },
-  { label: "Preview", color: "#FFD166", text: "The feed: profiles, posts, follows and likes, on Sui testnet beside the wallet." },
-  { label: "Later", color: "#9A9AA6", text: "A backup passkey, messages, tips, an iPhone app." },
-];
 
-const ANDROID = appRelease.android;
-
-// ── small UI bits ─────────────────────────────────────────────────────────────
-function Eyebrow({ n, children, light }: { n: string; children: React.ReactNode; light?: boolean }) {
-  const c = light ? "#9A9AA6" : "#565660";
-  const line = light ? "rgba(234,231,223,.22)" : "rgba(21,21,26,.18)";
+// ── the phone and its screens ────────────────────────────────────────────────
+/** A phone showing one of the app's screens. A picture: nothing in it can be pressed. */
+function Phone({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
-    <div data-reveal style={{ fontFamily: MONO, fontSize: 12, letterSpacing: ".14em", textTransform: "uppercase", color: c, display: "flex", gap: 14, alignItems: "center", marginBottom: "clamp(30px,5vh,54px)" }}>
-      <span>({n})</span>
-      <span style={{ flex: 1, height: 1, background: line, maxWidth: 90 }} />
-      <span>{children}</span>
+    <div aria-hidden className={`rl-phone relative w-[292px] shrink-0 rounded-[46px] bg-[#15151A] p-[9px] shadow-[0_50px_80px_-40px_rgba(21,21,26,.6)] ${className}`}>
+      <div className="relative flex h-[590px] flex-col overflow-hidden rounded-[38px] bg-[#EAE7DF] text-[#15151A]">
+        <div className="flex items-center justify-between px-6 pt-3 text-[11px] font-bold">
+          <span>9:41</span>
+          <span className="absolute left-1/2 top-2.5 h-[22px] w-[84px] -translate-x-1/2 rounded-full bg-[#15151A]" />
+          <span className="flex items-center gap-1">
+            <span className="h-2 w-3.5 rounded-[2px] border border-[#15151A]/70"><span className="block h-full w-2/3 bg-[#15151A]" /></span>
+          </span>
+        </div>
+        {children}
+      </div>
     </div>
   );
 }
 
+function ScreenTitle({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex items-center px-4 pt-5">
+      <span className="grid h-9 w-9 place-items-center rounded-full bg-[#F6F5F1] shadow-sm"><Icon name="back" size={16} /></span>
+      <span className="flex-1 pr-9 text-center text-[15px] font-bold">{children}</span>
+    </div>
+  );
+}
+
+function Coin({ src, size = 34 }: { src: string; size?: number }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" width={size} height={size} loading="lazy" className="shrink-0 rounded-full" style={{ width: size, height: size }} />;
+}
+
+function HomeScreen() {
+  return (
+    <div className="flex flex-1 flex-col gap-2.5 px-2.5 pb-3 pt-4">
+      <div className="relative overflow-hidden rounded-[26px] bg-[linear-gradient(170deg,#2A93FF_0%,#0A6CF0_55%,#0859D6_100%)] p-4 text-white">
+        <svg aria-hidden viewBox="0 0 300 60" preserveAspectRatio="none" className="absolute inset-x-0 bottom-0 h-14 w-full opacity-40">
+          <path d="M0 30 C60 5 110 50 170 28 S260 8 300 26 V60 H0Z" fill="#7CFCD8" />
+        </svg>
+        <p className="relative text-[8.5px] tracking-[.2em]" style={{ fontFamily: MONO }}>AVAILABLE TO SPEND</p>
+        <p className="relative mt-1 text-[54px] font-black leading-none tracking-[-.04em]"><span className="align-top text-[22px]">$</span>248<span className="align-top text-[20px]">.50</span></p>
+        <div className="relative mt-5 grid grid-cols-2 gap-2 text-[12.5px] font-bold">
+          <span className="flex items-center justify-center gap-1.5 rounded-full bg-white py-2.5 text-[#15151A]"><Icon name="down" size={14} />Receive</span>
+          <span className="flex items-center justify-center gap-1.5 rounded-full bg-[#0B0B0F] py-2.5"><Icon name="send" size={13} />Send</span>
+        </div>
+      </div>
+      <div className="flex items-center justify-between rounded-[22px] bg-[#F6F5F1] px-4 py-3.5">
+        <div>
+          <p className="text-[8.5px] tracking-[.18em] text-[#8a8a94]" style={{ fontFamily: MONO }}>EARN</p>
+          <p className="mt-0.5 text-[14px] font-bold">Put your dollars to work</p>
+        </div>
+        <span className="grid h-8 w-8 place-items-center rounded-full bg-[#16c784]"><Icon name="arrow" size={15} /></span>
+      </div>
+      <div className="flex-1 rounded-[22px] bg-[#F6F5F1] px-4 py-3.5">
+        <p className="text-[8.5px] tracking-[.18em] text-[#8a8a94]" style={{ fontFamily: MONO }}>YOUR COINS</p>
+        {[
+          { src: "/usdc.png", name: "USD Coin", hint: "No fee to send", v: "$200.00" },
+          { src: "/usdc.png", name: "Sui Dollar", hint: "No fee to send", v: "$48.50" },
+          { src: "/sui.png", name: "Sui", hint: "Swap to dollars", v: "$0.00" },
+        ].map((c) => (
+          <div key={c.name} className="mt-3 flex items-center gap-3">
+            <Coin src={c.src} />
+            <div className="min-w-0 flex-1">
+              <p className="text-[13.5px] font-bold leading-tight">{c.name}</p>
+              <p className="text-[10.5px] text-[#8a8a94]">{c.hint}</p>
+            </div>
+            <span className="text-[13.5px] font-bold">{c.v}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SendScreen() {
+  return (
+    <div className="flex flex-1 flex-col px-3 pb-4">
+      <ScreenTitle>Send</ScreenTitle>
+      <div className="mt-4 rounded-[24px] bg-[#F6F5F1] p-4">
+        <p className="text-[10px] font-bold uppercase tracking-wide text-[#8a8a94]">To</p>
+        <div className="mt-1.5 flex items-center gap-2.5 rounded-2xl bg-white px-3 py-2.5">
+          <span className="h-7 w-7 rounded-full bg-[linear-gradient(135deg,#FF8A5B,#FFD166)]" />
+          <span className="text-[13.5px] font-bold">amaka.sui</span>
+          <span className="ml-auto text-[#16c784]"><Icon name="check" size={16} width={2.6} /></span>
+        </div>
+        <p className="mt-6 text-center text-[52px] font-black leading-none tracking-[-.04em]"><span className="align-top text-[22px]">$</span>20<span className="align-top text-[20px]">.00</span></p>
+        <div className="mx-auto mt-3 flex w-max items-center gap-1.5 rounded-full bg-[#E4E0D6] py-1 pl-1 pr-3 text-[11.5px] font-bold">
+          <Coin src="/usdc.png" size={20} />USDC
+        </div>
+      </div>
+      <div className="mt-2.5 rounded-[22px] bg-[#F6F5F1] px-4 py-1 text-[12.5px]">
+        <div className="flex justify-between border-b border-[#15151A]/8 py-3"><span className="text-[#62626c]">Network fee</span><span className="font-bold text-[#0f9d68]">$0.00</span></div>
+        <div className="flex justify-between py-3"><span className="text-[#62626c]">Amaka gets</span><span className="font-bold">$20.00</span></div>
+      </div>
+      <span className="mt-auto flex items-center justify-center gap-2 rounded-full bg-[#0A84FF] py-3.5 text-[14px] font-bold text-white"><Icon name="send" size={15} />Send $20.00</span>
+    </div>
+  );
+}
+
+function CashScreen() {
+  return (
+    <div className="flex flex-1 flex-col px-3 pb-4">
+      <ScreenTitle>Cash out</ScreenTitle>
+      <div className="mt-4 rounded-[24px] bg-[#F6F5F1] p-4">
+        <p className="text-[10px] font-bold uppercase tracking-wide text-[#8a8a94]">You cash out</p>
+        <p className="mt-2 text-[46px] font-black leading-none tracking-[-.04em]"><span className="align-top text-[20px]">$</span>50<span className="align-top text-[18px]">.00</span></p>
+        <p className="mt-4 text-[10px] font-bold uppercase tracking-wide text-[#8a8a94]">To</p>
+        <div className="mt-1.5 flex items-center gap-2.5 rounded-2xl bg-white px-3 py-2.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/banks/058.png" alt="" width={30} height={30} loading="lazy" className="h-[30px] w-[30px] rounded-full object-cover" />
+          <div>
+            <p className="text-[13px] font-bold leading-tight">GTBank</p>
+            <p className="text-[10.5px] text-[#8a8a94]">Amaka O. · ending 4821</p>
+          </div>
+        </div>
+      </div>
+      <div className="mt-2.5 rounded-[22px] bg-[#F6F5F1] px-4 py-3.5">
+        {[
+          { t: "Dollars sent", done: true },
+          { t: "Changed to naira", done: true },
+          { t: "Paid to your bank", done: false },
+        ].map((s, i) => (
+          <div key={s.t} className="flex items-center gap-3 py-1.5 text-[12.5px]">
+            <span className={`grid h-5 w-5 place-items-center rounded-full ${s.done ? "bg-[#16c784] text-white" : "rl-pulse border-2 border-[#FF7A45]"}`}>
+              {s.done ? <Icon name="check" size={11} width={3.4} /> : null}
+            </span>
+            <span className={s.done ? "font-bold" : "text-[#62626c]"}>{s.t}</span>
+            {i === 2 ? <span className="ml-auto text-[10.5px] text-[#8a8a94]">on its way</span> : null}
+          </div>
+        ))}
+      </div>
+      <div className="mt-auto flex items-center justify-center gap-2 pb-1">
+        {["058", "044", "033", "057", "011"].map((b) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img key={b} src={`/banks/${b}.png`} alt="" width={26} height={26} loading="lazy" className="h-[26px] w-[26px] rounded-full bg-white object-cover" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The shop's counter: a code for an exact amount that turns to Paid. It loops between the two. */
+function Till() {
+  const [paid, setPaid] = useState(false);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = window.setInterval(() => setPaid((p) => !p), 3200);
+    return () => window.clearInterval(t);
+  }, []);
+  return (
+    <div aria-hidden className="rl-card relative w-[250px] shrink-0 rounded-[28px] bg-[#F6F5F1] p-5 text-center text-[#15151A] shadow-[0_40px_70px_-36px_rgba(0,0,0,.7)]">
+      <div className="mx-auto grid h-[158px] w-[158px] place-items-center rounded-2xl bg-white">
+        <div className={`transition-all duration-500 ${paid ? "scale-75 opacity-0" : "opacity-100"}`}>
+          <QRCodeSVG value="https://intodreef.xyz/wallet/pay" size={132} bgColor="#ffffff" fgColor="#0b0b0f" level="M" />
+        </div>
+        <span className={`absolute grid h-16 w-16 place-items-center rounded-full bg-[#16c784] text-white transition-all duration-500 ${paid ? "scale-100 opacity-100" : "scale-50 opacity-0"}`}>
+          <Icon name="check" size={32} width={3} />
+        </span>
+      </div>
+      <p className="mt-4 text-[19px] font-black tracking-[-.02em]">{paid ? "Paid $29.00" : "$29.00"}</p>
+      <p className="mt-0.5 text-[12px] text-[#62626c]">{paid ? "It is in your wallet." : "Waiting for the customer"}</p>
+    </div>
+  );
+}
+
+function ShopCard() {
+  return (
+    <div aria-hidden className="rl-card w-full max-w-[340px] rounded-[28px] bg-[#F6F5F1] p-5 text-[#15151A] shadow-[0_40px_70px_-36px_rgba(0,0,0,.7)]">
+      <p className="text-[9px] tracking-[.2em] text-[#8a8a94]" style={{ fontFamily: MONO }}>SHOP</p>
+      <p className="mt-1 text-[22px] font-black tracking-[-.02em]">Ada&rsquo;s Fashion</p>
+      <p className="text-[12.5px] text-[#62626c]">Dresses, made in Lagos</p>
+      {[
+        { n: "Blue dress", p: "$12.50", q: 2 },
+        { n: "Scarf", p: "$4.00", q: 1 },
+      ].map((it) => (
+        <div key={it.n} className="mt-3.5 flex items-center justify-between border-b border-[#15151A]/10 pb-3.5">
+          <div>
+            <p className="text-[13.5px] font-bold">{it.n}</p>
+            <p className="text-[12px] text-[#62626c]">{it.p}</p>
+          </div>
+          <span className="flex items-center gap-3 rounded-full bg-[#E4E0D6] p-1 text-[12.5px] font-bold">
+            <span className="grid h-6 w-6 place-items-center rounded-full bg-[#F6F5F1]">−</span>{it.q}<span className="grid h-6 w-6 place-items-center rounded-full bg-[#F6F5F1]">+</span>
+          </span>
+        </div>
+      ))}
+      <span className="mt-4 block rounded-full bg-[#0A84FF] py-3 text-center text-[13.5px] font-bold text-white">Pay $29.00</span>
+    </div>
+  );
+}
+
+function SalesCard() {
+  const rows = [
+    { t: "2 Blue dress, 1 Scarf", v: "$29.00", s: "Paid" },
+    { t: "Counter sale", v: "$8.00", s: "Paid" },
+    { t: "1 Scarf", v: "$4.00", s: "Refunded" },
+  ];
+  return (
+    <div aria-hidden className="rl-card w-full max-w-[340px] rounded-[28px] bg-[#F6F5F1] p-5 text-[#15151A] shadow-[0_40px_70px_-36px_rgba(0,0,0,.7)]">
+      <div className="rounded-2xl bg-[#E4E0D6] px-4 py-3">
+        <p className="text-[9px] font-bold uppercase tracking-wide text-[#62626c]">Today</p>
+        <p className="text-[24px] font-black tracking-[-.03em]">$37.00</p>
+      </div>
+      {rows.map((r) => (
+        <div key={r.t} className="mt-3 flex items-center gap-3 text-[12.5px]">
+          <span className="min-w-0 flex-1 truncate font-bold">{r.t}</span>
+          <span className={r.s === "Paid" ? "font-bold" : "text-[#8a8a94] line-through"}>{r.v}</span>
+          <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${r.s === "Paid" ? "bg-[#16c784]/18 text-[#0b7a50]" : "bg-[#15151A]/8 text-[#62626c]"}`}>{r.s}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── page furniture ───────────────────────────────────────────────────────────
+function Ticks({ items, tone }: { items: string[]; tone: string }) {
+  return (
+    <ul className="mt-7 space-y-3">
+      {items.map((t) => (
+        <li key={t} className="flex items-start gap-3 text-[16px] leading-snug">
+          <span className="mt-0.5 grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full text-white" style={{ background: tone }}><Icon name="check" size={12} width={3.2} /></span>
+          {t}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Kicker({ children, tone }: { children: React.ReactNode; tone: string }) {
+  return <p className="text-[15px] font-bold" style={{ color: tone }}>{children}</p>;
+}
+
+const H2 = "mt-3 text-[clamp(34px,4.6vw,62px)] font-black leading-[.98] tracking-[-.035em]";
+const LEAD = "mt-5 max-w-[30em] text-[clamp(16px,1.35vw,18.5px)] leading-[1.5] text-[#4a4a54]";
+const WRAP = "mx-auto w-full max-w-[1240px] px-[clamp(18px,4vw,48px)]";
+
+/** One feature: a tinted panel holding the phone, and the words beside it. */
+function Feature({ id, flip, panel, kicker, tone, title, lead, ticks, children }: {
+  id: string; flip?: boolean; panel: string; kicker: string; tone: string; title: React.ReactNode; lead: string; ticks: string[]; children: React.ReactNode;
+}) {
+  return (
+    <section id={id} className="scroll-mt-20 py-[clamp(44px,7vh,80px)]">
+      <div className={`${WRAP} grid items-center gap-[clamp(28px,5vw,80px)] lg:grid-cols-2`}>
+        <div className={`rl-panel relative flex h-[clamp(440px,62vh,580px)] items-start justify-center overflow-hidden rounded-[40px] pt-12 ${flip ? "lg:order-2" : ""}`} style={{ background: panel }}>
+          {children}
+        </div>
+        <div>
+          <Kicker tone={tone}>{kicker}</Kicker>
+          <h2 className={H2}>{title}</h2>
+          <p className={LEAD}>{lead}</p>
+          <Ticks items={ticks} tone={tone} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const RUNS = [
+  { cap: "Your account", prim: "Passkey signatures (secp256r1)", status: "Live" },
+  { cap: "Sending dollars", prim: "Gasless stablecoin transfers", status: "Live" },
+  { cap: "Naira cash-out", prim: "Linq offramp, paid to your bank", status: "Live" },
+  { cap: "SUI to dollars", prim: "DeepBook v3 public pool", status: "Live" },
+  { cap: "Earn", prim: "NAVI lending", status: "Live" },
+  { cap: "Shops and payment links", prim: "Orders checked against the Sui transaction", status: "Live" },
+  { cap: "Mini apps", prim: "Open manifest and SDK, ReeF as the wallet", status: "Live" },
+  { cap: "Profiles, posts and follows", prim: "Sui Move objects you own, on testnet", status: "Preview" },
+  { cap: "Messages and tips", prim: "Sui Messaging SDK and Seal", status: "Planned" },
+];
+const STATUS_TONE: Record<string, string> = { Live: "bg-[#16c784]/18 text-[#0b7a50]", Preview: "bg-[#FFD166]/45 text-[#7a5a00]", Planned: "bg-[#15151A]/8 text-[#62626c]" };
+
 export function Landing() {
-  const root = useRef<HTMLDivElement>(null);
-  const tickerLoop = [...TICKERS, ...TICKERS];
-
-  useIso(() => {
-    if (!root.current) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const fine = window.matchMedia("(pointer:fine)").matches;
-    const ctx = gsap.context(() => {
-      gsap.registerPlugin(ScrollTrigger);
-
-      if (!reduce) {
-        root.current!.querySelectorAll<HTMLElement>("[data-reveal]").forEach((el) => {
-          gsap.from(el, { y: 46, opacity: 0, duration: 1.05, ease: "power3.out", scrollTrigger: { trigger: el, start: "top 88%" } });
-        });
-        const blob = root.current!.querySelector<HTMLElement>("#reef-blob");
-        if (blob) gsap.to(blob, { yPercent: 30, ease: "none", scrollTrigger: { trigger: root.current, start: "top top", end: "60% top", scrub: 0.6 } });
-      }
-
-      // Flip the fixed navbar to dark glass while it floats over a dark
-      // section — the cream glass reads as muddy grey on them.
-      root.current!.querySelectorAll<HTMLElement>("[data-navdark]").forEach((el) => {
-        ScrollTrigger.create({ trigger: el, start: "top 40", end: "bottom 40", toggleClass: { targets: "#reef-nav", className: "nav-dark" } });
-      });
-
-      const cursor = root.current!.querySelector<HTMLElement>("#reef-cursor");
-      if (cursor && fine && !reduce) {
-        const xt = gsap.quickTo(cursor, "x", { duration: 0.4, ease: "power3" });
-        const yt = gsap.quickTo(cursor, "y", { duration: 0.4, ease: "power3" });
-        const move = (e: MouseEvent) => { cursor.style.opacity = "1"; xt(e.clientX); yt(e.clientY); };
-        window.addEventListener("mousemove", move);
-        root.current!.querySelectorAll<HTMLElement>("a,button,[data-cursor]").forEach((el) => {
-          el.addEventListener("mouseenter", () => { cursor.style.width = "46px"; cursor.style.height = "46px"; cursor.style.background = "rgba(10,132,255,.18)"; });
-          el.addEventListener("mouseleave", () => { cursor.style.width = "11px"; cursor.style.height = "11px"; cursor.style.background = "#0A84FF"; });
-        });
-      }
-
-      if (fine && !reduce) {
-        root.current!.querySelectorAll<HTMLElement>("[data-magnetic]").forEach((el) => {
-          el.addEventListener("mousemove", (e) => {
-            const r = el.getBoundingClientRect();
-            gsap.to(el, { x: (e.clientX - r.left - r.width / 2) * 0.4, y: (e.clientY - r.top - r.height / 2) * 0.5, duration: 0.5, ease: "power3.out" });
-          });
-          el.addEventListener("mouseleave", () => gsap.to(el, { x: 0, y: 0, duration: 0.6, ease: "elastic.out(1,0.4)" }));
-        });
-      }
-    }, root);
-    return () => ctx.revert();
+  // The bar turns solid once the page has moved, so it never sits see-through over a picture.
+  const [moved, setMoved] = useState(false);
+  useEffect(() => {
+    const on = () => setMoved(window.scrollY > 12);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
   }, []);
 
   return (
-    <div ref={root} id="reef-root" style={{ position: "relative", minHeight: "100vh", background: "#EAE7DF", color: INK, fontFamily: "var(--font-expose),sans-serif", overflow: "hidden" }}>
+    <div id="reef-root" className="relative min-h-screen overflow-x-clip bg-[#EAE7DF] text-[#15151A]" style={{ fontFamily: "var(--font-expose),sans-serif" }}>
       <style>{`
-        @keyframes reefRise{from{transform:translateY(112%)}to{transform:translateY(0)}}
-        @keyframes reefFade{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
-        @keyframes reefMq{from{transform:translateX(0)}to{transform:translateX(-50%)}}
-        @keyframes reefPulse{0%,100%{opacity:.5}50%{opacity:1}}
-        .rl-inner{display:block;animation:reefRise 1.05s cubic-bezier(.22,1,.36,1) both}
-        @media (max-width:760px){.rl-hide-sm{display:none!important}}
-        @media (max-width:980px){.rl-grid-prod{grid-template-columns:1fr!important}}
+        @keyframes rlUp{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+        @keyframes rlPop{from{opacity:0;transform:translateY(14px) scale(.94)}to{opacity:1;transform:none}}
+        @keyframes rlPulse{0%,100%{opacity:.45}50%{opacity:1}}
+        .rl-in{animation:rlUp .9s cubic-bezier(.22,1,.36,1) both}
+        .rl-pop{animation:rlPop .7s cubic-bezier(.22,1,.36,1) both}
+        .rl-pulse{animation:rlPulse 1.6s ease-in-out infinite}
         #reef-root a{color:inherit;text-decoration:none}
-        #reef-nav{transition:background .35s,border-color .35s}
-        #reef-nav.nav-dark{background:rgba(9,14,21,.62)!important;border-bottom-color:rgba(234,231,223,.1)!important}
-        #reef-nav.nav-dark .rl-navlinks{color:#A9AEB8!important}
-        #reef-nav.nav-dark .rl-navbtn{background:#EAE7DF!important;color:#15151A!important}
-        #reef-root a.rl-navbtn,#reef-root a.rl-onink{color:#fff}
-        @media (max-width:900px){.rl-hero-row{flex-direction:column;align-items:stretch!important}.rl-start{max-width:none!important}}
+        .rl-btn{transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s,background .2s}
+        .rl-btn:hover{transform:translateY(-2px)}
+        .rl-btn:active{transform:translateY(0) scale(.98)}
+        .rl-link{background:linear-gradient(currentColor,currentColor) 0 100%/0 1.5px no-repeat;transition:background-size .25s}
+        .rl-link:hover{background-size:100% 1.5px}
+        .rl-phone,.rl-card,.rl-tile{transition:transform .45s cubic-bezier(.22,1,.36,1)}
+        .rl-panel:hover .rl-phone{transform:translateY(-8px)}
+        .rl-tile:hover{transform:translateY(-3px)}
+        @media (prefers-reduced-motion:reduce){.rl-in,.rl-pop,.rl-pulse{animation:none}.rl-phone,.rl-card,.rl-tile,.rl-btn{transition:none}}
       `}</style>
 
-      {/* noise */}
-      <div style={{ position: "fixed", inset: 0, zIndex: 1, pointerEvents: "none", opacity: 0.5, mixBlendMode: "multiply", backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.32'/%3E%3C/svg%3E\")" }} />
-
-      {/* custom cursor */}
-      <div id="reef-cursor" className="rl-hide-sm" style={{ position: "fixed", top: 0, left: 0, width: 11, height: 11, borderRadius: "50%", background: "#0A84FF", zIndex: 9999, pointerEvents: "none", transform: "translate(-50%,-50%)", mixBlendMode: "multiply", transition: "width .25s cubic-bezier(.22,1,.36,1),height .25s cubic-bezier(.22,1,.36,1),background .25s", opacity: 0 }} />
-
       {/* NAV */}
-      <nav id="reef-nav" style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 200, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "18px clamp(18px,4vw,52px)", backdropFilter: "blur(14px)", background: "rgba(234,231,223,.62)", borderBottom: "1px solid rgba(21,21,26,.1)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/reef-logo.png" alt="ReeF" style={{ height: 26, display: "block" }} />
-          <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#FF7A45", display: "inline-block" }} />
+      <nav className={`fixed inset-x-0 top-0 z-50 transition-[background,box-shadow] duration-300 ${moved ? "bg-[#EAE7DF]/88 shadow-[0_1px_0_rgba(21,21,26,.1)] backdrop-blur-xl" : ""}`}>
+        <div className={`${WRAP} flex h-[68px] items-center justify-between`}>
+          <a href="#reef-root" aria-label="ReeF, top of the page">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/reef-logo.png" alt="ReeF" width={91} height={26} className="block h-[26px] w-auto" />
+          </a>
+          <div className="hidden items-center gap-1 rounded-full bg-[#F6F5F1] p-1 text-[14.5px] font-bold shadow-[0_8px_24px_-16px_rgba(21,21,26,.5)] md:flex">
+            {[["#send", "Send"], ["#cash-out", "Cash out"], ["#business", "For business"], ["#how", "How it works"]].map(([href, label]) => (
+              <a key={href} href={href} className="rounded-full px-4 py-2 transition-colors hover:bg-[#E4E0D6]">{label}</a>
+            ))}
+          </div>
+          <a href="#start" className="rl-btn rounded-full bg-[#15151A] px-5 py-2.5 text-[14.5px] font-bold !text-white">Open my wallet</a>
         </div>
-        <div className="rl-hide-sm rl-navlinks" style={{ display: "flex", gap: 30, fontFamily: MONO, fontSize: 11.5, letterSpacing: ".08em", textTransform: "uppercase", color: "#565660", transition: "color .35s" }}>
-          <a href="#build">Why ReeF</a><a href="#features">What it does</a><a href="#arch">How it works</a><a href="#status">Status</a>
-        </div>
-        <a data-magnetic href="#start" className="rl-navbtn" style={{ display: "flex", alignItems: "center", background: INK, fontWeight: 700, fontSize: 14, padding: "11px 20px", borderRadius: 100, transition: "background .35s,color .35s" }}>
-          Open my wallet
-        </a>
       </nav>
 
       {/* HERO */}
-      <header style={{ position: "relative", zIndex: 2, minHeight: "100vh", display: "flex", flexDirection: "column", justifyContent: "flex-end", padding: "110px clamp(18px,4vw,52px) clamp(28px,4vh,52px)", maxWidth: 1480, margin: "0 auto" }}>
-        <div id="reef-blob" style={{ position: "absolute", top: "13%", right: "-6%", width: "min(46vw,560px)", height: "min(46vw,560px)", borderRadius: "50%", background: "radial-gradient(circle at 30% 30%,#7CFCD8,#18C2C2 38%,#0A84FF 78%,#0850b0)", filter: "blur(8px)", opacity: 0.92, zIndex: -1 }} />
-        <div className="rl-hide-sm" style={{ position: "absolute", top: "14%", right: "-2%", width: "min(40vw,470px)", height: "min(40vw,470px)", borderRadius: "50%", border: "1px solid rgba(21,21,26,.16)", zIndex: -1 }} />
-
-        <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: "clamp(20px,4vh,40px)", fontFamily: MONO, fontSize: 11.5, letterSpacing: ".16em", textTransform: "uppercase", color: "#565660", animation: "reefFade 1s .2s both" }}>
-          <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#0A84FF", animation: "reefPulse 2.4s infinite" }} />
-          Wallet · mini apps · feed
-        </div>
-
-        <h1 style={{ margin: 0, fontWeight: 900, fontSize: "clamp(54px,10.5vw,176px)", lineHeight: 0.86, letterSpacing: "-.035em" }}>
-          <span style={{ display: "block", overflow: "hidden" }}><span className="rl-inner" style={{ animationDelay: ".2s" }}>Your dollars,</span></span>
-          <span style={{ display: "block", overflow: "hidden" }}><span className="rl-inner" style={{ animationDelay: ".32s" }}>on <span style={{ color: "#0A84FF" }}>Sui.</span></span></span>
-        </h1>
-
-        <div className="rl-hero-row" style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 32, marginTop: "clamp(26px,5vh,52px)" }}>
-          <div style={{ animation: "reefFade 1s .55s both" }}>
-            <p style={{ margin: 0, maxWidth: 470, fontSize: "clamp(16px,1.5vw,19px)", lineHeight: 1.5, color: "#3a3a42" }}>
-              Hold USDC and USDSUI, send them with no network fee, and cash out to naira. Nothing to install and no seed phrase: your wallet opens with your fingerprint, face or screen lock.
+      <header className="relative pt-[68px]">
+        <div className={`${WRAP} grid min-h-[calc(100svh-68px)] items-center gap-10 pb-10 pt-6 lg:grid-cols-[1.08fr_.92fr]`}>
+          <div>
+            <h1 className="text-[clamp(54px,8.4vw,128px)] font-black leading-[.88] tracking-[-.04em]">
+              <span className="rl-in block" style={{ animationDelay: ".05s" }}>Your dollars,</span>
+              <span className="rl-in block" style={{ animationDelay: ".15s" }}>on <span className="text-[#0A84FF]">Sui.</span></span>
+            </h1>
+            <p className="rl-in mt-7 max-w-[31em] text-[clamp(16px,1.4vw,19px)] leading-[1.5] text-[#3a3a42]" style={{ animationDelay: ".28s" }}>
+              ReeF is a dollar wallet for your phone. Hold USDC and USDSUI, send them with a $0 network fee, and cash out to naira. It opens with your fingerprint, so there is no seed phrase to lose.
             </p>
-            <a href="#build" style={{ display: "inline-block", marginTop: 22, fontFamily: MONO, fontSize: 12, letterSpacing: ".08em", textTransform: "uppercase", color: INK, borderBottom: "1px solid rgba(21,21,26,.3)", paddingBottom: 3 }}>See what it does</a>
+            <div id="start" className="rl-in mt-8 max-w-[500px] scroll-mt-24 rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-[clamp(18px,2vw,24px)] text-ink shadow-[0_30px_60px_-34px_rgba(21,21,26,.45)]" style={{ animationDelay: ".4s" }}>
+              <PasskeySignIn size="lg" />
+            </div>
           </div>
-          {/* The way in. It keeps the app's own colours, so it follows light and dark. */}
-          <div id="start" className="rl-start border border-[color:var(--glass-border)] bg-surface text-ink" style={{ flexShrink: 0, width: "100%", maxWidth: 480, borderRadius: 28, padding: "clamp(20px,2vw,28px)", boxShadow: "0 30px 60px -30px rgba(21,21,26,.45)", scrollMarginTop: 96, animation: "reefFade 1s .7s both" }}>
-            <p className="text-ink-faint" style={{ margin: "0 0 14px", fontFamily: MONO, fontSize: 11, letterSpacing: ".14em", textTransform: "uppercase" }}>Start here</p>
-            <PasskeySignIn size="lg" />
+
+          <div className="rl-panel relative mx-auto flex h-[430px] w-full max-w-[520px] sm:h-[clamp(520px,76vh,680px)] items-end justify-center overflow-hidden rounded-[44px] bg-[linear-gradient(160deg,#9BF3DE_0%,#3FCFD0_34%,#0A84FF_82%)] lg:mx-0 lg:ml-auto">
+            <span aria-hidden className="absolute -right-24 -top-24 h-72 w-72 rounded-full border border-white/40" />
+            <span aria-hidden className="absolute -right-10 -top-10 h-44 w-44 rounded-full border border-white/40" />
+            <Phone className="rl-in -mb-[230px] sm:-mb-16">
+              <HomeScreen />
+            </Phone>
+            <div aria-hidden className="rl-pop absolute left-4 top-[18%] flex items-center gap-2.5 rounded-full bg-[#F6F5F1] py-2 pl-2 pr-4 shadow-[0_18px_36px_-18px_rgba(21,21,26,.55)] sm:left-6" style={{ animationDelay: ".9s" }}>
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-[#16c784] text-white"><Icon name="down" size={15} width={2.6} /></span>
+              <span className="text-[13px] leading-tight"><b className="block">+$20.00 USDC</b><span className="text-[#62626c]">from tunde.sui</span></span>
+            </div>
+            <div aria-hidden className="rl-pop absolute bottom-[16%] right-4 flex items-center gap-2.5 rounded-full bg-[#F6F5F1] py-2 pl-2 pr-4 shadow-[0_18px_36px_-18px_rgba(21,21,26,.55)] sm:right-6" style={{ animationDelay: "1.15s" }}>
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-[#FFD166]"><Icon name="bank" size={15} /></span>
+              <span className="text-[13px] leading-tight"><b className="block">Cashed out</b><span className="text-[#62626c]">Naira, to your bank</span></span>
+            </div>
           </div>
         </div>
       </header>
 
-      {/* TICKER */}
-      <section data-navdark style={{ position: "relative", zIndex: 2, borderTop: "1px solid rgba(21,21,26,.14)", borderBottom: "1px solid rgba(21,21,26,.14)", background: INK, color: "#EAE7DF", overflow: "hidden", padding: "15px 0" }}>
-        <div style={{ display: "flex", width: "max-content", animation: "reefMq 32s linear infinite" }}>
-          <div style={{ display: "flex" }}>
-            {tickerLoop.map((t, i) => (
-              <div key={i} style={{ display: "flex", alignItems: "center", gap: 14, padding: "0 30px", borderRight: "1px solid rgba(234,231,223,.14)", fontFamily: MONO, fontSize: 13, letterSpacing: ".06em", textTransform: "uppercase", whiteSpace: "nowrap" }}>
-                <span style={{ width: 6, height: 6, borderRadius: "50%", background: i % 2 ? "#FF8A5B" : "#7CFCD8" }} />
-                <span style={{ fontWeight: 700 }}>{t}</span>
+      {/* SEND */}
+      <Feature
+        id="send" panel="#CFEDE8" tone="#0E9E9E" kicker="Send"
+        title={<>Send dollars with a $0 network fee.</>}
+        lead="Type an address or a .sui name, or scan a code. You never need to buy SUI first just to move your money."
+        ticks={["USDC and USDSUI both send with no network fee", "The amount and the receiver are shown before you confirm", "It arrives in seconds"]}
+      >
+        <Phone><SendScreen /></Phone>
+      </Feature>
+
+      {/* CASH OUT */}
+      <Feature
+        id="cash-out" flip panel="#F8DCCD" tone="#E2602B" kicker="Cash out"
+        title={<>Turn dollars into naira in your bank account.</>}
+        lead="Pick your Nigerian bank, type the amount, and the naira is paid to your account. You see the rate and what you will get before you confirm."
+        ticks={["Paid straight to your own bank account", "The rate is shown before you confirm", "Each step is tracked until the money lands"]}
+      >
+        <Phone><CashScreen /></Phone>
+      </Feature>
+
+      {/* EARN AND SWAP */}
+      <section id="earn" className="scroll-mt-20 py-[clamp(44px,7vh,80px)]">
+        <div className={WRAP}>
+          <Kicker tone="#0A84FF">Earn and swap</Kicker>
+          <h2 className={`${H2} max-w-[15em]`}>Dollars that work, and SUI that turns into dollars.</h2>
+          <div className="mt-10 grid gap-5 lg:grid-cols-2">
+            <div className="rl-tile flex min-h-[380px] flex-col justify-between overflow-hidden rounded-[36px] bg-[#FFE9AE] p-[clamp(22px,3vw,38px)]">
+              <div>
+                <h3 className="text-[clamp(22px,2.2vw,30px)] font-black tracking-[-.025em]">Earn on dollars you aren&rsquo;t spending</h3>
+                <p className="mt-2.5 max-w-[26em] text-[15.5px] leading-[1.5] text-[#4a4a54]">Lend them on NAVI for a rate that moves, and take them back whenever you like.</p>
+              </div>
+              <div aria-hidden className="mt-8 rounded-[24px] bg-[#F6F5F1] p-4">
+                <div className="flex items-center gap-3">
+                  <Coin src="/usdc.png" size={38} />
+                  <div className="flex-1"><p className="text-[14px] font-bold">USD Coin, lent on NAVI</p><p className="text-[12px] text-[#62626c]">Earning now</p></div>
+                  <p className="text-[20px] font-black tracking-[-.02em]">$120.00</p>
+                </div>
+                <div className="mt-3.5 grid grid-cols-2 gap-2 text-center text-[13px] font-bold">
+                  <span className="rounded-full bg-[#15151A] py-2.5 text-white">Add dollars</span>
+                  <span className="rounded-full bg-[#E4E0D6] py-2.5">Take them back</span>
+                </div>
+              </div>
+            </div>
+            <div className="rl-tile flex min-h-[380px] flex-col justify-between overflow-hidden rounded-[36px] bg-[#CFE4FF] p-[clamp(22px,3vw,38px)]">
+              <div>
+                <h3 className="text-[clamp(22px,2.2vw,30px)] font-black tracking-[-.025em]">Swap SUI to dollars in the wallet</h3>
+                <p className="mt-2.5 max-w-[26em] text-[15.5px] leading-[1.5] text-[#4a4a54]">Paid in SUI? Swap it to USDC against DeepBook. ReeF adds no fee of its own.</p>
+              </div>
+              <div aria-hidden className="relative mt-8 space-y-2">
+                <div className="flex items-center gap-3 rounded-[22px] bg-[#F6F5F1] p-4"><Coin src="/sui.png" size={38} /><div className="flex-1"><p className="text-[12px] text-[#62626c]">You pay</p><p className="text-[14px] font-bold">SUI</p></div><p className="text-[20px] font-black tracking-[-.02em]">25</p></div>
+                <span className="absolute left-1/2 top-1/2 grid h-10 w-10 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[#18C2C2] text-[#15151A] ring-4 ring-[#CFE4FF]"><Icon name="swap" size={17} /></span>
+                <div className="flex items-center gap-3 rounded-[22px] bg-[#F6F5F1] p-4"><Coin src="/usdc.png" size={38} /><div className="flex-1"><p className="text-[12px] text-[#62626c]">You get</p><p className="text-[14px] font-bold">USDC</p></div><p className="text-[13px] font-bold text-[#62626c]">shown before you confirm</p></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FOR BUSINESS */}
+      <section id="business" className="scroll-mt-0 bg-[#0D0F14] py-[clamp(64px,10vh,120px)] text-[#EAE7DF]">
+        <div className={`${WRAP} grid items-center gap-[clamp(32px,5vw,72px)] lg:grid-cols-[.9fr_1.1fr]`}>
+          <div>
+            <Kicker tone="#7CFCD8">For business</Kicker>
+            <h2 className={H2}>Take dollar payments at your shop.</h2>
+            <p className={`${LEAD} !text-[#B5B8C0]`}>
+              Open a shop page with your prices, or ask for an exact amount with a link or a QR code. Customers pay from their ReeF wallet and the dollars land in yours, with nobody holding them in between.
+            </p>
+            <ul className="mt-8 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+              {[
+                { i: "shop" as const, t: "A page for your shop", d: "Your prices at intodreef.xyz/shop/your-name." },
+                { i: "check" as const, t: "Paid means paid", d: "A sale is marked Paid only once it is on Sui." },
+                { i: "back" as const, t: "Refunds from the sales list", d: "Send a sale back to the customer who paid it." },
+                { i: "bank" as const, t: "Naira when you want it", d: "Cash out your takings to your bank account." },
+              ].map((f) => (
+                <li key={f.t} className="flex gap-3.5">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[#EAE7DF]/10 text-[#7CFCD8]"><Icon name={f.i} size={19} /></span>
+                  <span><b className="block text-[16px]">{f.t}</b><span className="text-[14.5px] leading-snug text-[#B5B8C0]">{f.d}</span></span>
+                </li>
+              ))}
+            </ul>
+            <a href="#start" className="rl-btn mt-10 inline-flex items-center gap-2 rounded-full bg-[#7CFCD8] px-6 py-3.5 text-[15.5px] font-bold !text-[#0D0F14]">Open a shop <Icon name="arrow" size={17} /></a>
+          </div>
+          <div className="relative flex flex-wrap items-center justify-center gap-5 rounded-[40px] p-[clamp(20px,3vw,40px)] lg:flex-nowrap" style={{ background: "radial-gradient(120% 90% at 100% 0%,rgba(10,132,255,.55),transparent 60%),radial-gradient(90% 80% at 0% 100%,rgba(24,194,194,.36),transparent 62%),#161B26" }}>
+            <div className="flex w-full max-w-[340px] flex-col gap-5">
+              <ShopCard />
+              <div className="hidden sm:block"><SalesCard /></div>
+            </div>
+            <Till />
+          </div>
+        </div>
+      </section>
+
+      {/* SECURITY */}
+      <section id="safe" className="scroll-mt-20 py-[clamp(56px,9vh,110px)]">
+        <div className={WRAP}>
+          <Kicker tone="#0A84FF">Safety</Kicker>
+          <h2 className={`${H2} max-w-[13em]`}>Only you can move your money.</h2>
+          <div className="mt-10 grid gap-5 md:grid-cols-3">
+            {[
+              { i: "lock" as const, bg: "#0A84FF", fg: "#fff", t: "A passkey, not a seed phrase", d: "Your fingerprint, face or screen lock opens the wallet. There is no password and nothing to write down." },
+              { i: "key" as const, bg: "#18C2C2", fg: "#15151A", t: "ReeF never holds your dollars", d: "The key lives in your passkey. ReeF has no copy of it and cannot move your money." },
+              { i: "eye" as const, bg: "#FF7A45", fg: "#15151A", t: "Every payment shown first", d: "The amount, the receiver and the fee are on screen before you confirm, and each receipt can be checked on Sui." },
+            ].map((c) => (
+              <div key={c.t} className="rl-tile rounded-[32px] bg-[#F6F5F1] p-[clamp(22px,2.4vw,32px)]">
+                <span className="grid h-12 w-12 place-items-center rounded-2xl" style={{ background: c.bg, color: c.fg }}><Icon name={c.i} size={22} /></span>
+                <h3 className="mt-6 text-[22px] font-black leading-tight tracking-[-.02em]">{c.t}</h3>
+                <p className="mt-2.5 text-[15.5px] leading-[1.5] text-[#4a4a54]">{c.d}</p>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* MANIFESTO + PILLARS */}
-      <section id="build" style={{ position: "relative", zIndex: 2, padding: "clamp(70px,12vh,150px) clamp(18px,4vw,52px)", maxWidth: 1480, margin: "0 auto" }}>
-        <Eyebrow n="01">Why ReeF</Eyebrow>
-        <h2 data-reveal style={{ margin: 0, fontWeight: 700, fontSize: "clamp(28px,4.4vw,64px)", lineHeight: 1.04, letterSpacing: "-.025em", maxWidth: 1100 }}>
-          Dollars you can hold, send and turn into naira, in a wallet that opens with <span style={{ color: "#0A84FF" }}>your fingerprint</span>. Built for phones first. <span style={{ color: FAINT }}>Lagos first.</span>
-        </h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 1, marginTop: "clamp(50px,8vh,96px)", background: "rgba(21,21,26,.14)", border: "1px solid rgba(21,21,26,.14)", borderRadius: 4, overflow: "hidden" }}>
-          {PILLARS.map((p) => (
-            <div key={p.n} data-reveal style={{ background: "#EAE7DF", padding: "clamp(28px,3vw,42px)", display: "flex", flexDirection: "column", gap: 18, minHeight: 360 }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontWeight: 900, fontSize: "clamp(40px,4vw,58px)", letterSpacing: "-.03em", color: p.color }}>{p.n}</span>
-                <span style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: ".14em", textTransform: "uppercase", color: "#565660", border: "1px solid rgba(21,21,26,.2)", padding: "5px 9px", borderRadius: 100 }}>{p.tag}</span>
-              </div>
-              <h3 style={{ margin: "auto 0 0", fontWeight: 700, fontSize: "clamp(22px,2vw,28px)", letterSpacing: "-.02em" }}>{p.t}</h3>
-              <p style={{ margin: 0, fontSize: 15, lineHeight: 1.55, color: "#3a3a42" }}>{p.d}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* PRODUCT PREVIEW */}
-      <section style={{ position: "relative", zIndex: 2, padding: "clamp(40px,7vh,90px) clamp(18px,4vw,52px) clamp(70px,12vh,150px)", maxWidth: 1480, margin: "0 auto" }}>
-        <Eyebrow n="02">On the web and on Android</Eyebrow>
-        <div className="rl-grid-prod" style={{ display: "grid", gridTemplateColumns: "1.55fr 1fr", gap: "clamp(20px,2.5vw,34px)", alignItems: "start" }}>
-          {/* web feed card */}
-          <div data-reveal style={{ background: "#F6F5F1", border: "1px solid rgba(21,21,26,.12)", borderRadius: 22, overflow: "hidden", boxShadow: "0 30px 60px -34px rgba(21,21,26,.4)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "14px 18px", borderBottom: "1px solid rgba(21,21,26,.09)" }}>
-              {["#FF7A45", "#FFD166", "#18C2C2"].map((c) => <span key={c} style={{ width: 11, height: 11, borderRadius: "50%", background: c }} />)}
-              <span style={{ marginLeft: 14, fontFamily: MONO, fontSize: 11, color: FAINT }}>intodreef.xyz / feed · preview</span>
-            </div>
-            <div style={{ display: "flex" }}>
-              <div className="rl-hide-sm" style={{ width: 62, borderRight: "1px solid rgba(21,21,26,.09)", padding: "18px 0", display: "flex", flexDirection: "column", alignItems: "center", gap: 22 }}>
-                <span style={{ fontWeight: 900, fontSize: 18 }}>R</span>
-                {["#0A84FF", "rgba(21,21,26,.14)", "rgba(21,21,26,.14)", "#FF7A45", "rgba(21,21,26,.14)"].map((bg, i) => <span key={i} style={{ width: 22, height: 22, borderRadius: 7, background: bg, display: "block" }} />)}
-              </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: "flex", gap: 24, padding: "16px 22px", borderBottom: "1px solid rgba(21,21,26,.09)", fontFamily: MONO, fontSize: 12, letterSpacing: ".04em" }}>
-                  <span style={{ fontWeight: 700, borderBottom: "2px solid #0A84FF", paddingBottom: 14, marginBottom: -17 }}>For you</span>
-                  <span style={{ color: FAINT }}>Following</span>
-                </div>
-                {POSTS.map((post) => (
-                  <div key={post.handle} style={{ padding: "18px 22px", borderBottom: "1px solid rgba(21,21,26,.07)", display: "flex", gap: 13 }}>
-                    <span style={{ width: 42, height: 42, borderRadius: "50%", background: post.av, flexShrink: 0 }} />
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 14.5 }}>
-                        <span style={{ fontWeight: 700 }}>{post.name}</span>
-                        <span style={{ color: FAINT, fontFamily: MONO, fontSize: 12 }}>@{post.handle}</span>
-                        <span style={{ color: FAINT, fontFamily: MONO, fontSize: 12 }}>· {post.time}</span>
-                      </div>
-                      <p style={{ margin: "5px 0 11px", fontSize: 14.5, lineHeight: 1.5, color: "#26262c" }}>{post.text}</p>
-                      <div style={{ display: "flex", gap: 22, fontFamily: MONO, fontSize: 11.5, color: FAINT }}>
-                        <span>{post.replies} replies</span><span>{post.reposts} reposts</span><span style={{ color: "#0A84FF" }}>{post.likes} likes</span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+      {/* MORE IN REEF */}
+      <section id="more" className="scroll-mt-20 pb-[clamp(56px,9vh,110px)]">
+        <div className={`${WRAP} grid gap-5 lg:grid-cols-3`}>
+          <div className="rl-tile rounded-[32px] bg-[#15151A] p-[clamp(22px,2.4vw,32px)] text-[#EAE7DF]">
+            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#EAE7DF]/12"><Icon name="down" size={22} /></span>
+            <h3 className="mt-6 text-[22px] font-black leading-tight tracking-[-.02em]">ReeF for Android{ANDROID ? ` ${ANDROID.version}` : ""}</h3>
+            <p className="mt-2.5 text-[15.5px] leading-[1.5] text-[#B5B8C0]">The same wallet as an app, opened by the same passkey. It is not in the Play Store yet, so it installs from a file.</p>
+            {ANDROID ? <a href={ANDROID.url} className="rl-btn mt-6 inline-flex items-center gap-2 rounded-full bg-[#EAE7DF] px-5 py-3 text-[14.5px] font-bold !text-[#15151A]"><Icon name="down" size={16} />Download for Android</a> : null}
           </div>
-
-          {/* phone */}
-          <div data-reveal style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-            <div style={{ alignSelf: "center", width: "min(78%,300px)", aspectRatio: "9/19", background: INK, borderRadius: 40, padding: 9, boxShadow: "0 40px 70px -30px rgba(21,21,26,.55)" }}>
-              <div style={{ width: "100%", height: "100%", borderRadius: 32, overflow: "hidden", background: "linear-gradient(180deg,#7CFCD8 0%,#18C2C2 26%,#0A84FF 60%,#0a3f86 100%)", position: "relative", display: "flex", flexDirection: "column" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", padding: "14px 20px 0", fontFamily: MONO, fontSize: 11, color: "#fff" }}><span>9:41</span><span>reef</span></div>
-                <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", gap: 6, color: "#fff", padding: "0 20px" }}>
-                  <span style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: ".18em", opacity: 0.85 }}>AVAILABLE TO SPEND</span>
-                  <span style={{ fontWeight: 900, fontSize: 50, letterSpacing: "-.04em", lineHeight: 1, textShadow: "0 6px 24px rgba(0,0,0,.2)" }}>$248<span style={{ fontSize: 22, opacity: 0.9 }}>.50</span></span>
-                  <span style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: ".1em", opacity: 0.8 }}>AN EXAMPLE BALANCE</span>
-                </div>
-                <div style={{ margin: "0 16px 16px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                  <span style={{ background: "#fff", color: INK, fontWeight: 900, fontSize: 13, borderRadius: 100, padding: "12px 0", textAlign: "center" }}>Receive</span>
-                  <span style={{ background: INK, color: "#fff", fontWeight: 900, fontSize: 13, borderRadius: 100, padding: "12px 0", textAlign: "center" }}>Send</span>
-                </div>
-                <div style={{ height: 5, width: "38%", background: "rgba(255,255,255,.6)", borderRadius: 100, margin: "0 auto 9px" }} />
-              </div>
-            </div>
-            <div style={{ border: "1px solid rgba(21,21,26,.14)", borderRadius: 18, padding: "20px 22px", background: "#F6F5F1" }}>
-              <div style={{ fontFamily: MONO, fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "#565660", marginBottom: 12 }}>ReeF for Android{ANDROID ? ` · ${ANDROID.version}` : ""}</div>
-              <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.55, color: "#3a3a42" }}>The same wallet in an app, opened by the same passkey. It isn&rsquo;t in the Play Store yet, so it installs from a file.</p>
-              {ANDROID ? (
-                <a data-magnetic className="rl-onink" href={ANDROID.url} style={{ display: "inline-flex", alignItems: "center", gap: 9, marginTop: 16, background: INK, fontWeight: 700, fontSize: 14, padding: "11px 18px", borderRadius: 100 }}>
-                  <Icon name="receive" size={17} /> Download for Android
-                </a>
-              ) : null}
-            </div>
+          <div className="rl-tile rounded-[32px] bg-[#F6F5F1] p-[clamp(22px,2.4vw,32px)]">
+            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#FFD166]"><Icon name="apps" size={22} /></span>
+            <h3 className="mt-6 text-[22px] font-black leading-tight tracking-[-.02em]">Sui apps open inside ReeF</h3>
+            <p className="mt-2.5 text-[15.5px] leading-[1.5] text-[#4a4a54]">Mini apps use the wallet you already have. Anyone can build one: it is a web page and one small file.</p>
+          </div>
+          <div className="rl-tile rounded-[32px] bg-[#F6F5F1] p-[clamp(22px,2.4vw,32px)]">
+            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#7CFCD8]"><Icon name="send" size={20} /></span>
+            <h3 className="mt-6 text-[22px] font-black leading-tight tracking-[-.02em]">A feed with the same account</h3>
+            <p className="mt-2.5 text-[15.5px] leading-[1.5] text-[#4a4a54]">Post, follow and like. It is a preview on Sui testnet: posts may be reset, and it never touches your money.</p>
           </div>
         </div>
       </section>
 
-      {/* ARCHITECTURE */}
-      <section id="arch" data-navdark style={{ position: "relative", zIndex: 2, background: INK, color: "#EAE7DF", padding: "clamp(70px,12vh,150px) clamp(18px,4vw,52px)" }}>
-        <div style={{ maxWidth: 1480, margin: "0 auto" }}>
-          <Eyebrow n="03" light>How it works</Eyebrow>
-          <h2 data-reveal style={{ margin: "0 0 clamp(40px,6vh,72px)", fontWeight: 700, fontSize: "clamp(28px,4.2vw,60px)", lineHeight: 1.04, letterSpacing: "-.025em", maxWidth: 1000 }}>
-            Nothing here is a balance in our database. <span style={{ color: "#7CFCD8" }}>Each part runs on Sui</span>, where anyone can check it.
-          </h2>
-          <div data-reveal style={{ borderTop: "1px solid rgba(234,231,223,.22)" }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1.4fr .6fr", gap: 20, padding: "14px 4px", fontFamily: MONO, fontSize: 10.5, letterSpacing: ".12em", textTransform: "uppercase", color: FAINT, borderBottom: "1px solid rgba(234,231,223,.22)" }}>
-              <span>What you do</span><span className="rl-hide-sm">What runs it</span><span style={{ textAlign: "right" }}>Status</span>
-            </div>
-            {PRIMITIVES.map((row) => {
-              const sc: { color: string; border: string } = STATUS_COLORS[row.status] ?? { color: "#9A9AA6", border: "rgba(154,154,166,.45)" };
-              return (
-                <div key={row.cap} style={{ display: "grid", gridTemplateColumns: "1.4fr 1.4fr .6fr", gap: 20, padding: "18px 4px", borderBottom: "1px solid rgba(234,231,223,.12)", alignItems: "center" }}>
-                  <span style={{ fontSize: "clamp(15px,1.5vw,19px)", fontWeight: 500 }}>{row.cap}</span>
-                  <span className="rl-hide-sm" style={{ fontFamily: MONO, fontSize: 13, color: FAINT }}>{row.prim}</span>
-                  <span style={{ textAlign: "right" }}>
-                    <span style={{ fontFamily: MONO, fontSize: 11, letterSpacing: ".06em", textTransform: "uppercase", color: sc.color, border: `1px solid ${sc.border}`, padding: "4px 10px", borderRadius: 100, display: "inline-block" }}>{row.status}</span>
-                  </span>
-                </div>
-              );
-            })}
+      {/* HOW IT WORKS */}
+      <section id="how" className="scroll-mt-20 bg-[#F6F5F1] py-[clamp(56px,9vh,110px)]">
+        <div className={`${WRAP} grid gap-[clamp(28px,5vw,72px)] lg:grid-cols-[.8fr_1.2fr]`}>
+          <div>
+            <Kicker tone="#0A84FF">How it works</Kicker>
+            <h2 className={H2}>Each part runs on Sui.</h2>
+            <p className={LEAD}>Your balance is not a number in our database. It is on Sui, where anyone can check it. Live parts use Sui mainnet and real money, and preview parts use testnet.</p>
           </div>
-          <p data-reveal style={{ margin: "clamp(24px,4vh,40px) 0 0", fontFamily: MONO, fontSize: 12, lineHeight: 1.7, color: FAINT, maxWidth: 640 }}>
-            Live runs on Sui mainnet with real money. Preview runs on Sui testnet and may be reset. Planned isn&rsquo;t built yet.
-          </p>
-        </div>
-      </section>
-
-      {/* WHAT YOU CAN DO */}
-      <section id="features" style={{ position: "relative", zIndex: 2, padding: "clamp(70px,12vh,150px) clamp(18px,4vw,52px)", maxWidth: 1480, margin: "0 auto" }}>
-        <Eyebrow n="04">What you can do</Eyebrow>
-        <h2 data-reveal style={{ margin: "0 0 clamp(40px,6vh,68px)", fontWeight: 700, fontSize: "clamp(28px,4.2vw,60px)", lineHeight: 1.04, letterSpacing: "-.025em", maxWidth: 1000 }}>
-          Get <span style={{ color: "#0A84FF" }}>paid</span>, <span style={{ color: "#18C2C2" }}>send</span> and <span style={{ color: "#FF7A45" }}>cash out</span>, from one wallet.
-        </h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 1, background: "rgba(21,21,26,.14)", border: "1px solid rgba(21,21,26,.14)", borderRadius: 6, overflow: "hidden" }}>
-          {FEATURES.map((f) => (
-            <div key={f.t} data-reveal style={{ background: "#EAE7DF", padding: "clamp(26px,2.6vw,36px)", display: "flex", flexDirection: "column", gap: 14, minHeight: 220 }}>
-              <span style={{ width: 44, height: 44, borderRadius: 13, background: f.bg, display: "flex", alignItems: "center", justifyContent: "center", color: INK }}><Icon name={f.icon} /></span>
-              <h3 style={{ margin: "6px 0 0", fontWeight: 700, fontSize: "clamp(19px,1.6vw,23px)", letterSpacing: "-.02em" }}>{f.t}</h3>
-              <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.55, color: "#3a3a42" }}>{f.d}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* STATUS */}
-      <section id="status" style={{ position: "relative", zIndex: 2, padding: "0 clamp(18px,4vw,52px) clamp(70px,12vh,140px)", maxWidth: 1480, margin: "0 auto" }}>
-        <Eyebrow n="05">Where it stands</Eyebrow>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(250px,1fr))", gap: 1, background: "rgba(21,21,26,.14)", border: "1px solid rgba(21,21,26,.14)", borderRadius: 6, overflow: "hidden" }}>
-          {STATUSES.map((s, i) => (
-            <div key={i} data-reveal style={{ background: "#EAE7DF", padding: 26, display: "flex", flexDirection: "column", gap: 14 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
-                <span style={{ width: 9, height: 9, borderRadius: "50%", background: s.color }} />
-                <span style={{ fontFamily: MONO, fontSize: 11, letterSpacing: ".1em", textTransform: "uppercase", color: "#565660" }}>{s.label}</span>
+          <div className="self-center">
+            {RUNS.map((r) => (
+              <div key={r.cap} className="grid grid-cols-[1fr_auto] items-center gap-x-5 border-b border-[#15151A]/10 py-3.5 sm:grid-cols-[1fr_1.15fr_72px]">
+                <span className="text-[16px] font-bold">{r.cap}</span>
+                <span className="hidden text-[13px] text-[#62626c] sm:block" style={{ fontFamily: MONO }}>{r.prim}</span>
+                <span className={`justify-self-end rounded-full px-2.5 py-1 text-[11.5px] font-bold ${STATUS_TONE[r.status]}`}>{r.status}</span>
               </div>
-              <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.5, color: "#26262c" }}>{s.text}</p>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* FOOTER — links on top, giant wordmark cut off at the bottom (DeepBook
-          style), sinking into a coral seabed */}
-      <footer data-navdark style={{ position: "relative", zIndex: 2, background: "linear-gradient(180deg,#07090D 0%,#0A1420 55%,#06202F 100%)", color: "#EAE7DF", overflow: "hidden" }}>
-        <div style={{ position: "relative", zIndex: 3, maxWidth: 1480, margin: "0 auto", padding: "clamp(50px,8vh,90px) clamp(18px,4vw,52px) 0" }}>
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: 30 }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: 18, maxWidth: 380 }}>
-              <a data-magnetic className="rl-onink" href="#start" style={{ alignSelf: "flex-start", background: "#0A84FF", fontWeight: 700, fontSize: 16, padding: "15px 26px", borderRadius: 100, boxShadow: "0 12px 30px -10px rgba(10,132,255,.55)" }}>
-                Create my wallet
-              </a>
-              <span style={{ fontFamily: MONO, fontSize: 11.5, letterSpacing: ".06em", lineHeight: 1.7, color: "rgba(234,231,223,.6)" }}>ReeF, formerly ATLANTIS: your dollars and your Sui apps in one place. No seed phrase, no network fee on dollars, and only you hold the key.</span>
+      {/* FOOTER: links on top, the wordmark cut off at the bottom, sinking into a coral seabed */}
+      <footer className="relative overflow-hidden bg-[linear-gradient(180deg,#07090D_0%,#0A1420_55%,#06202F_100%)] text-[#EAE7DF]">
+        <div className={`${WRAP} relative z-[3] pt-[clamp(56px,9vh,100px)]`}>
+          <div className="flex flex-wrap items-start justify-between gap-10">
+            <div className="max-w-[560px]">
+              <p className="text-[clamp(34px,4.6vw,62px)] font-black leading-[.98] tracking-[-.035em]">Open a dollar wallet in a minute.</p>
+              <a href="#start" className="rl-btn mt-7 inline-flex items-center gap-2 rounded-full bg-[#0A84FF] px-7 py-4 text-[16px] font-bold !text-white shadow-[0_12px_30px_-10px_rgba(10,132,255,.55)]">Create my wallet <Icon name="arrow" size={17} /></a>
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8, fontWeight: 700, fontSize: "clamp(17px,1.6vw,21px)", letterSpacing: "-.01em" }}>
-              <a href="#reef-root">Home</a>
-              <a href="#build">Why ReeF</a>
-              <a href="#features">What it does</a>
-              <a href="#arch">How it works</a>
-              <a href="#status">Status</a>
-              <a href="https://t.me/+hAmVJ0G74TA1MWVk" target="_blank" rel="noopener noreferrer" style={{ display: "flex", alignItems: "center", gap: 9, color: "#4DA2FF" }}>
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M22 2 11 13" />
-                  <path d="M22 2 15 22l-4-9-9-4Z" />
-                </svg>
-                Telegram
-              </a>
+            <div className="flex flex-col gap-2 text-[clamp(17px,1.6vw,20px)] font-bold">
+              <a className="rl-link w-max" href="#send">Send</a>
+              <a className="rl-link w-max" href="#cash-out">Cash out</a>
+              <a className="rl-link w-max" href="#business">For business</a>
+              <a className="rl-link w-max" href="#how">How it works</a>
+              <a className="rl-link flex w-max items-center gap-2 !text-[#4DA2FF]" href="https://t.me/+hAmVJ0G74TA1MWVk" target="_blank" rel="noopener noreferrer"><Icon name="send" size={17} />Telegram</a>
             </div>
           </div>
-          <div style={{ marginTop: "clamp(30px,5vh,50px)", display: "flex", flexWrap: "wrap", gap: 18, justifyContent: "space-between", fontFamily: MONO, fontSize: 11, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(234,231,223,.55)" }}>
-            <span>2026 © ReeF (ex ATLANTIS) · built on Sui</span>
-          </div>
+          <p className="mt-[clamp(30px,5vh,50px)] text-[12.5px] text-[#EAE7DF]/55">© 2026 ReeF, formerly ATLANTIS. Built on Sui. Screens on this page show example amounts.</p>
         </div>
-
-        {/* The wordmark art carries its own dark background — screen-blend melts
-            it into ours, the mask fades its top edge, and the negative bottom
-            margin crops the letters at the page edge, behind the seabed. */}
-        <div style={{ position: "relative", overflow: "hidden", marginTop: "clamp(10px,3vh,36px)" }}>
+        <div className="relative mt-[clamp(10px,3vh,36px)] overflow-hidden">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/reef-wordmark.webp"
-            alt="REEF"
-            style={{ display: "block", width: "100%", marginTop: "-9%", marginBottom: "-16%", mixBlendMode: "screen", WebkitMaskImage: "linear-gradient(180deg,transparent 0,#000 22%,#000 100%)", maskImage: "linear-gradient(180deg,transparent 0,#000 22%,#000 100%)" }}
-          />
-          <div style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
+          <img src="/reef-wordmark.webp" alt="" aria-hidden loading="lazy" className="block w-full" style={{ marginTop: "-9%", marginBottom: "-16%", mixBlendMode: "screen", WebkitMaskImage: "linear-gradient(180deg,transparent 0,#000 22%,#000 100%)", maskImage: "linear-gradient(180deg,transparent 0,#000 22%,#000 100%)" }} />
+          <div className="absolute inset-x-0 bottom-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/reef-bed.webp" alt="" aria-hidden style={{ display: "block", width: "100%" }} />
+            <img src="/reef-bed.webp" alt="" aria-hidden loading="lazy" className="block w-full" />
           </div>
         </div>
       </footer>
