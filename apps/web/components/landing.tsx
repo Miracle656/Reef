@@ -881,10 +881,10 @@ export function Landing() {
         </div>
         <div style={{ position: "relative", overflow: "hidden", marginTop: "clamp(10px,3vh,36px)" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/reef-wordmark.webp" alt="" aria-hidden loading="lazy" style={{ display: "block", width: "100%", marginTop: "-9%", marginBottom: "-16%", mixBlendMode: "screen", WebkitMaskImage: "linear-gradient(180deg,transparent 0,#000 22%,#000 100%)", maskImage: "linear-gradient(180deg,transparent 0,#000 22%,#000 100%)" }} />
+          <img src="/reef-wordmark.webp" alt="" aria-hidden width={1536} height={1024} style={{ display: "block", width: "100%", height: "auto", marginTop: "-9%", marginBottom: "-16%", mixBlendMode: "screen", WebkitMaskImage: "linear-gradient(180deg,transparent 0,#000 22%,#000 100%)", maskImage: "linear-gradient(180deg,transparent 0,#000 22%,#000 100%)" }} />
           <div style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/reef-bed.webp" alt="" aria-hidden loading="lazy" style={{ display: "block", width: "100%" }} />
+            <img src="/reef-bed.webp" alt="" aria-hidden style={{ display: "block", width: "100%" }} />
           </div>
         </div>
       </footer>
