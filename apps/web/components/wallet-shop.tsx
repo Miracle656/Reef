@@ -31,6 +31,8 @@ export function WalletShop() {
   }, [mounted, address, router]);
   const mine = useMyShop(address);
   const [tab, setTab] = useState<"sales" | "page">("sales");
+  /** what is in the editor right now, for the preview beside it */
+  const [draft, setDraft] = useState<Preview | null>(null);
   const keep = mounted && viewOnly ? window.location.search : "";
 
   let body: React.ReactNode;
@@ -48,10 +50,25 @@ export function WalletShop() {
     );
   } else if (!mine.data) {
     body = (
-      <Card className="p-5">
-        <h2 className="text-lg font-bold">Open your shop</h2>
-        <p className="mt-1 text-sm text-ink-soft">A page with your name and prices. Customers pick what they want and pay you in dollars, straight into this wallet. You see every sale and can refund one.</p>
-        <ShopEditor address={address} config={walletConfig} current={null} viewOnly={viewOnly} />
+      <Card className="p-6">
+        <p className="font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">New shop</p>
+        <h2 className="mt-1.5 text-[28px] font-black leading-[1.05] tracking-tight">Sell from your wallet.</h2>
+        <p className="mt-2 text-sm leading-relaxed text-ink-soft">A page with your name and prices. Customers pick what they want and pay you in dollars, straight into this wallet.</p>
+        <ul className="mt-4 grid grid-cols-3 gap-2 text-center">
+          {(
+            [
+              ["$0", "fee on dollars"],
+              ["~2 s", "to be paid"],
+              ["1 tap", "to refund"],
+            ] as const
+          ).map(([big, small]) => (
+            <li key={small} className="rounded-2xl bg-surface-muted px-2 py-3">
+              <span className="block text-[17px] font-black leading-tight">{big}</span>
+              <span className="mt-0.5 block text-xs text-ink-soft">{small}</span>
+            </li>
+          ))}
+        </ul>
+        <ShopEditor address={address} config={walletConfig} current={null} viewOnly={viewOnly} onDraft={setDraft} />
       </Card>
     );
   } else {
@@ -79,15 +96,27 @@ export function WalletShop() {
             </button>
           ))}
         </div>
-        {tab === "sales" ? <Sales address={address} config={walletConfig} current={s} viewOnly={viewOnly} /> : <ShopEditor address={address} config={walletConfig} current={s} viewOnly={viewOnly} />}
+        {tab === "sales" ? <Sales address={address} config={walletConfig} current={s} viewOnly={viewOnly} /> : <ShopEditor address={address} config={walletConfig} current={s} viewOnly={viewOnly} onDraft={setDraft} />}
       </Card>
     );
   }
 
+  // Beside the editor: the page as a customer sees it, following every keystroke. Beside the sales: the page as it is saved.
+  const saved = mine.data;
+  const editing = !saved || tab === "page";
+  const shown: Preview | null =
+    editing && draft
+      ? draft
+      : saved && walletConfig
+        ? { name: saved.name, about: saved.about, items: saved.items.map((i) => ({ id: i.id, name: i.name, price: wallet.formatUnits(i.price, walletConfig!.coins.find((c) => c.symbol === saved.coin)?.decimals ?? 6) })) }
+        : draft;
+  const ready = mounted && walletConfig && address && !mine.isLoading && !mine.isError;
+
   return (
     <AppShell bare>
-      <div className="mx-auto max-w-xl space-y-4 pb-4">
-        <div className="relative flex h-11 items-center justify-center">
+      <div className={`mx-auto max-w-xl pb-4 ${ready ? "lg:grid lg:max-w-none lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start lg:gap-5" : ""}`}>
+       <div className="space-y-4">
+        <div className="relative flex h-11 items-center justify-center lg:justify-start lg:pl-14">
           <Link href={`/wallet${keep}`} aria-label="Back to wallet" className="absolute left-0 grid h-11 w-11 place-items-center rounded-full border border-[color:var(--glass-border)] bg-surface text-ink">
             <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M19 12H5M11 18l-6-6 6-6" />
@@ -96,8 +125,74 @@ export function WalletShop() {
           <h1 className="text-[17px] font-bold">Shop</h1>
         </div>
         <div className="reef-rise">{body}</div>
+       </div>
+        {ready && shown ? (
+          <aside className="reef-rise mt-5 lg:sticky lg:top-0 lg:mt-[60px]" style={{ animationDelay: "90ms" }}>
+            <ShopPreview preview={shown} live={editing} />
+          </aside>
+        ) : null}
       </div>
     </AppShell>
+  );
+}
+
+/** What the editor holds, as much as the preview shows. */
+type Preview = { name: string; about: string; items: { id: string; name: string; price: string }[] };
+
+/**
+ * The shop page as a customer sees it, drawn from what is being typed. Nothing
+ * here can be tapped: it is a picture of the page, not the page.
+ */
+function ShopPreview({ preview, live }: { preview: Preview; live: boolean }) {
+  const items = preview.items.filter((i) => i.name.trim() || i.price.trim());
+  const priced = items.map((i) => {
+    const n = Number(i.price.replace(/,/g, ""));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  });
+  const first = priced[0] ?? 0;
+  const money = (n: number) => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return (
+    <div>
+      <p className="flex items-center gap-2 px-1.5 pb-2 font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">
+        {live ? <span className="h-1.5 w-1.5 rounded-full bg-[#16c784]" /> : null}
+        {live ? "What your customers see" : "Your page, as customers see it"}
+      </p>
+      <div aria-hidden className="wtile wglow-blue pointer-events-none relative select-none overflow-hidden rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-6">
+        <p className="font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">Shop</p>
+        <p className={`mt-1 break-words text-[28px] font-black leading-tight tracking-tight ${preview.name.trim() ? "" : "text-ink-faint"}`}>{preview.name.trim() || "Your shop name"}</p>
+        <p className={`mt-1 text-sm ${preview.about.trim() ? "text-ink-soft" : "text-ink-faint"}`}>{preview.about.trim() || "A line about what you sell"}</p>
+
+        {items.length ? (
+          <ul className="mt-4 divide-y divide-[color:var(--glass-border)]">
+            {items.map((i, n) => (
+              <li key={i.id} className="flex items-center justify-between gap-3 py-3">
+                <span className="min-w-0">
+                  <span className={`block truncate text-[15px] font-bold ${i.name.trim() ? "text-ink" : "text-ink-faint"}`}>{i.name.trim() || "Item name"}</span>
+                  <span className="block text-sm text-ink-soft">{priced[n] ? money(priced[n]!) : "$0.00"}</span>
+                </span>
+                {n === 0 ? (
+                  <span className="flex shrink-0 items-center gap-1 rounded-full bg-surface-muted p-1">
+                    <span className="grid h-8 w-8 place-items-center rounded-full bg-surface text-lg font-bold">−</span>
+                    <span className="w-7 text-center text-sm font-bold">1</span>
+                    <span className="grid h-8 w-8 place-items-center rounded-full bg-surface text-lg font-bold">+</span>
+                  </span>
+                ) : (
+                  <span className="grid h-10 shrink-0 place-items-center rounded-full bg-ink px-5 text-sm font-bold text-on-ink">Add</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="mt-4 rounded-2xl border border-[color:var(--glass-border)] bg-surface-muted px-4 py-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint">Amount in dollars</p>
+            <p className="mt-1 font-mono text-[15px] text-ink-faint">0.00</p>
+          </div>
+        )}
+
+        <div className="mt-5 grid h-14 place-items-center rounded-full bg-accent text-base font-semibold text-on-accent">{items.length ? (first ? `Pay ${money(first)}` : "Choose something") : "Pay"}</div>
+        <p className="mt-3 text-center text-[12.5px] text-ink-faint">Paid in dollars on Sui, straight to your wallet.</p>
+      </div>
+    </div>
   );
 }
 
@@ -127,7 +222,7 @@ function ShopLink({ handle }: { handle: string }) {
 
 type Line = { id: string; name: string; price: string };
 
-function ShopEditor({ address, config, current, viewOnly }: { address: string; config: wallet.WalletConfig; current: shop.Shop | null; viewOnly: boolean }) {
+function ShopEditor({ address, config, current, viewOnly, onDraft }: { address: string; config: wallet.WalletConfig; current: shop.Shop | null; viewOnly: boolean; onDraft?: (draft: Preview) => void }) {
   const save = useSaveShop();
   const dollars = config.coins.filter((c) => c.stable);
   const [name, setName] = useState(current?.name ?? "");
@@ -143,6 +238,9 @@ function ShopEditor({ address, config, current, viewOnly }: { address: string; c
   const [saved, setSaved] = useState(false);
 
   const shownHandle = handleTyped ? handle : shop.suggestHandle(name);
+  useEffect(() => {
+    onDraft?.({ name, about, items: lines });
+  }, [name, about, lines, onDraft]);
   const touch = () => {
     setError(null);
     setSaved(false);
@@ -191,9 +289,9 @@ function ShopEditor({ address, config, current, viewOnly }: { address: string; c
 
       <label className="mt-4 block">
         <span className="text-xs font-semibold uppercase tracking-wide text-ink-faint">Shop link</span>
-        <span className="mt-1.5 flex items-center gap-2">
-          <span className="shrink-0 font-mono text-[13px] text-ink-soft">intodreef.xyz/shop/</span>
-          <Input
+        <span className="mt-1.5 flex items-center rounded-2xl border border-[color:var(--glass-border)] bg-surface-glass pl-4 backdrop-blur-xl transition focus-within:ring-2 focus-within:ring-[color:color-mix(in_srgb,var(--accent)_45%,transparent)]">
+          <span className="shrink-0 font-mono text-[13px] text-ink-faint">intodreef.xyz/shop/</span>
+          <input
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
@@ -205,7 +303,7 @@ function ShopEditor({ address, config, current, viewOnly }: { address: string; c
               setHandleTyped(true);
               touch();
             }}
-            className="min-w-0 flex-1 font-mono text-[13px]"
+            className="h-12 min-w-0 flex-1 bg-transparent pr-4 font-mono text-[13px] font-bold text-ink outline-none placeholder:font-normal placeholder:text-ink-faint"
           />
         </span>
       </label>
@@ -305,16 +403,24 @@ function ShopEditor({ address, config, current, viewOnly }: { address: string; c
         {lines.length < shop.SHOP_MAX_ITEMS ? (
           <button
             type="button"
-            className="mt-2 text-sm font-bold text-accent"
+            aria-label="Add an item"
+            className={`flex w-full items-center gap-3 rounded-2xl border border-dashed border-[color:var(--glass-border)] text-left transition-colors hover:bg-surface-muted ${lines.length ? "mt-2 px-3 py-2.5" : "px-4 py-4"}`}
             onClick={() => {
               setLines((all) => [...all, { id: shop.randomId(4), name: "", price: "" }]);
               touch();
             }}
           >
-            + Add an item
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ink text-on-ink">
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden>
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </span>
+            <span>
+              <span className="block text-sm font-bold text-ink">{lines.length ? "Add another item" : "Add your first item"}</span>
+              {lines.length ? null : <span className="block text-[13px] text-ink-soft">Or leave the list empty and customers type any amount.</span>}
+            </span>
           </button>
         ) : null}
-        <p className="mt-2 text-[13px] leading-relaxed text-ink-soft">With no items, your page takes any amount the customer types.</p>
       </div>
 
       {viewOnly ? <p className="mt-3 text-sm font-medium text-ink-soft">Preview only: sign in on the live site to save.</p> : null}
