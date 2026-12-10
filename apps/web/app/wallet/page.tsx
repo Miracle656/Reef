@@ -404,6 +404,22 @@ export default function WalletPage() {
           </Link>
         ) : null}
 
+        {/* ---- shop: get paid like a business ---- */}
+        <Link
+          href={`/wallet/shop${viewOnly ? window.location.search : ""}`}
+          className="reef-rise wtile lift flex items-center justify-between gap-4 rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-4"
+          style={rise(3)}
+        >
+          <span className="block">
+            <span className="block font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">Shop</span>
+            <span className="mt-1.5 block text-[20px] font-black leading-tight tracking-tight">Sell and get paid in dollars</span>
+            <span className="mt-1 block text-xs text-ink-soft">A page with your prices, a code for the counter, and every sale in one list.</span>
+          </span>
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-sun text-[#15151a]">
+            <ArrowRight />
+          </span>
+        </Link>
+
         </div>
 
         <div className="mt-3 space-y-3 lg:mt-0">

@@ -13,3 +13,6 @@ export * from "./earn/navi";
 // app reviews: rules, storage, and the chain lookup behind "Used this app"
 export * from "./apps/service";
 export * from "./apps/store";
+// shops and their orders: rules and storage (the chain decides what is paid and refunded)
+export * from "./shop/service";
+export * from "./shop/store";

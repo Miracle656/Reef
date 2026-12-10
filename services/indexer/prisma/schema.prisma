@@ -158,6 +158,50 @@ model CashoutOrder {
   @@index([owner, createdAtMs])
 }
 
+/// A shop: a page with a name and a price list, as its owner's wallet last signed
+/// it. Read and written by the web app's server routes with plain SQL
+/// (`@umbra/core/server` `shop/store`), never by the indexer. Declared here so
+/// `prisma db push` knows the table and keeps it.
+model Shop {
+  owner       String @id // the wallet that signed it, and where its orders are paid
+  handle      String @unique // intodreef.xyz/shop/<handle>
+  name        String
+  about       String
+  coin        String // the symbol every price is in
+  items       String // JSON: [[id, name, price in base units], …]
+  readers     String // JSON: SHA-256 of each device's sales key
+  createdAtMs BigInt
+  updatedAtMs BigInt
+}
+
+/// An order to pay a wallet an exact amount. It is paid when the chain shows
+/// that payment, and one payment settles one order (the unique digests).
+model ShopOrder {
+  id           String  @id // long and random: knowing it lets someone see and pay the order
+  owner        String // where the money goes
+  network      String
+  coin         String
+  coinType     String
+  decimals     Int
+  amount       BigInt // base units
+  note         String?
+  lines        String // JSON: [[name, price, qty], …]
+  shopName     String?
+  status       String // open | paid | refunded | cancelled
+  intentDigest String? @unique // the transaction a payer said it is about to send
+  payer        String?
+  payDigest    String? @unique
+  paidAtMs     BigInt?
+  refundDigest String? @unique
+  refundAmount BigInt?
+  refundedAtMs BigInt?
+  createdAtMs  BigInt
+  expiresAtMs  BigInt
+
+  @@index([owner, createdAtMs])
+  @@index([owner, paidAtMs])
+}
+
 /// Reviews of apps in the Apps directory (CLAUDE.md D-20): one row per wallet per
 /// app, each signed by that wallet. Read and written by the web app's server
 /// routes with plain SQL (`@umbra/core/server` `apps/store`), never by the

@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { payRequest, wallet } from "@umbra/core";
+import { payRequest, shop, wallet } from "@umbra/core";
 import { useNewestActivity } from "@/lib/pay-request";
+import { createOrder, orderAction, useMyShop, useOrder } from "@/lib/shop";
 import { sendErrorMessage, walletClient } from "@/lib/wallet";
 import { CopyButton } from "./copy-button";
 import { Button, Card, Input, Spinner } from "./ui";
@@ -78,7 +79,13 @@ function AddressPanel({ address, config }: { address: string; config: wallet.Wal
 }
 
 /** A request on the screen: what was asked, and what this wallet held of that coin when it went up. */
-type Asked = { req: payRequest.PayRequest; since: number; before: bigint };
+type Asked = {
+  req: payRequest.PayRequest;
+  since: number;
+  before: bigint;
+  /** the order kept on ReeF's server for this request; null when it couldn't be made and the link itself carries the request */
+  orderId: string | null;
+};
 type Step = { name: "form" } | ({ name: "waiting" } & Asked) | ({ name: "paid"; at: number } & Asked);
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -90,6 +97,7 @@ const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
  */
 function RequestPanel({ address, config }: { address: string; config: wallet.WalletConfig }) {
   const qc = useQueryClient();
+  const myShop = useMyShop(address);
   // Dollars first: that is what a price is in.
   const coins = [...config.coins].sort((a, b) => Number(b.stable) - Number(a.stable));
   const [symbol, setSymbol] = useState(coins[0]?.symbol ?? "");
@@ -117,10 +125,43 @@ function RequestPanel({ address, config }: { address: string; config: wallet.Wal
   useEffect(() => {
     if (!waiting || watch.data === undefined) return;
     if (!payRequest.balancePaid(waiting.before, watch.data, waiting.req.amount)) return;
+    // With an order, "paid" is the order being paid: the money is here, now find which payment it was.
+    if (waiting.orderId) return setSeen(waiting.orderId);
     setStep({ ...waiting, name: "paid", at: Date.now() });
     void qc.invalidateQueries({ queryKey: ["wallet-balances"] });
     void qc.invalidateQueries({ queryKey: ["wallet-activity"] });
   }, [waiting, watch.data, qc]);
+
+  // The order itself: a ReeF payer's wallet marks it paid the moment it pays.
+  const [seen, setSeen] = useState<string | null>(null);
+  const order = useOrder(waiting?.orderId ?? null, waiting ? 2_000 : false);
+  const landed = Boolean(waiting?.orderId && seen === waiting.orderId);
+  useEffect(() => {
+    // A payment from another wallet says nothing to ReeF: once the money is seen, ask the server to find it.
+    if (!landed || !waiting?.orderId) return;
+    const id = waiting.orderId;
+    let stopped = false;
+    let tries = 0;
+    const look = async () => {
+      if (stopped || tries++ > 40) return;
+      const now = await orderAction(id, "check").catch(() => null);
+      if (stopped) return;
+      if (now && now.status !== "open") return void qc.setQueryData(["shop", "order", id], now);
+      setTimeout(look, 3_000);
+    };
+    void look();
+    return () => {
+      stopped = true;
+    };
+  }, [landed, waiting?.orderId, qc]);
+  useEffect(() => {
+    if (!waiting?.orderId || order.data?.id !== waiting.orderId || order.data.status !== "paid") return;
+    setPayment({ for: waiting.since, digest: order.data.payDigest!, from: order.data.payer });
+    setStep({ ...waiting, name: "paid", at: Date.now() });
+    void qc.invalidateQueries({ queryKey: ["wallet-balances"] });
+    void qc.invalidateQueries({ queryKey: ["wallet-activity"] });
+    void qc.invalidateQueries({ queryKey: ["shop", "sales"] });
+  }, [waiting, order.data, qc]);
 
   // The history says who paid and gives the receipt; it trails the balance by a few seconds.
   const [payment, setPayment] = useState<{ for: number; digest: string; from: string | null } | null>(null);
@@ -153,8 +194,12 @@ function RequestPanel({ address, config }: { address: string; config: wallet.Wal
     setBusy(true);
     try {
       const before = await held(coin!);
+      const tidy = payRequest.tidyNote(note);
+      // Kept on ReeF's server so this payment is told apart from every other. If that can't be done, the link alone still works.
+      const made = await createOrder({ owner: address, coin: coin!.symbol, amount: value, ...(tidy ? { note: tidy } : {}) }).catch(() => null);
+      setSeen(null);
       // A little before now: the network's clock and this device's don't agree to the second.
-      setStep({ name: "waiting", req: { to: address, coin: coin!, amount: value, note: payRequest.tidyNote(note) }, since: Date.now() - 30_000, before });
+      setStep({ name: "waiting", req: { to: address, coin: coin!, amount: value, note: tidy }, since: Date.now() - 30_000, before, orderId: made?.id ?? null });
     } catch {
       setError("Couldn't reach the network. Check your connection and try again.");
     } finally {
@@ -163,6 +208,8 @@ function RequestPanel({ address, config }: { address: string; config: wallet.Wal
   }
 
   function again() {
+    // Nobody is going to pay it now: take it off the list of orders waiting for this amount.
+    if (waiting?.orderId) void orderAction(waiting.orderId, "cancel").catch(() => {});
     setAmount("");
     setNote("");
     setError(null);
@@ -225,7 +272,7 @@ function RequestPanel({ address, config }: { address: string; config: wallet.Wal
   }
 
   if (waiting) {
-    const url = payRequest.payRequestUrl(window.location.origin, waiting.req);
+    const url = waiting.orderId ? `${window.location.origin}${shop.orderPayPath(waiting.orderId)}` : payRequest.payRequestUrl(window.location.origin, waiting.req);
     const asks = payRequest.requestAmountText(waiting.req.coin, waiting.req.amount);
     const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
     return (
@@ -244,7 +291,7 @@ function RequestPanel({ address, config }: { address: string; config: wallet.Wal
             <span className="absolute h-2.5 w-2.5 animate-ping rounded-full bg-[#16c784] opacity-60 motion-reduce:hidden" />
             <span className="h-2 w-2 rounded-full bg-[#16c784]" />
           </span>
-          Waiting for payment
+          {landed ? "Money received. Confirming the payment…" : "Waiting for payment"}
         </p>
         <p className="mx-auto mt-1 max-w-xs text-[13px] leading-relaxed text-ink-soft">
           The customer scans this with their phone camera or their ReeF wallet. This screen changes when the money lands.
@@ -345,6 +392,15 @@ function RequestPanel({ address, config }: { address: string; config: wallet.Wal
         {asking !== null ? `Request ${payRequest.requestAmountText(coin, asking)}` : "Request"}
       </Button>
       {takingsLine}
+      <Link href="/wallet/shop" className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[color:var(--glass-border)] px-4 py-3 text-left">
+        <span>
+          <span className="block text-sm font-bold text-ink">{myShop.data ? myShop.data.name : "Open a shop"}</span>
+          <span className="block text-[13px] text-ink-soft">{myShop.data ? "Your price list, your sales and refunds." : "A page with your prices that customers pay from, and a list of every sale."}</span>
+        </span>
+        <svg className="h-5 w-5 shrink-0 text-ink-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M5 12h14M13 6l6 6-6 6" />
+        </svg>
+      </Link>
     </>
   );
 }

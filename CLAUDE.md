@@ -351,6 +351,14 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
   - It shows no balance and no dollar value on purpose: only counts.
   - Checked against real mainnet wallets locally (story, every card, the picture). The box takes a `.sui` name too (`/api/wrapped/who`, Sui GraphQL's `address(name:)`), and a wallet with a default name is shown by it. Every size on the cards follows the stage (CSS container units), not the window, so it fits a short laptop window and a small phone. On a wide screen (900px and wider, landscape) the story fills the window, words on the left and the picture on the right, with arrows at the sides; a phone or a narrow window keeps the tall card. The owner didn't want a phone shape on a computer. Not done: app icons, a percentile ("top 5%"), which would need everyone's numbers.
 
+- **D-24** (2026-12-10) **A wallet can be a shop: kept orders, a public price-list page, sales and refunds. The server keeps the list and never the money.** Asked for by the owner after a conversation about Sui not serving businesses; the product shape is borrowed from Kova (github.com/Cybire1/kova, MIT), the on-chain part is not.
+  - **Where:** rules in `packages/core/src/shop/` (`index` for apps, `service` + `store` server-only); routes in `apps/web/app/api/shop/`; screens `/wallet/shop` (sales, refunds, the page editor), `/shop/<handle>` (public), `/wallet/pay?order=<id>`, and Receive -> "Request an amount" (the till). Tables `Shop` and `ShopOrder`, made on first use like `CashoutOrder`.
+  - **Paid and refunded are what the chain shows.** An order is paid by a successful transaction that put exactly its amount at the shop's address; a refund is the shop sending money back to the payer. Neither is taken on anyone's word, so those calls need no signature.
+  - **One payment, one order.** A dollar transfer must stay `balance::send_funds` alone to be free, so it can't carry an order number. Instead the payer's wallet tells the server the transaction's digest BEFORE sending it (`intend`), when nobody else can know it; digests are unique per order. A payment from another wallet has no such promise and goes to the oldest open order of that exact amount: the weaker case, and the reason "Cancel this request" really cancels.
+  - **A shop is a document its owner's passkey signed** (`reef:shop:1`), replayed never (newer timestamp only). Prices for listed items come from that document, never from the buyer. Names are self-chosen, so every pay screen says so and shows the address.
+  - **Sales are private to the owner's devices** without a session: each device makes a random key, and its SHA-256 is signed into the shop document.
+  - **Not done:** the phone app; card or bank money-in (needs a payment partner); stock counts; photos; a shop directory.
+
 ## TODO
 
 - [x] Verify SDK versions.

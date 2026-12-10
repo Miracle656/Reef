@@ -39,6 +39,8 @@ export * as cashout from "./cashout/index";
 
 // apps: the directory of Sui apps and signed reviews (the half that stores them is server-only)
 export * as apps from "./apps/index";
+// a shop in the wallet: a signed page with a price list, kept orders and sales (the half that stores them is server-only)
+export * as shop from "./shop/index";
 // Sui Wrapped: one address's year on mainnet, read from the chain (display only)
 export * as wrapped from "./wrapped/index";
 
