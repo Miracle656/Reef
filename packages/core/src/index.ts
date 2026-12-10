@@ -25,6 +25,8 @@ export * as wallet from "./wallet/index";
 export * as earn from "./earn/index";
 // a wallet's recent history, read from Sui's public GraphQL service
 export * as activity from "./wallet/activity";
+// asking to be paid: a link and QR code with the amount in it, and knowing when it was paid
+export * as payRequest from "./wallet/request";
 // swap SUI for USDC on DeepBook (pulls in the DeepBook SDK: load it lazily in apps)
 export * as swap from "./wallet/swap";
 

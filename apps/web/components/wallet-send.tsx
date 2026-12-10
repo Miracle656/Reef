@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { wallet } from "@umbra/core";
 import { sendErrorMessage, useWalletSend, walletClient, type PreparedSend } from "@/lib/wallet";
 import { WalletDone } from "./wallet-done";
@@ -44,6 +45,7 @@ export function WalletSend({
   viewOnly: boolean;
 }) {
   const { prepare, send, canSign } = useWalletSend();
+  const router = useRouter();
 
   // Start on the first coin the account actually holds.
   const [symbol, setSymbol] = useState(() => (balances.find((b) => b.total > 0n) ?? balances[0])?.coin.symbol ?? "");
@@ -334,6 +336,7 @@ export function WalletSend({
       {scanning ? (
         <QrScanner
           onClose={() => setScanning(false)}
+          onRequest={(query) => router.push(`/wallet/pay?${query}`)}
           onFound={(found) => {
             setRecipient(found);
             setError(null);

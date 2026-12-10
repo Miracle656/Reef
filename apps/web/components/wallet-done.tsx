@@ -52,9 +52,9 @@ export function WalletDone({
   /** the line the home shows under the balance */
   justNow: string;
   receiptUrl: string;
-  /** label for starting the same action over, e.g. "Send again" */
-  again: string;
-  onAgain: () => void;
+  /** label for starting the same action over, e.g. "Send again"; left out where doing it twice would be a mistake (paying a request) */
+  again?: string;
+  onAgain?: () => void;
 }) {
   const router = useRouter();
   const inSheet = useContext(WalletDoneContext);
@@ -86,9 +86,11 @@ export function WalletDone({
           Done
         </Button>
         <div className="flex items-center justify-center gap-5 pt-1 text-sm font-semibold">
-          <button type="button" className="underline-offset-4 hover:underline" onClick={onAgain}>
-            {again}
-          </button>
+          {again && onAgain ? (
+            <button type="button" className="underline-offset-4 hover:underline" onClick={onAgain}>
+              {again}
+            </button>
+          ) : null}
           <a href={receiptUrl} target="_blank" rel="noreferrer" className="text-accent underline-offset-4 hover:underline">
             View receipt
           </a>

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { wallet } from "@umbra/core";
+import { payRequest, wallet } from "@umbra/core";
+import { walletConfig } from "@/lib/config";
 
 /**
  * The camera, looking for a wallet's QR code. It hands back an address or a
@@ -12,13 +13,15 @@ import { wallet } from "@umbra/core";
  * The picture never leaves the page: frames are read in the browser, and the
  * camera is switched off the moment this closes.
  */
-export function QrScanner({ onClose, onFound }: { onClose: () => void; onFound: (recipient: string) => void }) {
+export function QrScanner({ onClose, onFound, onRequest }: { onClose: () => void; onFound: (recipient: string) => void; /** the code was a payment request: called with its checked query, to open the pay page */ onRequest?: (query: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [state, setState] = useState<"starting" | "scanning" | "blocked" | "none">("starting");
   const [refused, setRefused] = useState<string | null>(null);
   // The newest callbacks, without restarting the camera when the parent re-renders.
   const found = useRef(onFound);
   found.current = onFound;
+  const request = useRef(onRequest);
+  request.current = onRequest;
 
   useEffect(() => {
     let stopped = false;
@@ -57,6 +60,12 @@ export function QrScanner({ onClose, onFound }: { onClose: () => void; onFound: 
         ctx.drawImage(el, 0, 0, canvas.width, canvas.height);
         const code = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, { inversionAttempts: "dontInvert" });
         if (!code?.data) return;
+        // A shop's code asks for an amount: that opens its own page, where the amount is shown and checked.
+        const asked = request.current && walletConfig ? payRequest.payRequestFromScan(code.data, walletConfig) : null;
+        if (asked) {
+          stopped = true;
+          return request.current!(asked);
+        }
         const recipient = wallet.recipientFromScan(code.data);
         if (!recipient) return setRefused("That code isn't a Sui address or a .sui name.");
         stopped = true;
