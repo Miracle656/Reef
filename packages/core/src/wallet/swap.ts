@@ -40,7 +40,7 @@ import { Transaction } from "@mysten/sui/transactions";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import { SWAP_NETWORK, WalletInputError, formatAmount, type WalletCoin, type WalletConfig, type WalletNetwork } from "./index";
 
-/** Which way a swap goes: "sell" is SUI for USDC, "buy" is USDC for SUI. */
+/** Which way a swap goes: "sell" is SUI for dollars, "buy" is dollars for SUI. */
 export type SwapSide = "sell" | "buy";
 
 export interface SwapMarket {
@@ -58,17 +58,43 @@ export interface SwapMarket {
 }
 
 /**
- * The swap this wallet offers, or null. Mainnet only: the testnet DeepBook
- * trades its own test dollar, not the test USDC the wallet holds.
+ * The dollars SUI can be swapped with, and DeepBook's public book for each.
+ * Both books count their steps in SUI, so everything below is the same for
+ * either; only the pool, its fee and its step differ (read by
+ * {@link readSwapRules}). Measured on mainnet, 2026-12: 100 SUI fetched 59.69
+ * USDC and 59.60 USDSUI.
  */
-export function swapMarket(config: WalletConfig, side: SwapSide = "sell"): SwapMarket | null {
+const DOLLAR_POOLS = { USDC: "SUI_USDC", USDSUI: "SUI_USDSUI" } as const;
+export type SwapDollar = keyof typeof DOLLAR_POOLS;
+export const SWAP_DOLLARS = Object.keys(DOLLAR_POOLS) as SwapDollar[];
+
+/**
+ * A swap this wallet offers, or null: SUI for `dollar` ("sell") or `dollar`
+ * for SUI ("buy"). Mainnet only: the testnet DeepBook trades its own test
+ * dollar, not the test USDC the wallet holds.
+ */
+export function swapMarket(config: WalletConfig, side: SwapSide = "sell", dollar: SwapDollar = "USDC"): SwapMarket | null {
   if (config.network !== SWAP_NETWORK) return null;
+  const poolKey = DOLLAR_POOLS[dollar];
   const sui = config.coins.find((c) => c.symbol === "SUI");
-  const usdc = config.coins.find((c) => c.symbol === "USDC");
+  const usd = config.coins.find((c) => c.symbol === dollar);
   const deep = mainnetCoins.DEEP;
-  if (!sui || !usdc || !deep) return null;
-  const [from, to] = side === "sell" ? [sui, usdc] : [usdc, sui];
-  return { network: config.network, side, poolKey: "SUI_USDC", from, to, deepType: deep.type };
+  if (!poolKey || !sui || !usd || !deep) return null;
+  const [from, to] = side === "sell" ? [sui, usd] : [usd, sui];
+  return { network: config.network, side, poolKey, from, to, deepType: deep.type };
+}
+
+/** The dollar a market trades SUI with. */
+export function marketDollar(market: SwapMarket): WalletCoin {
+  return market.side === "sell" ? market.to : market.from;
+}
+
+/** The dollars `config` can swap SUI with: what a "which dollar" choice offers. */
+export function swapDollars(config: WalletConfig): WalletCoin[] {
+  return SWAP_DOLLARS.flatMap((d) => {
+    const m = swapMarket(config, "sell", d);
+    return m ? [m.to] : [];
+  });
 }
 
 /** The same market the other way round: what the arrow between the two coins does. */

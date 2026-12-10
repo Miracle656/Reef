@@ -16,12 +16,24 @@ type Step =
 
 
 /** The coin a side of the swap is in: its icon and ticker in a pill. */
-function CoinChip({ symbol }: { symbol: string }) {
+function CoinChip({ symbol, onChange, next }: { symbol: string; /** tap to trade the other dollar instead */ onChange?: () => void; next?: string }) {
+  const look = "inline-flex items-center gap-2 rounded-full border border-[color:var(--glass-border)] bg-surface-glass py-1 pl-1 pr-3 text-sm font-bold backdrop-blur-xl";
+  if (!onChange) {
+    return (
+      <span className={look}>
+        <CoinIcon symbol={symbol} size={28} />
+        {symbol}
+      </span>
+    );
+  }
   return (
-    <span className="inline-flex items-center gap-2 rounded-full border border-[color:var(--glass-border)] bg-surface-glass py-1 pl-1 pr-3 text-sm font-bold backdrop-blur-xl">
+    <button type="button" onClick={onChange} aria-label={`${symbol}. Change to ${next}`} className={`${look} pr-2 transition-transform active:scale-95`}>
       <CoinIcon symbol={symbol} size={28} />
       {symbol}
-    </span>
+      <svg className="h-4 w-4 text-ink-faint" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M8 9l4-4 4 4M8 15l4 4 4-4" />
+      </svg>
+    </button>
   );
 }
 
@@ -127,10 +139,9 @@ export function WalletSwap({
   viewOnly: boolean;
 }) {
   const { estimate, prepare, run, canSign } = useWalletSwap();
-  const rules = useSwapRules(address);
-
-  /** which way the swap goes; the arrow turns it round */
+  /** which way the swap goes, and with which dollar; the arrow turns it round, the dollar's chip changes the dollar */
   const [market, setMarket] = useState(swapMarket);
+  const rules = useSwapRules(address, market);
   const [amount, setAmount] = useState("");
   const [step, setStep] = useState<Step>({ name: "form" });
   const [busy, setBusy] = useState(false);
@@ -218,6 +229,21 @@ export function WalletSwap({
     setAmount("");
     setError(null);
   }
+
+  // The other dollar SUI can be swapped with (USDC or Sui Dollar), if there is one.
+  const dollar = swap.marketDollar(market);
+  const dollars = swap.swapDollars(config);
+  const otherDollar = dollars.find((d) => d.symbol !== dollar.symbol);
+  function changeDollar() {
+    const next = otherDollar && swap.swapMarket(config, market!.side, otherDollar.symbol as swap.SwapDollar);
+    if (!next) return;
+    setMarket(next);
+    setAmount("");
+    setQuote(null);
+    setProblem(null);
+    setError(null);
+  }
+  const pickFor = (coin: wallet.WalletCoin) => (otherDollar && coin.symbol === dollar.symbol ? { onChange: changeDollar, next: otherDollar.symbol } : {});
 
   async function review() {
     setError(null);
@@ -357,7 +383,7 @@ export function WalletSwap({
 
       {/* ---- what you give ---- */}
       <div className="mt-4 flex items-center justify-between gap-3">
-        <CoinChip symbol={from.symbol} />
+        <CoinChip symbol={from.symbol} {...pickFor(from)} />
         <Held>{wallet.formatAmount(held, from.decimals, 4)}</Held>
       </div>
       <input
@@ -397,7 +423,7 @@ export function WalletSwap({
 
       {/* ---- what you get ---- */}
       <div className="flex items-center justify-between gap-3">
-        <CoinChip symbol={to.symbol} />
+        <CoinChip symbol={to.symbol} {...pickFor(to)} />
         <Held>{wallet.formatAmount(heldTo, to.decimals, 4)}</Held>
       </div>
       <p className={`mt-3 break-all ${BIG} ${quote ? "text-ink" : "text-ink-faint"} ${quoting ? "animate-pulse" : ""}`} aria-live="polite">

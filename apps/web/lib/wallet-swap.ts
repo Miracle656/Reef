@@ -53,12 +53,12 @@ export function swapErrorMessage(e: unknown): string {
 }
 
 /** The pool's step and minimum. Read once per visit: they change very rarely. */
-export function useSwapRules(sender: string | null) {
+export function useSwapRules(sender: string | null, market: swap.SwapMarket | null = swapMarket) {
   return useQuery({
-    queryKey: ["swap-rules", swapMarket?.poolKey],
-    enabled: Boolean(walletClient && swapMarket && sender),
+    queryKey: ["swap-rules", market?.poolKey],
+    enabled: Boolean(walletClient && market && sender),
     staleTime: 10 * 60_000,
-    queryFn: () => swap.readSwapRules(swap.createSwapClient(walletClient!, swapMarket!, sender!), swapMarket!),
+    queryFn: () => swap.readSwapRules(swap.createSwapClient(walletClient!, market!, sender!), market!),
   });
 }
 

@@ -411,3 +411,30 @@ describe("the swap the other way round: USDC for SUI", () => {
     expect(out).toEqual({ received: sui("4.2"), paid: 2_486_601n, fee: 1_900_000n });
   });
 });
+
+describe("the Sui Dollar market", () => {
+  const usdsui = mainnet.coins.find((c) => c.symbol === "USDSUI")!;
+  const sui = mainnet.coins.find((c) => c.symbol === "SUI")!;
+  it("is the same swap against another book", () => {
+    const sell = swap.swapMarket(mainnet, "sell", "USDSUI")!;
+    expect(sell.poolKey).toBe("SUI_USDSUI");
+    expect([sell.from, sell.to]).toEqual([sui, usdsui]);
+    expect(swap.stepCoin(sell)).toEqual(sui);
+    expect(swap.marketDollar(sell)).toEqual(usdsui);
+    const buy = swap.flipMarket(sell);
+    expect(buy).toEqual(swap.swapMarket(mainnet, "buy", "USDSUI"));
+    expect(swap.marketDollar(buy)).toEqual(usdsui);
+  });
+  it("leaves the USDC market as it was", () => {
+    expect(swap.swapMarket(mainnet)!.poolKey).toBe("SUI_USDC");
+    expect(swap.marketDollar(swap.swapMarket(mainnet, "buy")!).symbol).toBe("USDC");
+  });
+  it("offers both dollars on mainnet and none on testnet", () => {
+    expect(swap.swapDollars(mainnet).map((c) => c.symbol)).toEqual(["USDC", "USDSUI"]);
+    expect(swap.swapDollars(wallet.walletConfig("testnet"))).toEqual([]);
+    expect(swap.swapMarket(wallet.walletConfig("testnet"), "sell", "USDSUI")).toBeNull();
+  });
+  it("refuses a dollar it has no book for", () => {
+    expect(swap.swapMarket(mainnet, "sell", "DOGE" as never)).toBeNull();
+  });
+});
