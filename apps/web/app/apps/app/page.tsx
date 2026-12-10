@@ -71,7 +71,7 @@ export default function AppPage() {
   const loading = id === undefined || (origin ? mini.isLoading : directory.isLoading);
 
   return (
-    <AppShell title={shown?.name ?? "App"} back="/apps">
+    <AppShell title={shown?.name ?? "App"} back="/apps" bare>
       <div className="max-w-3xl space-y-4 pb-4">
         {loading ? (
           <PageSkeleton />

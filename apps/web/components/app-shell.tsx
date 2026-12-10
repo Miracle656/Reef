@@ -57,7 +57,7 @@ export function AppShell({
       >
         {title !== undefined ? (
           <div className="sticky top-0 z-10 border-b border-[color:var(--glass-border)] bg-[color:color-mix(in_srgb,var(--surface)_82%,transparent)] backdrop-blur-xl">
-            <div className="flex items-center gap-3.5 px-6 py-3.5">
+            <div className={`flex items-center gap-3.5 py-3.5 ${bare ? "px-4 md:px-6" : "px-6"}`}>
               {back ? (
                 <Link href={back} className="text-ink transition-opacity hover:opacity-60">
                   <ArrowLeft />

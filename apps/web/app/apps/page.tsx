@@ -75,7 +75,7 @@ export default function AppsPage() {
   }
 
   return (
-    <AppShell title="Apps" subtitle="Find, open and review apps on Sui">
+    <AppShell title="Apps" subtitle="Find, open and review apps on Sui" bare>
       {/* The page fills its frame: the directory on the left, mini apps and the smaller cards down the right. On a phone they stack, mini apps first. */}
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 pb-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section className={`${card} order-2 lg:col-start-1 lg:row-start-1`}>
