@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { earn, wallet } from "@umbra/core";
 import { AppShell } from "./app-shell";
 import { CoinIcon } from "./coin-icon";
 import { Bone, FormSkeleton } from "./skeleton";
+import { RollingText, zeroed } from "./rolling";
 import { Button, Card, Spinner } from "./ui";
+import { WalletDone } from "./wallet-done";
 import { walletConfig } from "@/lib/config";
 import { earnErrorMessage, useEarn, useEarnActions, type PreparedEarn } from "@/lib/earn";
 import { useWalletBalances, useWalletOwner } from "@/lib/wallet";
@@ -30,27 +31,75 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
   );
 }
 
-/** What anyone putting money here should know, in the same words every time. */
+/** What anyone putting money here should know: one line always in view, the rest a tap away. */
 function Risks() {
+  const [open, setOpen] = useState(false);
   return (
     <div className="wtile rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-5">
-      <p className="font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">Before you deposit</p>
-      <ul className="mt-3 space-y-2.5 text-[13.5px] leading-relaxed text-ink-soft">
-        <li>
-          <b className="text-ink">The rate moves.</b> It is what borrowers are paying today, not a promise. Part of it may be paid in a reward token.
-        </li>
-        <li>
-          <b className="text-ink">Withdrawals can wait.</b> Your dollars are lent out. If most of the pool is on loan, you may have to try again later.
-        </li>
-        <li>
-          <b className="text-ink">It isn&apos;t a bank.</b> Your dollars go to NAVI, a lending protocol on Sui, not to ReeF. NAVI can pause, and lending protocols have lost money before. Nothing here is insured.
-        </li>
-        <li>
-          <b className="text-ink">Each step needs a little SUI</b> for the network fee, unlike sending dollars.
-        </li>
-      </ul>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-3 text-left">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-muted text-ink">
+          <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 11v5M12 7.6v.2" />
+          </svg>
+        </span>
+        <span className="min-w-0 flex-1 text-[13.5px] leading-snug text-ink-soft">
+          <b className="text-ink">This isn&apos;t a bank account.</b> The rate moves, withdrawals can wait, and nothing is insured.
+        </span>
+        <svg className={`h-4 w-4 shrink-0 text-ink-faint transition-transform duration-300 ${open ? "rotate-180" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+      {open ? (
+        <ul className="reef-rise mt-4 space-y-2.5 text-[13.5px] leading-relaxed text-ink-soft">
+          <li>
+            <b className="text-ink">The rate moves.</b> It is what borrowers are paying today, not a promise. Part of it may be paid in a reward token.
+          </li>
+          <li>
+            <b className="text-ink">Withdrawals can wait.</b> Your dollars are lent out. If most of the pool is on loan, you may have to try again later.
+          </li>
+          <li>
+            <b className="text-ink">It isn&apos;t a bank.</b> Your dollars go to NAVI, a lending protocol on Sui, not to ReeF. NAVI can pause, and lending protocols have lost money before. Nothing here is insured.
+          </li>
+          <li>
+            <b className="text-ink">Each step needs a little SUI</b> for the network fee, unlike sending dollars.
+          </li>
+        </ul>
+      ) : null}
     </div>
   );
+}
+
+/** The three things that happen, in order. */
+function HowItWorks() {
+  const steps = [
+    ["You deposit dollars", "They leave your wallet and are lent out on NAVI."],
+    ["Borrowers pay you", "What they pay is the rate. It is added to your deposit as it goes."],
+    ["Take it back when you like", "Your deposit and what it earned return to this wallet."],
+  ] as const;
+  return (
+    <div className="wtile rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-5">
+      <p className="font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">How it works</p>
+      <ol className="mt-3 space-y-3">
+        {steps.map(([title, body], n) => (
+          <li key={title} className="flex gap-3">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ink text-[13px] font-black text-on-ink">{n + 1}</span>
+            <span className="text-[13.5px] leading-snug text-ink-soft">
+              <b className="block text-[14.5px] text-ink">{title}</b>
+              {body}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** What `amount` (6-decimal dollars) earns in a year at `apy` percent, as "$12.40" or "less than $0.01". */
+function yearly(amount: bigint, apy: number | undefined): string | null {
+  if (!apy || amount <= 0n) return null;
+  const dollars = (Number(amount) / 1e6) * (apy / 100);
+  return dollars < 0.01 ? "less than $0.01" : `$${dollars.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 /**
@@ -118,26 +167,16 @@ export function WalletEarn() {
 
   if (step.name === "done") {
     const p = step.prepared;
+    const what = p.action === "deposit" ? `Deposited ${text(p.coin, p.moved)}` : `Withdrew ${text(p.coin, p.moved)}`;
     return shell(
-      <Card className="p-5">
-        <div className="flex items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#16c784] text-white">
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20 6 9 17l-5-5" />
-            </svg>
-          </span>
-          <div>
-            <h2 className="text-lg font-bold">{p.action === "deposit" ? `Deposited ${text(p.coin, p.moved)}` : `Withdrew ${text(p.coin, p.moved)}`}</h2>
-            <p className="text-sm text-ink-soft">{p.action === "deposit" ? "It is earning on NAVI now." : "It is back in this wallet."}</p>
-          </div>
-        </div>
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <Button onClick={() => (setAmount(""), setStep({ name: "list" }))}>Done</Button>
-          <a href={wallet.explorerTxUrl(walletConfig.network, step.digest)} target="_blank" rel="noreferrer" className="text-sm font-medium text-accent hover:underline">
-            View receipt
-          </a>
-        </div>
-      </Card>,
+      <WalletDone
+        title={what}
+        detail={p.action === "deposit" ? "It is earning on NAVI now." : "It is back in this wallet."}
+        justNow={`${what} just now`}
+        receiptUrl={wallet.explorerTxUrl(walletConfig.network, step.digest)}
+        again="Back to Earn"
+        onAgain={() => (setAmount(""), setStep({ name: "list" }))}
+      />,
     );
   }
 
@@ -248,15 +287,40 @@ export function WalletEarn() {
     );
   }
 
+  // What the page is for, in dollars: what is earning now, and what the wallet's idle dollars could earn.
+  const best = coins.reduce<{ coin: wallet.WalletCoin; apy: number } | null>((top, c) => {
+    const apy = rate(c.symbol)?.apy ?? 0;
+    return held(c.symbol) > 0n && apy > (top?.apy ?? 0) ? { coin: c, apy } : top;
+  }, null);
+  const earningYear = coins.reduce((sum, c) => sum + (Number(supplied(c.symbol)) / 1e6) * ((rate(c.symbol)?.apy ?? 0) / 100), 0);
+  const earningText = earningYear < 0.01 ? "less than $0.01" : `$${earningYear.toFixed(2)}`;
+  const totalText = wallet.formatAmount(total, 6);
+  const open = (action: earn.EarnAction, symbol: string) => (setAmount(""), setError(null), setStep({ name: "form", action, symbol }));
+
   return shell(
     <>
       <section className="reef-hero reef-rise relative overflow-hidden rounded-[34px] px-5 pb-6 pt-5">
-        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.22em] opacity-80">Earning on NAVI</p>
-        <p className="mt-2 flex items-start font-black leading-[0.9] tracking-[-0.04em]">
-          <span className="mt-2 text-[28px] opacity-90">$</span>
-          <span className="text-[68px]">{info.data ? wallet.formatAmount(total, 6) : "—"}</span>
-        </p>
-        <p className="mt-3 text-[13px] opacity-90">{total > 0n ? "Your deposits and what they have earned so far." : "Deposit dollars to earn a rate that moves with the market."}</p>
+        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.22em] opacity-80">{total > 0n ? "Earning right now" : "Earn"}</p>
+        {total > 0n ? (
+          <>
+            <p className="mt-2 flex items-start font-black leading-[0.9] tracking-[-0.04em]">
+              <span className="mt-2 text-[28px] opacity-90">$</span>
+              <RollingText className="text-[68px]" text={totalText} from={zeroed(totalText)} />
+            </p>
+            <p className="mt-3 text-[15px] font-semibold leading-snug">
+              is lent out on NAVI, earning about {earningText} a year at today&apos;s rate.
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="mt-3 text-[30px] font-black leading-[1.05] tracking-[-0.03em]">Let your dollars earn while they sit.</p>
+            <p className="mt-3 text-[15px] font-semibold leading-snug">
+              {best && yearly(held(best.coin.symbol), best.apy)
+                ? `Your ${text(best.coin, held(best.coin.symbol))} would earn about ${yearly(held(best.coin.symbol), best.apy)} a year at today's rate.`
+                : "Lend them out on NAVI for a rate that moves, and take them back when you like."}
+            </p>
+          </>
+        )}
       </section>
 
       {info.isError ? (
@@ -270,44 +334,65 @@ export function WalletEarn() {
         </Card>
       ) : null}
 
-      {coins.map((coin) => {
+      {coins.map((coin, n) => {
         const r = rate(coin.symbol);
+        const inWallet = held(coin.symbol);
+        const dep = supplied(coin.symbol);
+        const could = yearly(inWallet, r?.apy);
+        const does = yearly(dep, r?.apy);
         return (
-          <div key={coin.symbol} className="wtile rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-4">
+          <div key={coin.symbol} className="wtile reef-rise rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-4" style={{ animationDelay: `${(n + 1) * 70}ms` }}>
             <div className="flex items-center gap-3">
               <CoinIcon symbol={coin.symbol} />
               <div className="min-w-0 flex-1">
                 <p className="text-[16px] font-bold leading-tight">{coin.name}</p>
-                <p className="text-xs text-ink-faint">In your wallet: {text(coin, held(coin.symbol))}</p>
+                <p className="text-xs text-ink-faint">{r && r.rewardApy > 0 ? `${r.baseApy.toFixed(2)}% in dollars + ${r.rewardApy.toFixed(2)}% in a reward token` : "Paid in dollars"}</p>
               </div>
-              <div className="text-right">
-                <p className="text-[22px] font-black leading-none tracking-tight text-[#16c784]">{info.isLoading ? <Bone className="h-[22px] w-16" /> : rateText(r)}</p>
-                <p className="mt-1 text-xs text-ink-faint">a year, today</p>
+              <div className="rounded-full bg-[color:color-mix(in_srgb,#16c784_14%,transparent)] px-3 py-1.5 text-right">
+                <span className="text-[17px] font-black leading-none tracking-tight text-[#0f9f69]">{info.isLoading ? <Bone className="h-[17px] w-14" /> : rateText(r)}</span>
+                <span className="ml-1 text-[11px] font-semibold text-[#0f9f69]">a year</span>
               </div>
             </div>
-            {r && r.rewardApy > 0 ? <p className="mt-2 text-xs text-ink-faint">{r.baseApy.toFixed(2)}% in dollars and {r.rewardApy.toFixed(2)}% as a reward token.</p> : null}
-            <div className="mt-3 flex items-center justify-between rounded-2xl bg-surface-muted px-3.5 py-2.5">
-              <span className="text-[13px] text-ink-soft">Deposited</span>
-              <span className="text-[15px] font-bold">{info.data ? text(coin, supplied(coin.symbol)) : "—"}</span>
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-2.5">
-              <Button variant="accent" disabled={!info.data} onClick={() => (setAmount(""), setError(null), setStep({ name: "form", action: "deposit", symbol: coin.symbol }))}>
-                Deposit
+
+            {dep > 0n ? (
+              <div className="mt-3 rounded-2xl bg-surface-muted px-3.5 py-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-[13px] text-ink-soft">You have deposited</span>
+                  <span className="text-[17px] font-black tracking-tight">{text(coin, dep)}</span>
+                </div>
+                {does ? <p className="mt-1 text-right text-xs font-semibold text-[#0f9f69]">earning about {does} a year</p> : null}
+              </div>
+            ) : null}
+
+            <p className="mt-3 text-[13.5px] leading-snug text-ink-soft">
+              {inWallet > 0n ? (
+                <>
+                  You have <b className="text-ink">{text(coin, inWallet)}</b> in your wallet{dep > 0n ? " as well" : ""}.{could ? ` Deposited, it would earn about ${could} a year.` : ""}
+                </>
+              ) : dep > 0n ? (
+                `No more ${coin.symbol} in your wallet to add.`
+              ) : (
+                `You have no ${coin.symbol} in your wallet yet.`
+              )}
+            </p>
+
+            <div className={`mt-3 grid gap-2.5 ${dep > 0n ? "grid-cols-2" : "grid-cols-1"}`}>
+              <Button variant="accent" disabled={!info.data || inWallet <= 0n} onClick={() => open("deposit", coin.symbol)}>
+                {dep > 0n ? "Add more" : `Deposit ${coin.symbol}`}
               </Button>
-              <Button variant="outline" disabled={!info.data || supplied(coin.symbol) <= 0n} onClick={() => (setAmount(""), setError(null), setStep({ name: "form", action: "withdraw", symbol: coin.symbol }))}>
-                Withdraw
-              </Button>
+              {dep > 0n ? (
+                <Button variant="outline" disabled={!info.data} onClick={() => open("withdraw", coin.symbol)}>
+                  Withdraw
+                </Button>
+              ) : null}
             </div>
           </div>
         );
       })}
 
+      {total > 0n ? null : <HowItWorks />}
       <Risks />
-      <p className="px-1 text-xs text-ink-faint">
-        <Link href={`/wallet${keep}`} className="hover:underline">
-          Back to your wallet
-        </Link>
-      </p>
+      {total > 0n ? <HowItWorks /> : null}
     </>,
   );
 }
