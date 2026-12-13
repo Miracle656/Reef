@@ -154,6 +154,7 @@ model CashoutOrder {
   expiresAtMs         BigInt
   updatedAtMs         BigInt
   refreshedAtMs       BigInt
+  paidAtMs            BigInt? // when the payout was seen to happen
 
   @@index([owner, createdAtMs])
 }

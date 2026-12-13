@@ -128,6 +128,8 @@ const RATE_TTL_MS = 30_000;
 const RATE_STALE_OK_MS = 10 * 60_000;
 /** don't ask Linq about the same order more often than this */
 const REFRESH_EVERY_MS = 4_000;
+/** a payout found this soon after the last look is timed; found later, the time it took isn't known */
+const PAID_TIME_SLACK_MS = 30_000;
 /** bank lookups a minute: per wallet, per caller, and for everyone together (the Linq key is shared and rate-limited) */
 const VERIFY_BANK_PER_MINUTE = 10;
 const VERIFY_BANK_PER_CALLER = 20;
@@ -135,7 +137,8 @@ const VERIFY_BANK_PER_MINUTE_ALL = 60;
 /** a looked-up account name is kept this long, so checking and then ordering asks Linq once */
 const ACCOUNT_NAME_TTL_MS = 10 * 60_000;
 const MAX_ACCOUNT_NAMES = 500;
-const LIST_LIMIT = 20;
+/** how far back "my cash-outs" goes: a receipt is opened from here on a device that didn't keep it */
+const LIST_LIMIT = 50;
 /** sessions this instance has already verified (see `sessionIsValid`) */
 const MAX_KNOWN_SESSIONS = 500;
 
@@ -168,6 +171,9 @@ function view(r: CashoutOrderRow): CashoutOrderView {
     createdAtMs: r.createdAtMs,
     expiresAtMs: r.expiresAtMs,
     updatedAtMs: r.updatedAtMs,
+    depositAtMs: r.depositAtMs,
+    paidAtMs: r.paidAtMs,
+    settledNgn: r.settledNgn,
   };
 }
 
@@ -247,7 +253,8 @@ export function createCashoutService(deps: CashoutServiceDeps): CashoutService {
     return row;
   }
 
-  async function apply(row: CashoutOrderRow, patch: CashoutOrderPatch): Promise<CashoutOrderRow> {
+  /** `seenNow`: this news is fresh, so a payout in it happened about now. */
+  async function apply(row: CashoutOrderRow, patch: CashoutOrderPatch, seenNow = false): Promise<CashoutOrderRow> {
     // Drop "no change" entries first: an undefined value must never overwrite a field below.
     const next = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as CashoutOrderPatch;
     if (next.status !== undefined && !canMove(row.status, next.status)) delete next.status;
@@ -256,6 +263,7 @@ export function createCashoutService(deps: CashoutServiceDeps): CashoutService {
       delete next.settledStable;
       delete next.settledNgn;
     }
+    if (next.status === "paid" && seenNow) next.paidAtMs = now();
     const changed = Object.entries(next).some(([k, v]) => (row as unknown as Record<string, unknown>)[k] !== v);
     if (!changed) return row;
     if (next.status !== undefined || next.depositDigest !== undefined) next.updatedAtMs = now();
@@ -276,7 +284,7 @@ export function createCashoutService(deps: CashoutServiceDeps): CashoutService {
         if (s.amountStableCoin !== undefined && s.amountStableCoin > 0) patch.settledStable = toBase(s.amountStableCoin, decimals);
         if (s.amountNGN !== undefined && s.amountNGN > 0) patch.settledNgn = s.amountNGN.toFixed(2);
       }
-      return await apply(row, patch);
+      return await apply(row, patch, t - row.refreshedAtMs <= PAID_TIME_SLACK_MS);
     } catch (e) {
       // Linq being unreachable must not break reading an order: show what we have.
       log(`[cashout] status refresh failed for ${row.id}: ${e instanceof Error ? e.message : String(e)}`);
@@ -411,6 +419,7 @@ export function createCashoutService(deps: CashoutServiceDeps): CashoutService {
       linqStatus: order.status,
       depositDigest: null,
       depositAtMs: null,
+      paidAtMs: null,
       settledStable: null,
       settledNgn: null,
       createdAtMs: t,
@@ -554,7 +563,8 @@ export function createCashoutService(deps: CashoutServiceDeps): CashoutService {
       if (ev.amountStableCoin !== undefined && ev.amountStableCoin > 0) patch.settledStable = toBase(ev.amountStableCoin, decimals);
       if (ev.amountNGN !== undefined && ev.amountNGN > 0) patch.settledNgn = ev.amountNGN.toFixed(2);
     }
-    await apply(row, patch);
+    // Linq sends each event once, as it happens
+    await apply(row, patch, true);
     log(`[cashout] webhook ${ev.event} for ${row.id}`);
     return 200;
   }

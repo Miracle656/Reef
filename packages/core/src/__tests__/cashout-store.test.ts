@@ -27,6 +27,7 @@ function row(over: Partial<CashoutOrderRow> = {}): CashoutOrderRow {
     linqStatus: "initiated",
     depositDigest: null,
     depositAtMs: null,
+    paidAtMs: null,
     settledStable: null,
     settledNgn: null,
     createdAtMs: 1_800_000_000_000 + n,
@@ -109,6 +110,7 @@ function suite(name: string, make: () => Promise<CashoutStore>) {
         settledNgn: "14250.00",
         updatedAtMs: 1_800_000_001_000,
         refreshedAtMs: 1_800_000_001_001,
+        paidAtMs: 1_800_000_001_000,
         // not patchable: must be ignored, never written
         ...({ owner: OTHER, amountStable: 1n, depositAddress: "0x" + "e".repeat(64), "status\" = 'x'; --": "y" } as object),
       });
@@ -122,6 +124,7 @@ function suite(name: string, make: () => Promise<CashoutStore>) {
         settledNgn: "14250.00",
         updatedAtMs: 1_800_000_001_000,
         refreshedAtMs: 1_800_000_001_001,
+        paidAtMs: 1_800_000_001_000,
       });
       // an empty patch and an unknown id are no-ops
       await store.update(r.id, {});
@@ -141,6 +144,18 @@ suite("SQL store on real Postgres (PGlite)", async () => {
 suite("in-memory store", async () => createMemoryCashoutStore());
 
 describe("the table definition", () => {
+  it("adds the paid time to a table made before it existed, and keeps its rows", async () => {
+    const old = new PGlite();
+    const query: SqlQuery = async (text, params) => (await old.query(text, params)).rows as Record<string, unknown>[];
+    // today's table without the new column
+    await old.query(CASHOUT_DDL[0]!.replace(/,\s*"paidAtMs" BIGINT/, ""));
+    const store = createSqlCashoutStore(query);
+    await store.init();
+    const r = row({ paidAtMs: 1_800_000_000_500 });
+    expect(await store.insert(r)).toBe(true);
+    expect(await store.get(r.id)).toEqual(r);
+  }, 60_000);
+
   it("creates exactly the columns and indexes the Prisma model declares", async () => {
     const fresh = new PGlite();
     for (const statement of CASHOUT_DDL) await fresh.query(statement);
@@ -172,6 +187,7 @@ describe("the table definition", () => {
       "expiresAtMs bigint NOT NULL",
       "updatedAtMs bigint NOT NULL",
       "refreshedAtMs bigint NOT NULL",
+      "paidAtMs bigint NULL",
     ]);
     const idx = await fresh.query<{ indexname: string }>(`SELECT indexname FROM pg_indexes WHERE tablename = 'CashoutOrder' ORDER BY indexname`);
     // the names Prisma generates, so `prisma db push` sees nothing to change
