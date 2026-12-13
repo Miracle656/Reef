@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { cashout, passkey, wallet } from "@umbra/core";
 import { WALLET_API_URL, walletConfig } from "./config";
+import { forgetReceipts, saveReceipts } from "./kept-receipts";
 import { passkeyMessage, walletPasskeyProvider } from "./passkey";
 import { walletClient } from "./wallet-client";
 
@@ -95,8 +96,10 @@ const SESSION_USE_MS = cashout.CASHOUT_SESSION_MS - 2 * 60_000;
 /** The wallet's confirmations, by owner. Memory only: restarting the app asks again. */
 const sessions = new Map<string, cashout.CashoutSession>();
 
+/** Forget every confirmation and kept receipt (signing out). */
 export function forgetCashoutSessions() {
   sessions.clear();
+  forgetReceipts();
 }
 
 /**
@@ -139,6 +142,10 @@ export async function cashoutCall<D extends Draft<cashout.CashoutMessage>>(
     if (res.status === 401) sessions.delete(who);
     throw new CashoutApiError(json?.error ?? "Cash-out isn't answering. Try again in a minute.", res.status);
   }
+  // Every order the server sends is kept, so its receipt opens later without asking again.
+  const answer = json as unknown as cashout.CashoutResponse;
+  if (answer.action === "list") saveReceipts(who, answer.orders);
+  else if (answer.action !== "verify-bank") saveReceipts(who, [answer.order]);
   return json as ResponseFor<D["action"]>;
 }
 
@@ -146,7 +153,4 @@ export async function cashoutCall<D extends Draft<cashout.CashoutMessage>>(
 export const newOrderId = () => Crypto.randomUUID();
 
 /** `"15000.00"` -> `"₦15,000.00"`. */
-export function formatNgn(amount: string): string {
-  const [whole = "0", frac = "00"] = amount.split(".");
-  return `₦${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${frac.padEnd(2, "0").slice(0, 2)}`;
-}
+export const formatNgn = cashout.formatNgn;

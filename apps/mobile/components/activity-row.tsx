@@ -1,7 +1,10 @@
 import { Linking, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { wallet, type activity } from "@umbra/core";
+import { useRouter } from "expo-router";
+import { cashout, wallet, type activity } from "@umbra/core";
+import { useAuth } from "@/lib/auth";
 import { walletConfig } from "@/lib/config";
+import { useKeptReceipts } from "@/lib/kept-receipts";
 import type { HistoryItem } from "@/lib/wallet-data";
 import type { WalletTheme } from "@/lib/wallet-theme";
 import { MONO } from "./ui";
@@ -29,32 +32,50 @@ const amountText = (c: HistoryItem["changes"][number]) => {
 };
 
 /**
- * One line of history: what happened, who with, and how much. Tapping it opens
- * its receipt on the public explorer. `detail` is what goes under the title
+ * One line of history: what happened, who with, and how much. Tapping a
+ * cash-out opens its receipt; anything else opens the public explorer. `detail`
+ * is what goes under the title
  * beside the counterparty: a date on the home screen, a time of day on the
  * history page (where the day is the heading).
  */
 export function ActivityRow({ t, item, detail }: { t: WalletTheme; item: HistoryItem; detail: string }) {
+  const router = useRouter();
+  const { address } = useAuth();
+  const receipts = useKeptReceipts(address);
   const [first, second] = item.changes;
   const who = item.kind === "cashout" ? "To your bank" : item.counterparty ? `${item.kind === "in" ? "From" : "To"} ${short(item.counterparty)}` : "";
+  // A cash-out opens ReeF's own receipt; everything else opens the public explorer.
+  const to = item.kind === "cashout" ? item.counterparty : null;
+  const receipt = to ? receipts[cashout.receiptKey(to)] : undefined;
+  const paid = receipt ? cashout.receiptRow(receipt) : null;
+  const open = () => {
+    if (to) router.push({ pathname: "/receipt", params: { to, digest: item.digest } } as never);
+    else if (walletConfig) void Linking.openURL(wallet.explorerTxUrl(walletConfig.network, item.digest));
+  };
   return (
-    <Pressable
-      onPress={() => walletConfig && void Linking.openURL(wallet.explorerTxUrl(walletConfig.network, item.digest))}
-      style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingVertical: 11 }}
-    >
+    <Pressable onPress={open} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingVertical: 11 }}>
       <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: TINT[item.kind], alignItems: "center", justifyContent: "center" }}>
         <Ionicons name={GLYPH[item.kind]} size={20} color="#15151a" />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={{ fontFamily: "Expose-Bold", fontSize: 16, color: t.ink }}>{TITLE[item.kind]}</Text>
+        <Text numberOfLines={1} style={{ fontFamily: "Expose-Bold", fontSize: 16, color: t.ink }}>
+          {paid ? paid.title : TITLE[item.kind]}
+        </Text>
         <Text numberOfLines={1} style={{ fontSize: 12, color: t.faint }}>
-          {[who, detail].filter(Boolean).join(" · ")}
+          {[paid ? paid.sub : who, detail].filter(Boolean).join(" · ")}
         </Text>
       </View>
-      <View style={{ alignItems: "flex-end" }}>
-        {first ? <Text style={{ fontFamily: "Expose-Bold", fontSize: 15, color: BigInt(first.amount) > 0n ? "#16c784" : t.ink }}>{amountText(first)}</Text> : null}
-        {second ? <Text style={{ fontFamily: MONO, fontSize: 11.5, color: t.faint }}>{amountText(second)}</Text> : null}
-      </View>
+      {paid ? (
+        <View style={{ alignItems: "flex-end" }}>
+          <Text style={{ fontFamily: "Expose-Bold", fontSize: 15, color: t.ink }}>{paid.naira}</Text>
+          <Text style={{ fontFamily: MONO, fontSize: 11.5, color: t.faint }}>{paid.dollars}</Text>
+        </View>
+      ) : (
+        <View style={{ alignItems: "flex-end" }}>
+          {first ? <Text style={{ fontFamily: "Expose-Bold", fontSize: 15, color: BigInt(first.amount) > 0n ? "#16c784" : t.ink }}>{amountText(first)}</Text> : null}
+          {second ? <Text style={{ fontFamily: MONO, fontSize: 11.5, color: t.faint }}>{amountText(second)}</Text> : null}
+        </View>
+      )}
     </Pressable>
   );
 }
