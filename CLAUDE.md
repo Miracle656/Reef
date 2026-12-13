@@ -359,6 +359,17 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
   - **Sales are private to the owner's devices** without a session: each device makes a random key, and its SHA-256 is signed into the shop document.
   - **Not done:** the phone app; card or bank money-in (needs a payment partner); stock counts; photos; a shop directory.
 
+- **D-25** (2026-12-13) **A cash-out has a receipt that speaks naira.** The owner's design: nobody who cashed out wants to look at a USDC transfer.
+  - **Tap** a cash-out (Activity, the status screen, recent cash-outs) and get a slip: the naira, who was paid, the dollars and rate as small print, and a big slanted stamp (SETTLED, PENDING, FAILED, EXPIRED) across the top right, placed where the owner dragged it. Activity's line names the person and the naira once the receipt is known.
+  - **Share** (paid only) makes a picture: one sentence on a dark ground with a blue glow and the time taken, huge and faint. The dollars and rate can be left off.
+  - **One set of words** for web and phone: `cashout.receiptOf`, `shareCardOf`, `receiptRow` and `keepReceipts` in `@umbra/core` (`cashout/receipt.ts`). Each app only draws. Stamp place and colours are constants there too.
+  - **The time taken is only shown when it was seen to happen.** ReeF learns "paid" by asking Linq or from its webhook, so someone coming back an hour later would otherwise read "1 hour". The server sets `paidAtMs` only for a webhook, or a check within 30 seconds of the last one; without it the slip has no time and the picture's mark is ₦.
+  - **A stamp never says more than is known:** an expired order whose transfer went out says so, not "your dollars never left".
+  - **Receipts are kept on the device** (by the order's one-time deposit address, which is what an Activity line shows), so opening one asks no passkey. Signing out forgets them. A device without the copy asks once and reads "my cash-outs" (the last 50).
+  - `CashoutOrder` gained `paidAtMs`; the server adds the column itself to a table made earlier.
+  - Checked: the web screens in Chrome with a software passkey and stand-in history. **The phone screens have not run on a phone**, and the phone needs a new build (two native modules, version 0.4.0).
+  - Not done: a public page to verify a shared receipt; the bank's session ID (Linq's answers don't carry one).
+
 ## TODO
 
 - [x] Verify SDK versions.
