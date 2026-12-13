@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { wallet, type activity } from "@umbra/core";
+import { cashout, wallet, type activity } from "@umbra/core";
+import { useReceiptSheet } from "./receipt-sheet";
 import { RowsSkeleton } from "./skeleton";
 import { Spinner } from "./ui";
 
@@ -74,8 +75,26 @@ const amountText = (c: activity.ActivityChange, hidden: boolean) => {
   return `${c.amount < 0n ? "−" : "+"}${hidden ? "••••" : wallet.formatAmount(size, c.decimals, places)} ${c.symbol}`;
 };
 
-/** "Activity": what came in, what went out, what was swapped. Each line opens its receipt on the public explorer. */
 /**
+ * A line of history. A cash-out opens ReeF's own receipt; everything else opens
+ * the transaction on the public explorer.
+ */
+function Line({ href, onOpen, label, className, children }: { href: string; onOpen?: () => void; label?: string; className: string; children: React.ReactNode }) {
+  return onOpen ? (
+    <button type="button" onClick={onOpen} aria-label={label} className={`w-full text-left ${className}`}>
+      {children}
+    </button>
+  ) : (
+    <a href={href} target="_blank" rel="noreferrer" aria-label={label} className={className}>
+      {children}
+    </a>
+  );
+}
+
+const hide = (amount: string, hidden: boolean) => (hidden ? amount.replace(/[\d,.]+/, "••••") : amount);
+
+/**
+ * "Activity": what came in, what went out, what was swapped.
  * `preview` is how many lines the wallet home shows, with a link to the page that has all of it.
  */
 export function WalletActivity({ address, config, hidden, preview }: { address: string; config: wallet.WalletConfig; hidden: boolean; preview?: number }) {
@@ -83,6 +102,7 @@ export function WalletActivity({ address, config, hidden, preview }: { address: 
   // A transaction that only cost its fee moved no money worth a line.
   const all = (history.data?.pages ?? []).flatMap((p) => p.items).filter((i) => i.kind !== "fee");
   const items = preview ? all.slice(0, preview) : all;
+  const receipts = useReceiptSheet(address, config.network);
 
   return (
     <div id="activity" className="wtile rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-2">
@@ -110,13 +130,14 @@ export function WalletActivity({ address, config, hidden, preview }: { address: 
           const [first, second] = item.changes;
           const day = dayOf(item.at);
           const newDay = index === 0 || dayOf(items[index - 1]!.at) !== day;
+          const receipt = receipts.receiptFor(item);
+          const paid = receipt ? cashout.receiptRow(receipt) : null;
           return (
             <div key={item.digest}>
               {newDay ? <p className="px-3 pb-1 pt-3 text-[13px] font-bold text-ink-soft">{day}</p> : null}
-            <a
+            <Line
               href={wallet.explorerTxUrl(config.network, item.digest)}
-              target="_blank"
-              rel="noreferrer"
+              onOpen={receipts.opens(item) ? () => receipts.show(item) : undefined}
               className="flex items-center gap-3 rounded-[20px] px-3 py-3 transition-colors hover:bg-[color:color-mix(in_srgb,var(--ink)_5%,transparent)]"
             >
               <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${CHIP[item.kind]}`}>
@@ -125,17 +146,24 @@ export function WalletActivity({ address, config, hidden, preview }: { address: 
                 </svg>
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[16px] font-bold leading-tight">{TITLE[item.kind]}</span>
+                <span className="block truncate text-[16px] font-bold leading-tight">{paid ? paid.title : TITLE[item.kind]}</span>
                 <span className="block truncate text-xs text-ink-faint">
-                  {item.kind === "cashout" ? "To your bank · " : item.counterparty ? `${item.kind === "in" ? "From" : "To"} ${short(item.counterparty)} · ` : ""}
+                  {paid ? `${paid.sub} · ` : item.kind === "cashout" ? "To your bank · " : item.counterparty ? `${item.kind === "in" ? "From" : "To"} ${short(item.counterparty)} · ` : ""}
                   {day === "Today" ? when(item.at) : timeOf(item.at)}
                 </span>
               </span>
-              <span className="text-right">
-                {first ? <span className={`block text-[15px] font-bold leading-tight ${first.amount > 0n ? "text-[#16c784]" : ""}`}>{amountText(first, hidden)}</span> : null}
-                {second ? <span className="block font-mono text-xs text-ink-faint">{amountText(second, hidden)}</span> : null}
-              </span>
-            </a>
+              {paid ? (
+                <span className="shrink-0 text-right">
+                  <span className="block text-[15px] font-bold leading-tight tabular-nums">{hide(paid.naira, hidden)}</span>
+                  <span className="block font-mono text-xs text-ink-faint">{hide(paid.dollars, hidden)}</span>
+                </span>
+              ) : (
+                <span className="text-right">
+                  {first ? <span className={`block text-[15px] font-bold leading-tight ${first.amount > 0n ? "text-[#16c784]" : ""}`}>{amountText(first, hidden)}</span> : null}
+                  {second ? <span className="block font-mono text-xs text-ink-faint">{amountText(second, hidden)}</span> : null}
+                </span>
+              )}
+            </Line>
             </div>
           );
         })
@@ -155,6 +183,7 @@ export function WalletActivity({ address, config, hidden, preview }: { address: 
           <p className="px-3 py-3 text-center text-xs text-ink-faint">That is everything.</p>
         )
       ) : null}
+      {receipts.sheet}
     </div>
   );
 }
@@ -179,6 +208,7 @@ export function ActivityHistory({ address, config, hidden }: { address: string; 
   const all = (history.data?.pages ?? []).flatMap((p) => p.items).filter((i) => i.kind !== "fee");
   const items = filter === "all" ? all : all.filter((i) => i.kind === filter);
   const count = (f: Filter) => (f === "all" ? all.length : all.filter((i) => i.kind === f).length);
+  const receipts = useReceiptSheet(address, config.network);
 
   // payments grouped under the day they happened, in the order they came
   const days: { day: string; items: activity.ActivityItem[] }[] = [];
@@ -254,13 +284,16 @@ export function ActivityHistory({ address, config, hidden }: { address: string; 
                 const [first, second] = item.changes;
                 const who = item.kind === "cashout" ? "To your bank" : item.counterparty ? `${item.kind === "in" ? "From" : "To"} ${short(item.counterparty)}` : item.kind === "swap" ? "Inside your wallet" : "";
                 const time = group.day === "Today" ? when(item.at) : timeOf(item.at);
+                const receipt = receipts.receiptFor(item);
+                const paid = receipt ? cashout.receiptRow(receipt) : null;
+                const title = paid ? paid.title : TITLE[item.kind];
+                const spoken = paid ? hide(paid.naira, hidden) : first ? amountText(first, hidden) : "";
                 return (
-                  <a
+                  <Line
                     key={item.digest}
                     href={wallet.explorerTxUrl(config.network, item.digest)}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={`${TITLE[item.kind]}${first ? " " + amountText(first, hidden) : ""}. Open the receipt`}
+                    onOpen={receipts.opens(item) ? () => receipts.show(item) : undefined}
+                    label={`${title}${spoken ? " " + spoken : ""}. Open the receipt`}
                     className="group/row flex items-center gap-3 rounded-[20px] px-3 py-2.5 transition-colors hover:bg-[color:color-mix(in_srgb,var(--ink)_5%,transparent)]"
                   >
                     <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${CHIP[item.kind]}`}>
@@ -269,21 +302,28 @@ export function ActivityHistory({ address, config, hidden }: { address: string; 
                       </svg>
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[16px] font-bold leading-tight">{TITLE[item.kind]}</span>
+                      <span className="block truncate text-[16px] font-bold leading-tight">{title}</span>
                       <span className="block truncate text-xs text-ink-faint">
-                        {who}
-                        <span className="sm:hidden">{who ? " · " : ""}{time}</span>
+                        {paid ? paid.sub : who}
+                        <span className="sm:hidden">{paid || who ? " · " : ""}{time}</span>
                       </span>
                     </span>
                     <span className="hidden w-24 shrink-0 text-right text-[13px] text-ink-faint sm:block">{time}</span>
-                    <span className="shrink-0 text-right sm:w-[8.5rem]">
-                      {first ? <span className={`block text-[15px] font-bold leading-tight tabular-nums ${first.amount > 0n ? "text-[#16c784]" : ""}`}>{amountText(first, hidden)}</span> : null}
-                      {second ? <span className="block text-xs tabular-nums text-ink-faint">{amountText(second, hidden)}</span> : null}
-                    </span>
+                    {paid ? (
+                      <span className="shrink-0 text-right sm:w-[8.5rem]">
+                        <span className="block text-[15px] font-bold leading-tight tabular-nums">{hide(paid.naira, hidden)}</span>
+                        <span className="block text-xs tabular-nums text-ink-faint">{hide(paid.dollars, hidden)}</span>
+                      </span>
+                    ) : (
+                      <span className="shrink-0 text-right sm:w-[8.5rem]">
+                        {first ? <span className={`block text-[15px] font-bold leading-tight tabular-nums ${first.amount > 0n ? "text-[#16c784]" : ""}`}>{amountText(first, hidden)}</span> : null}
+                        {second ? <span className="block text-xs tabular-nums text-ink-faint">{amountText(second, hidden)}</span> : null}
+                      </span>
+                    )}
                     <svg className="hidden h-4 w-4 shrink-0 text-ink-faint opacity-0 transition-opacity group-hover/row:opacity-100 sm:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                       <path d="M7 17 17 7M8 7h9v9" />
                     </svg>
-                  </a>
+                  </Line>
                 );
               })}
             </section>
@@ -304,6 +344,7 @@ export function ActivityHistory({ address, config, hidden }: { address: string; 
             <p className="py-1 text-center text-xs text-ink-faint">That is everything.</p>
           )
         ) : null}
+        {receipts.sheet}
       </div>
     </div>
   );

@@ -7,6 +7,7 @@ import { activeOrder, CashoutApiError, CashoutLockedError, formatNgn, useCashout
 import { sendErrorMessage, useWalletSend, type PreparedSend } from "@/lib/wallet";
 import { toast } from "./toaster";
 import { BankPicker } from "./bank-picker";
+import { CashoutReceipt } from "./cashout-receipt";
 import { Bone } from "./skeleton";
 import { Badge, Button, Card, Input, Spinner } from "./ui";
 
@@ -340,49 +341,19 @@ export function WalletCashout({
     const o = step.order;
     const s = STATUS_TEXT[o.status];
     const done = cashout.isTerminal(o.status);
-    // "expired" with a transfer on record means the money left but wasn't matched: say so plainly.
-    const stranded = o.status === "expired" && o.depositDigest !== null;
-    const neverSent = o.status === "expired" && o.depositDigest === null;
     return (
-      <Card className="p-5">
-        <div className="flex items-center gap-3">
-          {done ? (
-            <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-white ${o.status === "paid" ? "bg-[#16c784]" : "bg-danger"}`}>
-              <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                {o.status === "paid" ? <path d="M20 6 9 17l-5-5" /> : <path d="M12 7v6M12 17h.01" />}
-              </svg>
-            </span>
-          ) : (
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-muted">
-              <Spinner />
-            </span>
-          )}
-          <div>
-            <h2 className="text-lg font-bold">{s.title}</h2>
-            <p className="text-sm text-ink-soft">
-              {stranded ? "Your transfer went out but wasn't matched to this cash-out in time. Contact support with the receipt below." : s.body}
-            </p>
-          </div>
-        </div>
+      <div>
+        <h2 className="sr-only">{s.title}</h2>
         {rehearsal}
-        <div className="mt-3 divide-y divide-[color:var(--glass-border)]">
-          <Row label={neverSent ? "You were sending" : "You sent"}>{amountOf(BigInt(o.amountStable))}</Row>
-          <Row label={o.status === "paid" ? "Bank received" : done ? "Bank was to receive" : "Bank receives"}>{formatNgn(o.amountNgn)}</Row>
-          <Row label="To">
-            {o.accountName}
-            <span className="block text-xs font-medium text-ink-faint">
-              {o.bankName} {o.accountNumberMasked}
-            </span>
-          </Row>
-        </div>
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          {done ? <Button onClick={startOver}>Done</Button> : null}
-          {o.depositDigest ? (
-            <a href={wallet.explorerTxUrl(config.network, o.depositDigest)} target="_blank" rel="noreferrer" className="text-sm font-medium text-accent hover:underline">
-              View transfer receipt
-            </a>
-          ) : null}
-        </div>
+        <CashoutReceipt key={o.id} order={o} network={config.network} />
+        {o.status === "failed" ? <p className="mt-3 text-center text-sm text-ink-soft">{s.body}</p> : null}
+        {done ? (
+          <div className="mt-3 flex justify-center">
+            <Button variant="outline" onClick={startOver}>
+              Done
+            </Button>
+          </div>
+        ) : null}
         {!done && paused ? (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[color:var(--glass-border)] px-3 py-2.5">
             <p className="text-sm font-medium">Confirm it&apos;s you to keep following this cash-out.</p>
@@ -392,8 +363,8 @@ export function WalletCashout({
           </div>
         ) : null}
         {!done && error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
-        {!done ? <p className="mt-3 text-xs text-ink-faint">You can close this page. Come back to Cash out to see where it is.</p> : null}
-      </Card>
+        {!done ? <p className="mt-3 text-center text-xs text-ink-faint">You can close this page. Come back to Cash out to see where it is.</p> : null}
+      </div>
     );
   }
 

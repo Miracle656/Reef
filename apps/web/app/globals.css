@@ -339,6 +339,31 @@ select {
 .reef-tick { animation: reef-tick-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .reef-tick path { stroke-dasharray: 1; animation: reef-tick-draw 0.35s ease-out 0.28s both; }
 
+/* ---- a cash-out's receipt: a paper slip with a torn foot and a stamp across the corner ---- */
+.reef-slip { --slip: #fffdf8; }
+.dark .reef-slip { --slip: #1b1b20; }
+.reef-slip-tear {
+  background: radial-gradient(circle at 9px 9px, transparent 8px, var(--slip) 8.5px) 0 -9px / 18px 18px repeat-x;
+}
+.reef-slip-mark { color: rgba(10, 114, 232, 0.09); }
+.dark .reef-slip-mark { color: rgba(77, 162, 255, 0.13); }
+.reef-stamp {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  white-space: nowrap;
+  color: var(--stamp-light);
+  border: 0.13em solid currentColor;
+  outline: 0.045em solid currentColor;
+  outline-offset: 0.11em;
+  border-radius: 0.26em;
+  padding: 0.26em 0.35em 0.17em 0.52em;
+  line-height: 1;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+}
+.dark .reef-stamp { color: var(--stamp-dark); }
+
 @media (prefers-reduced-motion: reduce) {
   .reef-roll-wheel { transition: none; }
   .reef-tick,

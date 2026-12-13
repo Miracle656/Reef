@@ -10,6 +10,7 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { useQuery } from "@tanstack/react-query";
 import { cashout } from "@umbra/core";
 import { SIGN_IN, WALLET_NETWORK } from "./config";
+import { forgetReceipts, saveReceipts } from "./kept-receipts";
 import { useWalletSignMessage } from "./wallet";
 
 export type CashoutInfo =
@@ -71,9 +72,10 @@ const SESSION_USE_MS = cashout.CASHOUT_SESSION_MS - 2 * 60_000;
 const sessions = new Map<string, cashout.CashoutSession>();
 const signing = new Map<string, Promise<cashout.CashoutSession>>();
 
-/** Forget every confirmation (signing out). */
+/** Forget every confirmation and kept receipt (signing out). */
 export function forgetCashoutSessions() {
   sessions.clear();
+  forgetReceipts();
 }
 
 /**
@@ -136,6 +138,10 @@ export function useCashoutApi() {
         if (res.status === 401) sessions.delete(owner);
         throw new CashoutApiError(json?.error ?? "Cash-out isn't answering. Try again in a minute.", json?.code ?? "provider", res.status);
       }
+      // Every order the server sends is kept, so its receipt opens later without asking again.
+      const answer = json as unknown as cashout.CashoutResponse;
+      if (answer.action === "list") saveReceipts(owner, answer.orders);
+      else if (answer.action !== "verify-bank") saveReceipts(owner, [answer.order]);
       return json as ResponseFor<D["action"]>;
     },
     [sign],
@@ -143,10 +149,7 @@ export function useCashoutApi() {
 }
 
 /** `"15000.00"` -> `"₦15,000.00"`. */
-export function formatNgn(amount: string): string {
-  const [whole = "0", frac = "00"] = amount.split(".");
-  return `₦${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${frac.padEnd(2, "0").slice(0, 2)}`;
-}
+export const formatNgn = cashout.formatNgn;
 
 /** Remember the order in progress, so a reload comes back to it. */
 const activeKey = (address: string) => `reef:cashout:active:${normalizeSuiAddress(address)}`;
