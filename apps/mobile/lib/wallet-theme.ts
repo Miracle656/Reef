@@ -18,6 +18,8 @@ export interface WalletTheme {
   /** the three layers of water on the balance card, far to near */
   waves: readonly [string, string, string];
   danger: string;
+  /** cards are see-through, for the screens with fish behind them */
+  underwater?: boolean;
 }
 
 const light: WalletTheme = {
@@ -91,6 +93,10 @@ export function toggleWalletTheme(showingDark: boolean) {
   void SecureStore.setItemAsync(THEME_KEY, choice).catch(() => undefined);
 }
 
+/** The same colours with cards the sea shows through, when there is sea life to see. */
+export const underwater = (t: WalletTheme, moving: boolean): WalletTheme =>
+  moving ? { ...t, underwater: true, card: t.dark ? "rgba(18,18,20,0.62)" : "rgba(246,245,241,0.62)" } : t;
+
 /** A card in the wallet's style for this theme. */
 export const cardStyle = (t: WalletTheme) =>
   ({
@@ -100,7 +106,7 @@ export const cardStyle = (t: WalletTheme) =>
     borderColor: t.cardBorder,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: t.dark ? 0.5 : 0.08,
+    shadowOpacity: t.underwater ? 0 : t.dark ? 0.5 : 0.08,
     shadowRadius: 20,
-    elevation: t.dark ? 0 : 3,
+    elevation: t.dark || t.underwater ? 0 : 3,
   }) as const;

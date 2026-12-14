@@ -30,7 +30,7 @@ export function Toaster() {
 
   if (!mounted) return null;
   return createPortal(
-    <div className="pointer-events-none fixed bottom-24 left-1/2 z-[200] flex w-[min(92vw,26rem)] -translate-x-1/2 flex-col items-center gap-2">
+    <div className="pointer-events-none fixed bottom-36 left-1/2 z-[200] flex w-[min(92vw,26rem)] -translate-x-1/2 flex-col items-center gap-2">
       {items.map((i) => {
         const ok = i.msg.includes("✓");
         return (

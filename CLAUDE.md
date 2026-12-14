@@ -371,6 +371,11 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
   - Checked: the web screens in Chrome with a software passkey and stand-in history. **The phone screens have not run on a phone**, and the phone needs a new build (two native modules, version 0.4.0).
   - Not done: a public page to verify a shared receipt; the bank's session ID (Linq's answers don't carry one).
 
+- **D-26** (2026-12-14) **The wallet is under water: a sea-bed bottom bar, fish and bubbles, and receipts that move.** The owner's idea, approved from a demo.
+  - **The bar** (web `MobileNav`, phone `WalletNav`) is the reef artwork (`reef-bed`) with a stone for each place and a coral one for Send. It is about twice the old pill's height, so screens leave more room at the bottom (`NAV_SPACE` on the phone).
+  - **Fish and bubbles** (`sea-life.tsx` on each) are scenery: behind everything, never tappable, only on the browsing screens (home, activity, apps, settings or profile, feed), **never where money is being entered or confirmed**. They stop when the screen is hidden and are absent when the device asks for less motion. On the web they also hide while any sheet is open.
+  - **Receipts move on screen only.** A shared picture or PDF is always the finished, still one: the web draws the file on a canvas of its own; the phone photographs the preview, so `ShareSheet` asks for `still` first. The shared counting rule is `cashout.countUp` (`cashout/motion.ts`).
+
 ## TODO
 
 - [x] Verify SDK versions.

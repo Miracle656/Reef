@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { cashout, wallet, type activity } from "@umbra/core";
-import { drawReceivedPicture } from "@/lib/share-picture";
+import { animateReceivedPicture, drawReceivedPicture } from "@/lib/share-picture";
 import { SharePanel } from "./share-panel";
 
 /** The sender's `.sui` name, if they have set one. Names are a mainnet thing here. */
@@ -37,6 +37,7 @@ export function ReceivedReceipt({ item, network }: { item: activity.ActivityItem
       <SharePanel
         card={card}
         draw={drawReceivedPicture}
+        play={animateReceivedPicture}
         fileStem={card.fileStem}
         summary={card.summary}
         waiting={name.isLoading}

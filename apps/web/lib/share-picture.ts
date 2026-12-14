@@ -8,6 +8,7 @@
  * What they say, and their colours, are decided in `@umbra/core`.
  */
 import { cashout } from "@umbra/core";
+import { drawFish, type Fish } from "./fish";
 
 export type PictureFormat = "image" | "pdf";
 
@@ -62,11 +63,25 @@ function brand({ g, colors, font }: NonNullable<Awaited<ReturnType<typeof begin>
   g.textBaseline = "alphabetic";
 }
 
-export async function drawReceivedPicture(canvas: HTMLCanvasElement, card: cashout.ReceivedCard, tone: cashout.SharePictureTone): Promise<void> {
-  const pen = await begin(canvas, tone);
-  if (!pen) return;
+type Pen = NonNullable<Awaited<ReturnType<typeof begin>>>;
+
+/** Where a moving picture has got to: seconds since it opened. */
+interface Moment {
+  since: number;
+  fish: Fish;
+  bubbles: { x: number; y: number; r: number; v: number }[];
+}
+
+/** The received picture: still with no moment (the file), or one frame of it moving (the screen). */
+function paintReceived(pen: Pen, card: cashout.ReceivedCard, moment?: Moment) {
   const { g, colors, font, mono } = pen;
   const room = W - PAD * 2;
+  const since = moment?.since ?? 0;
+  const arrived = moment ? cashout.easeOut(since / 0.9) : 1;
+  g.fillStyle = colors.ground;
+  g.fillRect(0, 0, W, H);
+  g.textAlign = "left";
+  g.textBaseline = "alphabetic";
   brand(pen, card.date);
 
   g.textAlign = "center";
@@ -92,30 +107,52 @@ export async function drawReceivedPicture(canvas: HTMLCanvasElement, card: casho
   const x = (W - width.whole - width.cents) / 2;
   g.font = font(900, size);
   g.fillStyle = colors.ink;
-  g.fillText(card.whole, x, 750);
+  g.fillText(cashout.countUp(card.whole, arrived), x, 750);
   g.font = font(900, size * 0.36);
   g.fillStyle = colors.soft;
   g.fillText(card.cents, x + width.whole, 750);
 
   const tide = cashout.TIDE;
-  g.save();
-  g.translate(0, tide.top);
-  g.scale(W / tide.box.width, (H - tide.top) / tide.box.height);
-  g.fillStyle = tide.color;
-  for (const [outline, strength] of tide.waves) {
+  // the water rises into place when the receipt opens
+  const rise = (1 - arrived) * 340;
+  tide.waves.forEach(([outline, strength], i) => {
+    // each wave slides to and fro at its own pace, drawn wide enough that no edge shows
+    const speed = [0.7, -1.1, 1.5][i]!;
+    const slide = moment ? Math.sin(since * speed + i * 2) * 70 : 0;
+    const lift = moment ? Math.sin(since * speed * 1.6 + i) * 14 : 0;
+    const wide = moment ? 1.16 : 1;
+    g.save();
+    g.translate(slide - (W * (wide - 1)) / 2, tide.top + rise + lift);
+    g.scale((W * wide) / tide.box.width, (H - tide.top + 16) / tide.box.height);
     g.globalAlpha = strength;
+    g.fillStyle = tide.color;
     g.fill(new Path2D(outline));
-  }
-  g.restore();
+    g.restore();
+    if (moment && i === 1) drawFish(g, moment.fish, since, 1);
+  });
 
+  if (moment) {
+    g.strokeStyle = "#eafffb";
+    g.lineWidth = 3;
+    g.globalAlpha = 0.7;
+    for (const b of moment.bubbles) {
+      g.beginPath();
+      g.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      g.stroke();
+    }
+  }
+  g.globalAlpha = 1;
+
+  // the sender rides the water
+  const bob = moment ? Math.sin(since * 1.7) * 9 : 0;
   g.fillStyle = tide.ink;
   if (card.from) {
     g.font = font(400, 32);
-    g.fillText("From", PAD, H - 222);
+    g.fillText("From", PAD, H - 222 + bob);
     let name = 72;
     g.font = font(900, name);
     while (name > 36 && g.measureText(card.from).width > room) g.font = font(900, (name -= 4));
-    g.fillText(card.from, PAD, H - 146);
+    g.fillText(card.from, PAD, H - 146 + bob);
   }
   if (card.reference) {
     g.font = font(400, 28, mono);
@@ -125,6 +162,42 @@ export async function drawReceivedPicture(canvas: HTMLCanvasElement, card: casho
   g.font = font(700, 34);
   g.fillText("intodreef.xyz", W - PAD, H - 68);
   g.textAlign = "left";
+}
+
+export async function drawReceivedPicture(canvas: HTMLCanvasElement, card: cashout.ReceivedCard, tone: cashout.SharePictureTone): Promise<void> {
+  const pen = await begin(canvas, tone);
+  if (pen) paintReceived(pen, card);
+}
+
+/** Play the received picture on a canvas until the returned function is called. */
+export function animateReceivedPicture(canvas: HTMLCanvasElement, card: cashout.ReceivedCard, tone: cashout.SharePictureTone): () => void {
+  let frame = 0;
+  let stopped = false;
+  void begin(canvas, tone).then((pen) => {
+    if (!pen || stopped) return;
+    const fish: Fish = { x: -60, y: 990, vx: 105, vy: 0, size: 34, color: "#ffd166", phase: 1, pace: 1 };
+    const moment: Moment = { since: 0, fish, bubbles: [] };
+    const from = performance.now();
+    let last = from;
+    const step = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      moment.since = (now - from) / 1000;
+      fish.x += fish.vx * dt;
+      if (fish.x > W + 90 || fish.x < -90) fish.vx *= -1;
+      fish.y = 1000 + Math.sin(moment.since * 1.3) * 28;
+      if (Math.random() < dt * 9) moment.bubbles.push({ x: 30 + Math.random() * (W - 60), y: H + 12, r: 5 + Math.random() * 8, v: 60 + Math.random() * 90 });
+      for (const b of moment.bubbles) b.y -= b.v * dt;
+      moment.bubbles = moment.bubbles.filter((b) => b.y > 1060);
+      paintReceived(pen, card, moment);
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+  });
+  return () => {
+    stopped = true;
+    cancelAnimationFrame(frame);
+  };
 }
 
 export async function drawSharePicture(canvas: HTMLCanvasElement, card: cashout.ShareCard, tone: cashout.SharePictureTone): Promise<void> {

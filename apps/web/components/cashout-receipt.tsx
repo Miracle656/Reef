@@ -5,11 +5,12 @@
  * money is. A paid one can be shared as a picture or a PDF. The words come from
  * `@umbra/core` `cashout.receiptOf`, which the phone app uses too.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { cashout, wallet } from "@umbra/core";
 import { downloadPicture, drawSharePicture, pictureFile } from "@/lib/share-picture";
 import { useTheme } from "@/lib/theme";
 import { ReefMark } from "./reef-mark";
+import { useMotionAllowed } from "@/lib/motion";
 import { SharePanel } from "./share-panel";
 import { toast } from "./toaster";
 import { Button } from "./ui";
@@ -28,16 +29,34 @@ function Row({ label, value, sub, mono }: { label: string; value: string; sub?: 
 
 const Dash = () => <div aria-hidden className="relative mb-2 mt-4 border-t-2 border-dashed border-[color:var(--border)]" />;
 
+/** 0 to 1 over most of a second, once, while things may move. */
+function useProgress(moving: boolean) {
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    if (!moving) return;
+    const from = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      const p = Math.min(1, (now - from) / 900);
+      setProgress(p);
+      if (p < 1) frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [moving]);
+  return progress;
+}
+
 function Slip({ order }: { order: cashout.CashoutOrderView }) {
   const r = cashout.receiptOf(order);
   const stamp = cashout.RECEIPT_STAMP;
+  const moving = useMotionAllowed();
+  const counted = cashout.countUp(r.nairaWhole, cashout.easeOut(useProgress(moving)));
   return (
     // the room above is for the stamp, which hangs off the slip
-    <div className="reef-slip mx-auto w-full max-w-[390px] pt-3 tabular-nums">
+    <div className="reef-slip reef-thud mx-auto w-full max-w-[390px] pt-3 tabular-nums">
       <div className="relative rounded-t-[26px] bg-[color:var(--slip)] px-[22px] pb-2 pt-6">
         {r.took ? (
           <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-t-[26px]">
-            <span className="reef-slip-mark absolute -bottom-[34px] -left-2.5 text-[190px] font-black leading-none tracking-tighter">{r.took.short}</span>
+            <span className="reef-slip-mark reef-drift absolute -bottom-[34px] -left-2.5 text-[190px] font-black leading-none tracking-tighter">{r.took.short}</span>
           </div>
         ) : null}
         <div className="relative flex items-center justify-between gap-3">
@@ -49,7 +68,7 @@ function Slip({ order }: { order: cashout.CashoutOrderView }) {
         </div>
         <div className="relative mt-7 text-center">
           <p className="text-[44px] font-black leading-none tracking-tight">
-            {r.nairaWhole}
+            {moving ? counted : r.nairaWhole}
             <span className="text-[0.5em] tracking-normal text-ink-faint">{r.nairaKobo}</span>
           </p>
           {r.note ? <p className="mt-2.5 text-[13px] text-ink-soft">{r.note}</p> : null}
@@ -65,7 +84,7 @@ function Slip({ order }: { order: cashout.CashoutOrderView }) {
           <Row label="Reference" value={r.reference} mono />
         </dl>
         <span
-          className="reef-stamp"
+          className="reef-stamp reef-slam"
           style={
             {
               // never so far right that it runs off a narrow screen

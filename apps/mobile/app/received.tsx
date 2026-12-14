@@ -20,7 +20,7 @@ function Received({ t, item }: { t: WalletTheme; item: HistoryItem }) {
   if (!card) return null;
   return (
     <ShareSheet t={t} fileStem={card.fileStem} waiting={name.isLoading} hide={{ label: "Hide sender and transaction ID", checked: hideSender, onChange: setHideSender }}>
-      {(tone, k) => <ReceivedPicture card={card} tone={tone} k={k} />}
+      {(tone, k, still) => <ReceivedPicture card={card} tone={tone} k={k} still={still} />}
     </ShareSheet>
   );
 }

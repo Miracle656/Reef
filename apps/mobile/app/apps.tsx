@@ -9,11 +9,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { apps } from "@umbra/core";
 import { WALLET_API_URL } from "@/lib/config";
 import { typedAddress } from "@/lib/dapp-browser";
-import { useWalletTheme } from "@/lib/wallet-theme";
+import { underwater, useWalletTheme } from "@/lib/wallet-theme";
 import { RowsSkeleton } from "@/components/skeleton";
 import { MONO } from "@/components/ui";
 import { Panel } from "@/components/wallet-kit";
 import { NAV_SPACE, WalletNav } from "@/components/wallet-nav";
+import { useMotionAllowed } from "@/lib/motion";
+import { SeaLife } from "@/components/sea-life";
 
 type Filter = "All" | "Top rated" | apps.AppCategory;
 const SHOW_FIRST = 40;
@@ -31,7 +33,7 @@ async function getJson<T>(path: string): Promise<T> {
  */
 export default function Apps() {
   const insets = useSafeAreaInsets();
-  const t = useWalletTheme();
+  const t = underwater(useWalletTheme(), useMotionAllowed());
   const router = useRouter();
   const [text, setText] = useState("");
   const [filter, setFilter] = useState<Filter>("All");
@@ -65,6 +67,7 @@ export default function Apps() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.background, paddingTop: insets.top }}>
+      <SeaLife />
       <StatusBar style={t.dark ? "light" : "dark"} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 14, paddingHorizontal: 16, paddingBottom: insets.bottom + NAV_SPACE + 12, gap: 14 }}>
         <View style={{ gap: 4, paddingHorizontal: 4 }}>

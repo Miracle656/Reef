@@ -125,7 +125,8 @@ export function ShareSheet({
   hide: { label: string; checked: boolean; onChange: (next: boolean) => void };
   /** something the picture will say is still being looked up */
   waiting?: boolean;
-  children: (tone: cashout.SharePictureTone, k: number) => ReactNode;
+  /** `still` is asked for while the picture is photographed: nothing may be part way */
+  children: (tone: cashout.SharePictureTone, k: number, still: boolean) => ReactNode;
 }) {
   const view = useRef<View>(null);
   /** the picture follows the app's theme until the person picks one for it */
@@ -133,6 +134,7 @@ export function ShareSheet({
   const tone = picked ?? (t.dark ? "dark" : "light");
   const [format, setFormat] = useState<Format>("image");
   const [busy, setBusy] = useState(false);
+  const [still, setStill] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const screen = useWindowDimensions();
   const k = Math.min(1, (screen.width - 32) / WIDTH);
@@ -142,6 +144,9 @@ export function ShareSheet({
     setError(null);
     try {
       if (!(await Sharing.isAvailableAsync())) throw new Error("This phone can't share files.");
+      // let the picture come to rest and be laid out that way before the photograph
+      setStill(true);
+      await new Promise((resolve) => setTimeout(resolve, 120));
       // 1080 pixels wide: Android takes pixels here, iOS takes points
       const unit = Platform.OS === "ios" ? PixelRatio.get() : 1;
       const size = { width: 1080 / unit, height: (HEIGHT * 3) / unit };
@@ -159,6 +164,7 @@ export function ShareSheet({
     } catch (e) {
       setError(e instanceof Error && e.message.startsWith("This phone") ? e.message : "The receipt couldn't be shared. Try again.");
     } finally {
+      setStill(false);
       setBusy(false);
     }
   }
@@ -178,7 +184,7 @@ export function ShareSheet({
       <View style={{ alignSelf: "center", borderRadius: 18, overflow: "hidden" }}>
         {/* collapsable off: Android drops a plain view otherwise, and then there is nothing to photograph */}
         <View ref={view} collapsable={false}>
-          {children(tone, k)}
+          {children(tone, k, still)}
         </View>
       </View>
       <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: hide.checked }} onPress={() => hide.onChange(!hide.checked)} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 }}>

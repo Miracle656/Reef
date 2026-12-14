@@ -14,6 +14,7 @@ import { trpc } from "@/lib/trpc";
 import { Avatar, Button, MONO, Spinner } from "@/components/ui";
 import { PostCard } from "@/components/post-card";
 import { NAV_SPACE, WalletNav } from "@/components/wallet-nav";
+import { SeaLife } from "@/components/sea-life";
 
 /**
  * Said wherever the feed is: it runs on Sui's test network, beside a wallet
@@ -60,6 +61,7 @@ export default function Feed() {
 
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
+      <SeaLife />
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingTop: 10 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ fontFamily: "Expose-Black", fontSize: 28, color: palette.light.ink }}>Feed</Text>
