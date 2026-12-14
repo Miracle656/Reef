@@ -36,6 +36,8 @@ export interface CashoutOrderRow {
   linqStatus: string;
   depositDigest: string | null;
   depositAtMs: number | null;
+  /** when the payout was seen to happen; empty if nobody was looking, so no false time is shown */
+  paidAtMs: number | null;
   settledStable: bigint | null;
   settledNgn: string | null;
   createdAtMs: number;
@@ -48,7 +50,7 @@ export interface CashoutOrderRow {
 export type CashoutOrderPatch = Partial<
   Pick<
     CashoutOrderRow,
-    "status" | "linqStatus" | "depositDigest" | "depositAtMs" | "settledStable" | "settledNgn" | "updatedAtMs" | "refreshedAtMs"
+    "status" | "linqStatus" | "depositDigest" | "depositAtMs" | "paidAtMs" | "settledStable" | "settledNgn" | "updatedAtMs" | "refreshedAtMs"
   >
 >;
 
@@ -93,6 +95,7 @@ const COLUMNS = [
   "expiresAtMs",
   "updatedAtMs",
   "refreshedAtMs",
+  "paidAtMs",
 ] as const satisfies readonly (keyof CashoutOrderRow)[];
 
 const SELECT = `SELECT ${COLUMNS.map((c) => `"${c}"`).join(", ")} FROM ${TABLE}`;
@@ -124,8 +127,11 @@ export const CASHOUT_DDL: readonly string[] = [
     "expiresAtMs" BIGINT NOT NULL,
     "updatedAtMs" BIGINT NOT NULL,
     "refreshedAtMs" BIGINT NOT NULL,
+    "paidAtMs" BIGINT,
     CONSTRAINT "CashoutOrder_pkey" PRIMARY KEY ("id")
 )`,
+  // for a table made before the column existed
+  `ALTER TABLE ${TABLE} ADD COLUMN IF NOT EXISTS "paidAtMs" BIGINT`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "CashoutOrder_linqOrderId_key" ON ${TABLE}("linqOrderId")`,
   `CREATE INDEX IF NOT EXISTS "CashoutOrder_owner_createdAtMs_idx" ON ${TABLE}("owner", "createdAtMs")`,
 ];
@@ -166,6 +172,7 @@ function fromDb(r: Record<string, unknown>): CashoutOrderRow {
     expiresAtMs: num(r.expiresAtMs),
     updatedAtMs: num(r.updatedAtMs),
     refreshedAtMs: num(r.refreshedAtMs),
+    paidAtMs: numOrNull(r.paidAtMs),
   };
 }
 
@@ -174,6 +181,7 @@ const PATCHABLE = new Set<string>([
   "linqStatus",
   "depositDigest",
   "depositAtMs",
+  "paidAtMs",
   "settledStable",
   "settledNgn",
   "updatedAtMs",

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -13,9 +13,10 @@ import { CashoutLockedError, cashoutCall, formatNgn, newOrderId, problemText, si
 import { walletClient } from "@/lib/wallet-client";
 import { useBalances } from "@/lib/wallet-data";
 import { useWalletTheme, type WalletTheme } from "@/lib/wallet-theme";
-import { MONO, Spinner } from "@/components/ui";
+import { MONO } from "@/components/ui";
+import { CashoutReceipt } from "@/components/cashout-receipt";
 import { Bone, FormSkeleton } from "@/components/skeleton";
-import { DoneMark, Line, Panel, Primary, ScreenHeader, Secondary } from "@/components/wallet-kit";
+import { Line, Panel, Primary, ScreenHeader, Secondary } from "@/components/wallet-kit";
 
 type Order = cashout.CashoutOrderView;
 type Step = { name: "form" } | { name: "review"; order: Order } | { name: "status"; order: Order };
@@ -274,15 +275,9 @@ export default function Cashout() {
     const o = step.order;
     const s = STATUS[o.status];
     return shell(
-      <Panel t={t}>
-        {o.status === "paid" ? <DoneMark /> : cashout.isTerminal(o.status) ? <Ionicons name="alert-circle" size={48} color={t.danger} /> : <Spinner />}
-        <Text style={{ fontFamily: "Expose-Black", fontSize: 24, color: t.ink }}>{s.title}</Text>
-        <Text style={{ fontSize: 14, lineHeight: 20, color: t.soft }}>{s.text}</Text>
-        <View>
-          <Line t={t} label="To your bank">{formatNgn(o.amountNgn)}</Line>
-          <Line t={t} label="Account">{`${o.accountName} · ${o.bankName} ${o.accountNumberMasked}`}</Line>
-          <Line t={t} label="You sent">{text(BigInt(o.amountStable))}</Line>
-        </View>
+      <View style={{ gap: 14 }}>
+        <CashoutReceipt key={o.id} t={t} order={o} />
+        {o.status === "failed" ? <Text style={{ fontSize: 14, lineHeight: 20, color: t.soft, textAlign: "center" }}>{s.text}</Text> : null}
         {paused ? (
           <Secondary
             t={t}
@@ -299,13 +294,8 @@ export default function Cashout() {
           />
         ) : null}
         {error ? <Text style={{ fontSize: 13.5, color: t.danger }}>{error}</Text> : null}
-        {o.depositDigest ? (
-          <Text onPress={() => void Linking.openURL(wallet.explorerTxUrl(walletConfig!.network, o.depositDigest!))} style={{ textAlign: "center", fontFamily: "Expose-Bold", fontSize: 14, color: t.accent }}>
-            View the transfer
-          </Text>
-        ) : null}
-        <Primary t={t} label="Done" onPress={() => router.back()} />
-      </Panel>,
+        <Secondary t={t} label="Done" onPress={() => router.back()} />
+      </View>,
     );
   }
 

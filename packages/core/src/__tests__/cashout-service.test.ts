@@ -750,3 +750,47 @@ describe("rate", () => {
     await rejects(service.rate(), "provider", 502);
   });
 });
+
+describe("when the payout was seen", () => {
+  const deposit = (orderId: string) => service.handle(signed({ action: "deposit", owner: OWNER, orderId, digest: DIGEST, timestamp: clock }));
+
+  it("is recorded when the status is followed as it happens", async () => {
+    const order = await makeOrder();
+    clock += 8_000;
+    await deposit(order.id);
+    const sentAt = clock;
+    linqStatus = "Settled in treasury";
+    clock += 10_000;
+    const paid = await getOrder(order.id);
+    expect(paid).toMatchObject({ status: "paid", depositAtMs: sentAt, paidAtMs: clock, settledNgn: "15000.00" });
+  });
+
+  it("is left empty when nobody looked for a while, so no false time is shown", async () => {
+    const order = await makeOrder();
+    clock += 8_000;
+    await deposit(order.id);
+    linqStatus = "Settled in treasury";
+    clock += 20 * 60_000;
+    const paid = await getOrder(order.id);
+    expect(paid).toMatchObject({ status: "paid", paidAtMs: null });
+  });
+
+  it("is recorded from Linq's webhook, which arrives as it happens", async () => {
+    const order = await makeOrder();
+    clock += 20 * 60_000;
+    const { body, signature } = webhookBody("order.completed", `linq-${order.id}`);
+    expect(await service.webhook(body, signature)).toBe(200);
+    expect((await store.get(order.id))!.paidAtMs).toBe(clock);
+  });
+
+  it("isn't moved by a later report of the deposit", async () => {
+    const order = await makeOrder();
+    clock += 5_000;
+    const { body, signature } = webhookBody("order.completed", `linq-${order.id}`);
+    await service.webhook(body, signature);
+    const paidAt = clock;
+    clock += 60_000;
+    await deposit(order.id);
+    expect((await store.get(order.id))!.paidAtMs).toBe(paidAt);
+  });
+});

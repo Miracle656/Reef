@@ -252,6 +252,12 @@ export interface CashoutOrderView {
   /** the deposit must arrive before this */
   expiresAtMs: number;
   updatedAtMs: number;
+  /** when the dollars were reported sent */
+  depositAtMs: number | null;
+  /** when the payout was seen to happen; null if nobody was looking at the time */
+  paidAtMs: number | null;
+  /** the naira that really went out, when the provider says; e.g. "22000.00" */
+  settledNgn: string | null;
 }
 
 export interface CashoutRate {
@@ -302,3 +308,7 @@ export function fromHundredths(value: bigint): string {
   const abs = negative ? -value : value;
   return `${negative ? "-" : ""}${abs / 100n}.${(abs % 100n).toString().padStart(2, "0")}`;
 }
+
+// ---- receipts ---------------------------------------------------------------
+
+export * from "./receipt";
