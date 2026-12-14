@@ -1,14 +1,16 @@
 {
   "android": {
-    "version": "0.3.0",
-    "build": 3,
-    "url": "https://expo.dev/artifacts/eas/UYPKg-Ww3hVqt12WL5W-mZ5Bg-62oJpkr_mUkbAwfac.apk",
-    "released": "2026-12-03",
+    "version": "0.4.0",
+    "build": 4,
+    "url": "https://expo.dev/artifacts/eas/uyxGfG3wyEnOP5FDlrse2RK_DjONU1c3GJvo-rETV3k.apk",
+    "released": "2026-12-14",
     "notes": [
-      "Apps: a browser for Sui apps, with your ReeF wallet ready to connect in every one.",
-      "Feed: read, post, follow and like with the same passkey as your wallet.",
-      "Set up or edit your feed profile in the app.",
-      "Read and write app reviews."
+      "Request an amount: show a code, and the screen says Paid when the money lands.",
+      "Pay: scan a payment code or a shop order and approve it with your passkey.",
+      "Shop: your price list, your sales and refunds, the same shop as on the web.",
+      "Quantum-safe signing, with its own screen in your profile.",
+      "Cash-out receipts you can keep and share.",
+      "Send checks the address as you type. Swap can be turned round."
     ]
   }
 }
