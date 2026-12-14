@@ -12,6 +12,7 @@ import { useAuth } from "@/lib/auth";
 import { walletConfig } from "@/lib/config";
 import { deliverScript, injectedScript, newBridgeToken, pageOrigin, parseRequest, readConnected, writeConnected, PROTOCOL } from "@/lib/dapp-browser";
 import { passkeyMessage, walletPasskeyProvider } from "@/lib/passkey";
+import { signWalletTransaction } from "@/lib/quantum";
 import { problemText } from "@/lib/wallet-actions";
 import { walletClient } from "@/lib/wallet-client";
 import { useWalletTheme, type WalletTheme } from "@/lib/wallet-theme";
@@ -232,7 +233,7 @@ export default function Browser() {
       }
       if (!req.prepared || !walletClient) return;
       const { bytes } = req.prepared;
-      const signature = await passkey.signTransactionWithPasskey(passkeyWallet, walletPasskeyProvider(), bytes);
+      const signature = await signWalletTransaction(passkeyWallet, bytes);
       if (!req.execute) {
         reply(req.origin, req.id, { bytes: toBase64(bytes), signature });
         return setPending(null);

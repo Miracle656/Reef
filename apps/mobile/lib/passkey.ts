@@ -57,9 +57,20 @@ export class PhonePasskeyProvider implements passkey.PasskeyProvider {
       pubKeyCredParams: [{ type: "public-key", alg: -7 }],
       authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "required" },
       timeout: PROMPT_TIMEOUT_MS,
+      // Ask for the passkey to be able to give a secret later (`prf`): what the wallet's quantum-safe
+      // key is made from (`passkey.signTransactionForWallet` in @umbra/core). Some passkey stores only
+      // give it when it was asked for at creation. A store that doesn't know the extension ignores it.
+      extensions: { prf: {} },
     });
     return { rawId: buffer(fromUrl(made.rawId || made.id)), response: { getPublicKey: () => buffer(newKey(made.response)) } } as unknown as Created;
   }
+
+  /** Whether a prompt also asks the passkey for its secret. Not here; {@link QuantumPhonePasskeyProvider} does. */
+  protected wantsSecret(): boolean {
+    return false;
+  }
+  /** Called with the secret a prompt gave (base64, either alphabet), or null. */
+  protected answered(_secret: string | null): void {}
 
   async get(challenge: Uint8Array, credentialId?: Uint8Array): Promise<Asserted> {
     const got = await Passkey.get({
@@ -68,7 +79,11 @@ export class PhonePasskeyProvider implements passkey.PasskeyProvider {
       userVerification: "required",
       timeout: PROMPT_TIMEOUT_MS,
       ...(credentialId ? { allowCredentials: [{ type: "public-key" as const, id: toUrl(credentialId) }] } : {}),
+      // The bytes themselves: the module turns them into what each system wants.
+      ...(this.wantsSecret() ? { extensions: { prf: { eval: { first: passkey.QUANTUM_KEY_INPUT } } } } : {}),
     });
+    const first = (got.clientExtensionResults?.prf?.results as { first?: unknown } | undefined)?.first;
+    this.answered(typeof first === "string" && first ? first : null);
     return {
       rawId: buffer(fromUrl(got.rawId || got.id)),
       response: {
@@ -77,6 +92,33 @@ export class PhonePasskeyProvider implements passkey.PasskeyProvider {
         signature: buffer(fromUrl(got.response.signature)),
       },
     } as unknown as Asserted;
+  }
+}
+
+/**
+ * The same passkey, also asked for its secret (the WebAuthn `prf` extension):
+ * what the wallet's quantum-safe key is made from. Used only for a wallet whose
+ * list of keys is switched on, and for the check that asks whether a passkey
+ * can do it. Android hands the secret back in the URL alphabet and iOS in the
+ * plain one; both read the same.
+ */
+export class QuantumPhonePasskeyProvider extends PhonePasskeyProvider implements passkey.QuantumPasskeyProvider {
+  #secret: Uint8Array | null = null;
+
+  protected override wantsSecret(): boolean {
+    return true;
+  }
+  protected override answered(secret: string | null): void {
+    try {
+      this.#secret = secret ? fromUrl(secret) : null;
+    } catch {
+      this.#secret = null;
+    }
+  }
+  takeSecret(): Uint8Array | null {
+    const secret = this.#secret;
+    this.#secret = null;
+    return secret;
   }
 }
 
@@ -109,6 +151,10 @@ function newKey(response: { publicKey?: string; attestationObject?: string; auth
 export function walletPasskeyProvider(): PhonePasskeyProvider {
   const day = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   return new PhonePasskeyProvider(`ReeF wallet (${day})`);
+}
+
+export function quantumPasskeyProvider(): QuantumPhonePasskeyProvider {
+  return new QuantumPhonePasskeyProvider("ReeF wallet");
 }
 
 /** Turn what a passkey prompt can throw into a sentence for the screen. */

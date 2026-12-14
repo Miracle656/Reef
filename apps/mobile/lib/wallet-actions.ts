@@ -5,6 +5,7 @@ import { cashout, passkey, wallet } from "@umbra/core";
 import { WALLET_API_URL, walletConfig } from "./config";
 import { forgetReceipts, saveReceipts } from "./kept-receipts";
 import { passkeyMessage, walletPasskeyProvider } from "./passkey";
+import { signWalletTransaction } from "./quantum";
 import { walletClient } from "./wallet-client";
 
 /**
@@ -32,14 +33,15 @@ export interface Ran {
 }
 
 /**
- * Sign exactly these reviewed bytes with the wallet's passkey and run them.
+ * Sign exactly these reviewed bytes with the wallet's passkey (and its quantum-safe key, when
+ * the wallet has that switched on) and run them.
  * `failed` is what to say if the network runs the transaction and it fails.
  */
 export async function signAndRun(owner: passkey.PasskeyWallet, bytes: Uint8Array, step: passkey.PasskeyStep, failed: string): Promise<Ran> {
   if (!walletClient) throw new Error("The wallet isn't part of this build.");
   let signature: string;
   try {
-    signature = await passkey.signTransactionWithPasskey(owner, walletPasskeyProvider(), bytes);
+    signature = await signWalletTransaction(owner, bytes);
   } catch (e) {
     throw new Error(passkeyMessage(e, step));
   }
@@ -53,6 +55,29 @@ export async function signAndRun(owner: passkey.PasskeyWallet, bytes: Uint8Array
     balanceChanges: (res.Transaction.balanceChanges ?? []).map((c) => ({ coinType: c.coinType, address: c.address, amount: String(c.amount) })),
     gasUsed: g ? { computationCost: String(g.computationCost), storageCost: String(g.storageCost), storageRebate: String(g.storageRebate) } : null,
   };
+}
+
+export interface PreparedTransfer {
+  bytes: Uint8Array;
+  /** network fee in MIST; 0 for a dollar transfer that travels free */
+  fee: bigint;
+}
+
+/**
+ * Build a transfer and try it out on the network, so what is later signed is
+ * exactly what was tried. Throws what the network said when it would fail.
+ */
+export async function prepareTransfer(sender: string, coin: wallet.WalletCoin, amount: bigint, recipient: string): Promise<PreparedTransfer> {
+  if (!walletClient) throw new Error("The wallet isn't part of this build.");
+  const tx = wallet.buildSendTx({ sender, coin, amount, recipient });
+  const bytes = await tx.build({ client: walletClient });
+  const gasless = wallet.isGaslessBuilt(tx);
+  const sim = await walletClient.core.simulateTransaction({ transaction: bytes, include: { effects: true } });
+  const effects = (sim.Transaction ?? sim.FailedTransaction)?.effects;
+  if (sim.$kind !== "Transaction" || !effects?.status.success) throw new Error(effects?.status.error?.message ?? "The network rejected this transfer");
+  const g = effects.gasUsed;
+  const fee = gasless ? 0n : BigInt(g.computationCost) + BigInt(g.storageCost) - BigInt(g.storageRebate);
+  return { bytes, fee: fee > 0n ? fee : 0n };
 }
 
 // ---- cash-out: the web wallet's own API, the same rules and the same orders ----

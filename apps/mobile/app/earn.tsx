@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Image, KeyboardAvoidingView, Linking, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
+import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,7 +13,7 @@ import { WALLET_API_URL, walletConfig } from "@/lib/config";
 import { problemText, signAndRun } from "@/lib/wallet-actions";
 import { walletClient } from "@/lib/wallet-client";
 import { useBalances } from "@/lib/wallet-data";
-import { cardStyle, useWalletTheme } from "@/lib/wallet-theme";
+import { cardStyle, useWalletTheme, type WalletTheme } from "@/lib/wallet-theme";
 import { MONO, Spinner } from "@/components/ui";
 import { Bone } from "@/components/skeleton";
 import { DoneMark, Line, Panel, Primary, ScreenHeader, Secondary } from "@/components/wallet-kit";
@@ -205,15 +206,38 @@ export default function Earn() {
     );
   }
 
+  // What the page is for, in dollars: what is earning now, and what the wallet's idle dollars could earn.
+  const best = coins.reduce<{ coin: wallet.WalletCoin; apy: number } | null>((top, c) => {
+    const apy = rate(c.symbol)?.apy ?? 0;
+    return held(c.symbol) > 0n && apy > (top?.apy ?? 0) ? { coin: c, apy } : top;
+  }, null);
+  const earningYear = coins.reduce((sum, c) => sum + (Number(supplied(c.symbol)) / 1e6) * ((rate(c.symbol)?.apy ?? 0) / 100), 0);
+  const earningText = earningYear < 0.01 ? "less than $0.01" : `$${earningYear.toFixed(2)}`;
+  const open = (action: earn.EarnAction, symbol: string) => (setAmount(""), setError(null), setStep({ name: "form", action, symbol }));
+  const heroLine = { fontFamily: "Expose-Bold", fontSize: 15, lineHeight: 21, color: "#fff", marginTop: 10 } as const;
+
   return shell(
     <>
       <LinearGradient colors={t.hero} start={{ x: 0.85, y: 0 }} end={{ x: 0.2, y: 1 }} style={{ borderRadius: 30, padding: 20 }}>
-        <Text style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: 2.2, color: "rgba(255,255,255,.82)" }}>EARNING ON NAVI</Text>
-        <View style={{ flexDirection: "row", alignItems: "flex-start", marginTop: 6 }}>
-          <Text style={{ fontFamily: "Expose-Black", fontSize: 26, color: "#fff", marginTop: 8 }}>$</Text>
-          <Text style={{ fontFamily: "Expose-Black", fontSize: 60, lineHeight: 64, color: "#fff", letterSpacing: -2 }}>{info.data ? wallet.formatAmount(total, 6) : "--"}</Text>
-        </View>
-        <Text style={{ fontSize: 13, color: "rgba(255,255,255,.9)", marginTop: 6 }}>{total > 0n ? "Your deposits and what they have earned so far." : "Deposit dollars to earn a rate that moves with the market."}</Text>
+        <Text style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: 2.2, color: "rgba(255,255,255,.82)" }}>{total > 0n ? "EARNING RIGHT NOW" : "EARN"}</Text>
+        {total > 0n ? (
+          <>
+            <View style={{ flexDirection: "row", alignItems: "flex-start", marginTop: 6 }}>
+              <Text style={{ fontFamily: "Expose-Black", fontSize: 26, color: "#fff", marginTop: 8 }}>$</Text>
+              <Text style={{ fontFamily: "Expose-Black", fontSize: 60, lineHeight: 64, color: "#fff", letterSpacing: -2 }}>{wallet.formatAmount(total, 6)}</Text>
+            </View>
+            <Text style={heroLine}>is lent out on NAVI, earning about {earningText} a year at today&apos;s rate.</Text>
+          </>
+        ) : (
+          <>
+            <Text style={{ fontFamily: "Expose-Black", fontSize: 30, lineHeight: 33, color: "#fff", letterSpacing: -0.8, marginTop: 10 }}>Let your dollars earn while they sit.</Text>
+            <Text style={heroLine}>
+              {best && yearly(held(best.coin.symbol), best.apy)
+                ? `Your ${text(best.coin, held(best.coin.symbol))} would earn about ${yearly(held(best.coin.symbol), best.apy)} a year at today's rate.`
+                : "Lend them out on NAVI for a rate that moves, and take them back when you like."}
+            </Text>
+          </>
+        )}
       </LinearGradient>
 
       {info.isError ? (
@@ -226,7 +250,11 @@ export default function Earn() {
 
       {coins.map((coin) => {
         const r = rate(coin.symbol);
-        const has = supplied(coin.symbol) > 0n;
+        const inWallet = held(coin.symbol);
+        const dep = supplied(coin.symbol);
+        const could = yearly(inWallet, r?.apy);
+        const does = yearly(dep, r?.apy);
+        const canAdd = Boolean(info.data) && inWallet > 0n;
         return (
           <View key={coin.symbol} style={{ ...cardStyle(t), padding: 16, gap: 12 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -242,39 +270,111 @@ export default function Earn() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontFamily: "Expose-Bold", fontSize: 16, color: t.ink }}>{coin.name}</Text>
-                <Text style={{ fontSize: 12, color: t.faint }}>In your wallet: {text(coin, held(coin.symbol))}</Text>
+                <Text style={{ fontSize: 12, color: t.faint }}>{r && r.rewardApy > 0 ? `${r.baseApy.toFixed(2)}% in dollars + ${r.rewardApy.toFixed(2)}% in a reward token` : "Paid in dollars"}</Text>
               </View>
-              <View style={{ alignItems: "flex-end" }}>
-                {info.isLoading ? <Bone t={t} width={64} height={22} /> : <Text style={{ fontFamily: "Expose-Black", fontSize: 22, color: "#16c784" }}>{rateText(coin.symbol)}</Text>}
-                <Text style={{ fontSize: 11.5, color: t.faint }}>a year, today</Text>
+              <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4, backgroundColor: "rgba(22,199,132,0.14)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 }}>
+                {info.isLoading ? <Bone t={t} width={52} height={17} /> : <Text style={{ fontFamily: "Expose-Black", fontSize: 17, color: "#0f9f69" }}>{rateText(coin.symbol)}</Text>}
+                <Text style={{ fontFamily: "Expose-Bold", fontSize: 11, color: "#0f9f69" }}>a year</Text>
               </View>
             </View>
-            {r && r.rewardApy > 0 ? <Text style={{ fontSize: 12, color: t.faint }}>{`${r.baseApy.toFixed(2)}% in dollars and ${r.rewardApy.toFixed(2)}% as a reward token.`}</Text> : null}
-            <View style={{ flexDirection: "row", justifyContent: "space-between", backgroundColor: t.muted, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11 }}>
-              <Text style={{ fontSize: 13, color: t.soft }}>Deposited</Text>
-              <Text style={{ fontFamily: "Expose-Bold", fontSize: 15, color: t.ink }}>{info.data ? text(coin, supplied(coin.symbol)) : "--"}</Text>
-            </View>
+
+            {dep > 0n ? (
+              <View style={{ backgroundColor: t.muted, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, gap: 3 }}>
+                <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+                  <Text style={{ fontSize: 13, color: t.soft }}>You have deposited</Text>
+                  <Text style={{ fontFamily: "Expose-Black", fontSize: 17, color: t.ink }}>{text(coin, dep)}</Text>
+                </View>
+                {does ? <Text style={{ fontFamily: "Expose-Bold", fontSize: 12, color: "#0f9f69", textAlign: "right" }}>earning about {does} a year</Text> : null}
+              </View>
+            ) : null}
+
+            <Text style={{ fontSize: 13.5, lineHeight: 19, color: t.soft }}>
+              {inWallet > 0n ? (
+                <>
+                  You have <Text style={{ fontFamily: "Expose-Bold", color: t.ink }}>{text(coin, inWallet)}</Text> in your wallet{dep > 0n ? " as well" : ""}.{could ? ` Deposited, it would earn about ${could} a year.` : ""}
+                </>
+              ) : dep > 0n ? (
+                `No more ${coin.symbol} in your wallet to add.`
+              ) : (
+                `You have no ${coin.symbol} in your wallet yet.`
+              )}
+            </Text>
+
             <View style={{ flexDirection: "row", gap: 10 }}>
-              <Pressable disabled={!info.data} onPress={() => (setAmount(""), setError(null), setStep({ name: "form", action: "deposit", symbol: coin.symbol }))} style={{ flex: 1, height: 48, borderRadius: 24, backgroundColor: t.accent, alignItems: "center", justifyContent: "center", opacity: info.data ? 1 : 0.5 }}>
-                <Text style={{ fontFamily: "Expose-Black", fontSize: 15, color: "#fff" }}>Deposit</Text>
+              <Pressable disabled={!canAdd} onPress={() => open("deposit", coin.symbol)} style={{ flex: 1, height: 48, borderRadius: 24, backgroundColor: t.accent, alignItems: "center", justifyContent: "center", opacity: canAdd ? 1 : 0.5 }}>
+                <Text style={{ fontFamily: "Expose-Black", fontSize: 15, color: "#fff" }}>{dep > 0n ? "Add more" : `Deposit ${coin.symbol}`}</Text>
               </Pressable>
-              <Pressable disabled={!has} onPress={() => (setAmount(""), setError(null), setStep({ name: "form", action: "withdraw", symbol: coin.symbol }))} style={{ flex: 1, height: 48, borderRadius: 24, borderWidth: 1, borderColor: t.cardBorder, alignItems: "center", justifyContent: "center", opacity: has ? 1 : 0.45 }}>
-                <Text style={{ fontFamily: "Expose-Bold", fontSize: 15, color: t.ink }}>Withdraw</Text>
-              </Pressable>
+              {dep > 0n ? (
+                <Pressable disabled={!info.data} onPress={() => open("withdraw", coin.symbol)} style={{ flex: 1, height: 48, borderRadius: 24, borderWidth: 1, borderColor: t.cardBorder, alignItems: "center", justifyContent: "center", opacity: info.data ? 1 : 0.5 }}>
+                  <Text style={{ fontFamily: "Expose-Bold", fontSize: 15, color: t.ink }}>Withdraw</Text>
+                </Pressable>
+              ) : null}
             </View>
           </View>
         );
       })}
 
-      <View style={{ ...cardStyle(t), padding: 18, gap: 10 }}>
-        <Text style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: 1.8, color: t.faint }}>BEFORE YOU DEPOSIT</Text>
-        {RISKS.map(([lead, rest]) => (
-          <Text key={lead} style={{ fontSize: 13.5, lineHeight: 19, color: t.soft }}>
-            <Text style={{ fontFamily: "Expose-Bold", color: t.ink }}>{lead}</Text> {rest}
-          </Text>
-        ))}
-      </View>
+      {total > 0n ? null : <HowItWorks t={t} />}
+      <Risks t={t} />
+      {total > 0n ? <HowItWorks t={t} /> : null}
     </>,
     true,
+  );
+}
+
+/** What `amount` (6-decimal dollars) earns in a year at `apy` percent, as "$12.40" or "less than $0.01". */
+function yearly(amount: bigint, apy: number | undefined): string | null {
+  if (!apy || amount <= 0n) return null;
+  const dollars = (Number(amount) / 1e6) * (apy / 100);
+  return dollars < 0.01 ? "less than $0.01" : `$${dollars.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
+}
+
+/** What anyone putting money here should know: one line always in view, the rest a tap away. */
+function Risks({ t }: { t: WalletTheme }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ ...cardStyle(t), padding: 18, gap: 12 }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((o) => !o)} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: t.muted, alignItems: "center", justifyContent: "center" }}>
+          <Ionicons name="information-circle-outline" size={20} color={t.ink} />
+        </View>
+        <Text style={{ flex: 1, fontSize: 13.5, lineHeight: 19, color: t.soft }}>
+          <Text style={{ fontFamily: "Expose-Bold", color: t.ink }}>This isn&apos;t a bank account.</Text> The rate moves, withdrawals can wait, and nothing is insured.
+        </Text>
+        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={17} color={t.faint} />
+      </Pressable>
+      {open
+        ? RISKS.map(([lead, rest]) => (
+            <Text key={lead} style={{ fontSize: 13.5, lineHeight: 19, color: t.soft }}>
+              <Text style={{ fontFamily: "Expose-Bold", color: t.ink }}>{lead}</Text> {rest}
+            </Text>
+          ))
+        : null}
+    </View>
+  );
+}
+
+/** The three things that happen, in order. */
+function HowItWorks({ t }: { t: WalletTheme }) {
+  const steps = [
+    ["You deposit dollars", "They leave your wallet and are lent out on NAVI."],
+    ["Borrowers pay you", "What they pay is the rate. It is added to your deposit as it goes."],
+    ["Take it back when you like", "Your deposit and what it earned return to this wallet."],
+  ] as const;
+  return (
+    <View style={{ ...cardStyle(t), padding: 18, gap: 12 }}>
+      <Text style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: 1.8, color: t.faint }}>HOW IT WORKS</Text>
+      {steps.map(([title, body], n) => (
+        <View key={title} style={{ flexDirection: "row", gap: 12 }}>
+          <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: t.ink, alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ fontFamily: "Expose-Black", fontSize: 13, color: t.background }}>{n + 1}</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontFamily: "Expose-Bold", fontSize: 14.5, color: t.ink }}>{title}</Text>
+            <Text style={{ fontSize: 13.5, lineHeight: 19, color: t.soft }}>{body}</Text>
+          </View>
+        </View>
+      ))}
+    </View>
   );
 }
