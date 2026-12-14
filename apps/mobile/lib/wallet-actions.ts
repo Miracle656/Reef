@@ -57,6 +57,29 @@ export async function signAndRun(owner: passkey.PasskeyWallet, bytes: Uint8Array
   };
 }
 
+export interface PreparedTransfer {
+  bytes: Uint8Array;
+  /** network fee in MIST; 0 for a dollar transfer that travels free */
+  fee: bigint;
+}
+
+/**
+ * Build a transfer and try it out on the network, so what is later signed is
+ * exactly what was tried. Throws what the network said when it would fail.
+ */
+export async function prepareTransfer(sender: string, coin: wallet.WalletCoin, amount: bigint, recipient: string): Promise<PreparedTransfer> {
+  if (!walletClient) throw new Error("The wallet isn't part of this build.");
+  const tx = wallet.buildSendTx({ sender, coin, amount, recipient });
+  const bytes = await tx.build({ client: walletClient });
+  const gasless = wallet.isGaslessBuilt(tx);
+  const sim = await walletClient.core.simulateTransaction({ transaction: bytes, include: { effects: true } });
+  const effects = (sim.Transaction ?? sim.FailedTransaction)?.effects;
+  if (sim.$kind !== "Transaction" || !effects?.status.success) throw new Error(effects?.status.error?.message ?? "The network rejected this transfer");
+  const g = effects.gasUsed;
+  const fee = gasless ? 0n : BigInt(g.computationCost) + BigInt(g.storageCost) - BigInt(g.storageRebate);
+  return { bytes, fee: fee > 0n ? fee : 0n };
+}
+
 // ---- cash-out: the web wallet's own API, the same rules and the same orders ----
 
 export type CashoutInfo =

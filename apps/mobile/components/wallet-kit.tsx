@@ -1,4 +1,5 @@
-import { Pressable, Text, View } from "react-native";
+import { useEffect, useRef } from "react";
+import { Animated, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Spinner } from "./ui";
@@ -53,9 +54,14 @@ export function Line({ t, label, children }: { t: WalletTheme; label: string; ch
 
 /** The green tick a finished action opens with. */
 export function DoneMark() {
+  // The tick arrives: it springs up from small, once.
+  const grow = useRef(new Animated.Value(0.4)).current;
+  useEffect(() => {
+    Animated.spring(grow, { toValue: 1, friction: 5, tension: 140, useNativeDriver: true }).start();
+  }, [grow]);
   return (
-    <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: "#16c784", alignItems: "center", justifyContent: "center" }}>
+    <Animated.View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: "#16c784", alignItems: "center", justifyContent: "center", transform: [{ scale: grow }] }}>
       <Ionicons name="checkmark" size={28} color="#fff" />
-    </View>
+    </Animated.View>
   );
 }

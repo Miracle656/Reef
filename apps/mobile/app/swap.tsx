@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { swap, wallet } from "@umbra/core";
 import { useAuth } from "@/lib/auth";
+import { noteJustNow } from "@/lib/just-now";
 import { walletConfig } from "@/lib/config";
 import { problemText, signAndRun } from "@/lib/wallet-actions";
 import { walletClient } from "@/lib/wallet-client";
@@ -277,7 +278,7 @@ export default function Swap() {
         <DoneMark />
         <Text style={{ fontFamily: "Expose-Black", fontSize: 24, color: t.ink }}>You got {toText(step.received)}</Text>
         <Text style={{ fontSize: 14, color: t.soft }}>It is in this wallet now.</Text>
-        <Primary t={t} label="Done" onPress={() => router.back()} />
+        <Primary t={t} label="Done" onPress={() => (noteJustNow(`Swapped for ${toText(step.received)} just now`), router.back())} />
         <Text onPress={() => void Linking.openURL(wallet.explorerTxUrl(walletConfig!.network, step.digest))} style={{ textAlign: "center", fontFamily: "Expose-Bold", fontSize: 14, color: t.accent }}>
           View receipt
         </Text>

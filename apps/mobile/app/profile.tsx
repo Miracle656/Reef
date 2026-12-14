@@ -128,6 +128,7 @@ export default function Profile() {
         {passkeyWallet ? <Row t={t} title="Quantum-safe signing" hint="A second key, made by your passkey. A preview." glyph="shield-checkmark-outline" onPress={() => router.push("/quantum" as never)} /> : null}
         <Row t={t} title={t.dark ? "Light mode" : "Dark mode"} hint="How the wallet looks on this phone" glyph={t.dark ? "sunny-outline" : "moon-outline"} onPress={() => toggleWalletTheme(t.dark)} />
         {FEED ? <FeedProfileRow t={t} address={address} /> : null}
+        <Row t={t} title="Shop" hint="Your price list, your sales and refunds" glyph="storefront-outline" onPress={() => router.push("/shop" as never)} />
         <Row t={t} title="Earn" hint="Lend your dollars on NAVI" glyph="trending-up-outline" onPress={() => router.push("/earn" as never)} />
         <Row t={t} title="Cash out" hint="Naira, to your bank account" glyph="arrow-forward" onPress={() => router.push("/cashout" as never)} />
         <Row t={t} title="Activity" hint="Everything that has come in and gone out" glyph="receipt-outline" onPress={() => router.replace("/activity" as never)} />

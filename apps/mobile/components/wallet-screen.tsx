@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Image, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { wallet } from "@umbra/core";
 import { useAuth } from "@/lib/auth";
+import { takeJustNow, useRolling } from "@/lib/just-now";
 import { walletConfig } from "@/lib/config";
 import { useBalances, useHistory, usePrices } from "@/lib/wallet-data";
 import { cardStyle, toggleWalletTheme, useWalletTheme } from "@/lib/wallet-theme";
@@ -45,9 +46,28 @@ export function WalletScreen() {
   const prices = usePrices();
   const history = useHistory(address, 4);
 
+  // Coming back from a money action: say what just happened for a few seconds, and fetch the new balance.
+  const [justNow, setJustNow] = useState<string | null>(null);
+  const refetchBalances = balances.refetch;
+  useFocusEffect(
+    useCallback(() => {
+      const line = takeJustNow();
+      if (!line) return;
+      setJustNow(line);
+      void refetchBalances();
+    }, [refetchBalances]),
+  );
+  useEffect(() => {
+    if (!justNow) return;
+    const timer = setTimeout(() => setJustNow(null), 9000);
+    return () => clearTimeout(timer);
+  }, [justNow]);
+
+  const value = balances.data && walletConfig ? wallet.walletValue(balances.data, prices.data) : null;
+  // The total moves to a new value in front of you instead of jumping.
+  const shownTotal = useRolling(value ? value.total : null);
   if (!address || !walletConfig) return null;
-  const value = balances.data ? wallet.walletValue(balances.data, prices.data) : null;
-  const [whole, cents] = value ? wallet.formatAmount(value.total, 6).split(".") : [null, undefined];
+  const [whole, cents] = shownTotal !== null ? wallet.formatAmount(shownTotal, 6).split(".") : [null, undefined];
   const label = { fontFamily: MONO, fontSize: 10.5, letterSpacing: 1.8, color: t.faint, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 4 } as const;
 
   const copy = async () => {
@@ -103,6 +123,12 @@ export function WalletScreen() {
             )}
             {cents ? <Text style={{ fontFamily: "Expose-Black", fontSize: 28, color: "rgba(255,255,255,.9)", marginTop: 10 }}>.{cents}</Text> : null}
           </View>
+          {justNow ? (
+            <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
+              <Ionicons name="checkmark-circle" size={15} color="#fff" />
+              <Text style={{ fontFamily: "Expose-Bold", fontSize: 13.5, color: "#fff" }}>{justNow}</Text>
+            </View>
+          ) : null}
           {balances.isError ? (
             <Text onPress={() => balances.refetch()} style={{ color: "#fff", marginTop: 4, fontSize: 13 }}>
               Couldn&apos;t load your balance. Tap to try again.

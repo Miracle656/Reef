@@ -3,7 +3,21 @@ import { Linking, Modal, Pressable, Text, View } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { wallet } from "@umbra/core";
+import { payRequest, wallet } from "@umbra/core";
+import { walletConfig } from "@/lib/config";
+
+/** A shop order's link (`…/wallet/pay?order=<id>`): the query to open the Pay screen with, or null. */
+function orderFromScan(scanned: string): string | null {
+  const v = scanned.trim();
+  if (v.length > 600 || !/^https?:\/\//i.test(v)) return null;
+  try {
+    const url = new URL(v);
+    const id = url.searchParams.get("order") ?? "";
+    return url.pathname.replace(/\/+$/, "") === payRequest.PAY_PATH && /^[0-9a-f]{32}$/.test(id) ? `order=${id}` : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The camera, looking for a wallet's QR code. It hands back an address or a
@@ -11,7 +25,7 @@ import { wallet } from "@umbra/core";
  * code for another network is refused here instead of ending up in the field.
  * The person still reviews the address before anything is signed.
  */
-export function QrScanner({ open, onClose, onFound }: { open: boolean; onClose: () => void; onFound: (recipient: string) => void }) {
+export function QrScanner({ open, onClose, onFound, onRequest }: { open: boolean; onClose: () => void; onFound: (recipient: string) => void; /** a payment request was scanned: the query to open the Pay screen with */ onRequest?: (query: string) => void }) {
   const insets = useSafeAreaInsets();
   const [permission, ask] = useCameraPermissions();
   const [refused, setRefused] = useState<string | null>(null);
@@ -27,6 +41,12 @@ export function QrScanner({ open, onClose, onFound }: { open: boolean; onClose: 
 
   const scanned = (data: string) => {
     if (done.current) return;
+    // A request for payment (a shop's code) opens the Pay screen, where it is read and checked again.
+    const asked = onRequest && walletConfig ? payRequest.payRequestFromScan(data, walletConfig) ?? orderFromScan(data) : null;
+    if (asked) {
+      done.current = true;
+      return onRequest!(asked);
+    }
     const recipient = wallet.recipientFromScan(data);
     if (!recipient) {
       setRefused("That code isn't a Sui address or a .sui name.");

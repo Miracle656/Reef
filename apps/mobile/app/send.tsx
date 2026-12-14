@@ -6,7 +6,9 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { passkey, wallet } from "@umbra/core";
+import { DoneMark } from "@/components/wallet-kit";
 import { useAuth } from "@/lib/auth";
+import { noteJustNow } from "@/lib/just-now";
 import { walletConfig } from "@/lib/config";
 import { walletClient } from "@/lib/wallet-client";
 import { passkeyMessage } from "@/lib/passkey";
@@ -96,6 +98,30 @@ export default function Send() {
   const coin = selected?.coin;
   const max = !selected ? 0n : selected.coin.gasless ? selected.total : selected.total > SUI_FEE_RESERVE ? selected.total - SUI_FEE_RESERVE : 0n;
   const text = (c: wallet.WalletCoin, v: bigint) => `${wallet.formatAmount(v, c.decimals, c.stable ? 2 : 4)} ${c.symbol}`;
+  // Read the address as it is typed, so a wrong one is caught here and not at Review.
+  const hint = wallet.recipientHint(recipient);
+  const own = hint?.state === "ok" && hint.address === wallet.parseRecipient(address);
+  const toReady = hint ? hint.state === "ok" : lookup?.state === "found";
+  let typedAmount: bigint | null = null;
+  try {
+    typedAmount = coin && amount.trim() ? wallet.toBaseUnits(amount, coin.decimals) : null;
+  } catch {
+    typedAmount = null;
+  }
+  const amountReady = Boolean(selected) && typedAmount !== null && typedAmount > 0n && typedAmount <= selected!.total;
+  // A tap fills in an amount: round dollar sums for a dollar coin, shares of the balance otherwise.
+  const unit = 10n ** BigInt(coin?.decimals ?? 0);
+  const quick: { label: string; value: bigint }[] = !coin
+    ? []
+    : coin.stable
+      ? [5n, 10n, 50n].filter((n) => n * unit <= max).map((n) => ({ label: `$${n}`, value: n * unit }))
+      : max > 0n
+        ? [
+            { label: "25%", value: max / 4n },
+            { label: "50%", value: max / 2n },
+          ]
+        : [];
+  if (max > 0n) quick.push({ label: "Max", value: max });
   const input = { backgroundColor: t.muted, color: t.ink, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 13, fontSize: 16 } as const;
   const eyebrow = { fontFamily: MONO, fontSize: 10.5, letterSpacing: 1.8, color: t.faint } as const;
 
@@ -181,15 +207,13 @@ export default function Send() {
 
         {step.name === "done" ? (
           <View style={{ ...cardStyle(t), padding: 20, gap: 14 }}>
-            <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: "#16c784", alignItems: "center", justifyContent: "center" }}>
-              <Ionicons name="checkmark" size={28} color="#fff" />
-            </View>
+            <DoneMark />
             <Text style={{ fontFamily: "Expose-Black", fontSize: 24, color: t.ink }}>Sent {text(step.prepared.coin, step.prepared.amount)}</Text>
             <Text style={{ fontFamily: MONO, fontSize: 12.5, color: t.soft }}>
               to {step.prepared.to.name ? `${step.prepared.to.name} · ` : ""}
               {step.prepared.to.address.slice(0, 10)}…{step.prepared.to.address.slice(-6)}
             </Text>
-            <Primary label="Done" onPress={() => router.back()} />
+            <Primary label="Done" onPress={() => (noteJustNow(`Sent ${text(step.prepared.coin, step.prepared.amount)} just now`), router.back())} />
             <Text onPress={() => void Linking.openURL(wallet.explorerTxUrl(walletConfig!.network, step.digest))} style={{ textAlign: "center", fontFamily: "Expose-Bold", fontSize: 14, color: t.accent }}>
               View receipt
             </Text>
@@ -241,12 +265,25 @@ export default function Send() {
                 <View style={{ gap: 6 }}>
                   <Text style={eyebrow}>AMOUNT</Text>
                   <TextInput value={amount} onChangeText={(v) => (setAmount(v), setError(null))} placeholder="0.00" placeholderTextColor={t.faint} keyboardType="decimal-pad" style={{ ...input, fontFamily: "Expose-Black", fontSize: 30 }} />
-                  <Text style={{ fontSize: 13, color: t.soft }}>
-                    You have {text(coin, selected.total)}.{" "}
-                    <Text onPress={() => (setAmount(wallet.formatUnits(max, coin.decimals)), setError(null))} style={{ fontFamily: "Expose-Bold", color: t.accent }}>
-                      Use max
-                    </Text>
-                  </Text>
+                  <Text style={{ fontSize: 13, color: t.soft }}>You have {text(coin, selected.total)}.</Text>
+                  {quick.length > 0 ? (
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                      {quick.map((q) => {
+                        const on = typedAmount === q.value;
+                        return (
+                          <Pressable
+                            key={q.label}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: on }}
+                            onPress={() => (setAmount(wallet.formatUnits(q.value, coin.decimals)), setError(null))}
+                            style={{ paddingVertical: 7, paddingHorizontal: 14, borderRadius: 999, backgroundColor: on ? t.ink : t.muted }}
+                          >
+                            <Text style={{ fontFamily: "Expose-Bold", fontSize: 13, color: on ? t.background : t.ink }}>{q.label}</Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ) : null}
                 </View>
 
                 <View style={{ gap: 6 }}>
@@ -257,6 +294,14 @@ export default function Send() {
                       <Ionicons name="qr-code-outline" size={21} color={t.background} />
                     </Pressable>
                   </View>
+                  {hint ? (
+                    <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
+                      {hint.state === "ok" ? <Ionicons name="checkmark" size={16} color="#16c784" style={{ marginTop: 1 }} /> : null}
+                      <Text style={{ flex: 1, fontSize: 13, lineHeight: 18, color: hint.state === "problem" ? t.danger : hint.state === "ok" ? t.ink : t.faint }}>
+                        {hint.state === "ok" ? (own ? "A valid Sui address. It is this wallet: you would be sending to yourself." : "A valid Sui address.") : hint.text}
+                      </Text>
+                    </View>
+                  ) : null}
                   {lookup ? (
                     <Text style={{ fontSize: 13, lineHeight: 18, color: lookup.state === "problem" ? t.danger : lookup.state === "found" ? t.ink : t.faint }}>
                       {lookup.state === "checking"
@@ -272,7 +317,7 @@ export default function Send() {
                   {coin.gasless ? `No network fee for ${coin.symbol}. You don't need any SUI to send it.` : `Sending ${coin.symbol} costs a small network fee, paid from the same balance.`}
                 </Text>
                 {error ? <Text style={{ fontSize: 13.5, color: t.danger }}>{error}</Text> : null}
-                <Primary label={busy ? "Checking…" : "Review"} onPress={() => void review()} disabled={!amount.trim() || !recipient.trim()} />
+                <Primary label={busy ? "Checking…" : amountReady ? `Review ${text(coin, typedAmount!)}` : "Review"} onPress={() => void review()} disabled={!amountReady || !toReady} />
               </>
             )}
           </View>
@@ -286,6 +331,10 @@ export default function Send() {
           setRecipient(found);
           setError(null);
           setScanning(false);
+        }}
+        onRequest={(query) => {
+          setScanning(false);
+          router.push({ pathname: "/pay", params: { q: query } } as never);
         }}
       />
     </KeyboardAvoidingView>
