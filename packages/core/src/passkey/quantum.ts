@@ -94,6 +94,53 @@ export async function signTransactionHybrid(wallet: PasskeyWallet, provider: Qua
   return { signature, hybridAddress: hybrid.toSuiAddress(), quantumPublicKey: quantum.getPublicKey().toBase64() };
 }
 
+/** What {@link signTransactionForWallet} hands back. */
+export interface WalletSignature {
+  /** the signature to send */
+  signature: string;
+  /** whether both keys signed (the hybrid), or the passkey alone */
+  quantum: boolean;
+  /** this passkey's quantum-safe key, when it gave its secret; worth remembering, it is public */
+  key: QuantumKeyInfo | null;
+}
+
+/**
+ * Sign transaction bytes the way the wallet's alias list calls for, in one
+ * prompt, without knowing beforehand which hybrid this passkey makes: with
+ * both keys when the hybrid is listed, with the passkey alone when only that
+ * is accepted. For a device that never ran {@link learnQuantumKey} (a phone
+ * opening a wallet that was switched on in a browser).
+ *
+ * `list` is the wallet's alias list, or null when it has none. Throws when the
+ * wallet takes only the hybrid and this passkey can't make it here.
+ */
+export async function signTransactionForWallet(wallet: PasskeyWallet, provider: QuantumPasskeyProvider, bytes: Uint8Array, list: AliasList | null): Promise<WalletSignature> {
+  const passkeyPublicKey = new PasskeyPublicKey(fromBase64(wallet.publicKey));
+  const { signature: first } = await passkeySigner(wallet, provider).signTransaction(bytes);
+  const secret = provider.takeSecret();
+  if (!(await passkeyPublicKey.verifyTransaction(bytes, first).catch(() => false))) {
+    secret?.fill(0);
+    throw new PasskeyError("different-passkey", "That passkey doesn't belong to this wallet. Nothing was signed.");
+  }
+  const alone = !list || !list.enabled || list.aliases.includes(list.owner);
+  if (!secret) {
+    if (alone) return { signature: first, quantum: false, key: null };
+    throw new PasskeyError("unsupported", "This wallet signs with two keys, and this passkey can't make the second one here. Nothing was signed. Use the device where you switched it on.");
+  }
+  const quantum = quantumKeyFromSecret(secret);
+  secret.fill(0);
+  const hybrid = hybridKey(passkeyPublicKey, quantum.getPublicKey());
+  const key: QuantumKeyInfo = { hybridAddress: hybrid.toSuiAddress(), quantumPublicKey: quantum.getPublicKey().toBase64() };
+  if (!list || !list.enabled || !list.aliases.includes(key.hybridAddress)) {
+    if (alone) return { signature: first, quantum: false, key };
+    throw new PasskeyError("unsupported", "This wallet signs with two keys, and this passkey makes a different second key here. Nothing was signed. Use the device where you switched it on.");
+  }
+  const { signature: second } = await quantum.signTransaction(bytes);
+  const signature = hybrid.combinePartialSignatures([first, second]);
+  if (!(await hybrid.verifyTransaction(bytes, signature).catch(() => false))) throw new Error("The combined signature didn't check out. Nothing was signed.");
+  return { signature, quantum: true, key };
+}
+
 // ---- turning it on for a wallet ---------------------------------------------
 
 /** What the one-prompt check learns about a wallet's quantum-safe key. All of it is public. */

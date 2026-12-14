@@ -9,7 +9,8 @@ import { passkey, wallet } from "@umbra/core";
 import { useAuth } from "@/lib/auth";
 import { walletConfig } from "@/lib/config";
 import { walletClient } from "@/lib/wallet-client";
-import { passkeyMessage, walletPasskeyProvider } from "@/lib/passkey";
+import { passkeyMessage } from "@/lib/passkey";
+import { signWalletTransaction } from "@/lib/quantum";
 import { useBalances } from "@/lib/wallet-data";
 import { cardStyle, useWalletTheme } from "@/lib/wallet-theme";
 import { QrScanner } from "@/components/qr-scanner";
@@ -136,7 +137,7 @@ export default function Send() {
     try {
       let signature: string;
       try {
-        signature = await passkey.signTransactionWithPasskey(passkeyWallet, walletPasskeyProvider(), prepared.bytes);
+        signature = await signWalletTransaction(passkeyWallet, prepared.bytes);
       } catch (e) {
         throw new Error(passkeyMessage(e, "send"));
       }

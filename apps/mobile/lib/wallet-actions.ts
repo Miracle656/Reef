@@ -5,6 +5,7 @@ import { cashout, passkey, wallet } from "@umbra/core";
 import { WALLET_API_URL, walletConfig } from "./config";
 import { forgetReceipts, saveReceipts } from "./kept-receipts";
 import { passkeyMessage, walletPasskeyProvider } from "./passkey";
+import { signWalletTransaction } from "./quantum";
 import { walletClient } from "./wallet-client";
 
 /**
@@ -32,14 +33,15 @@ export interface Ran {
 }
 
 /**
- * Sign exactly these reviewed bytes with the wallet's passkey and run them.
+ * Sign exactly these reviewed bytes with the wallet's passkey (and its quantum-safe key, when
+ * the wallet has that switched on) and run them.
  * `failed` is what to say if the network runs the transaction and it fails.
  */
 export async function signAndRun(owner: passkey.PasskeyWallet, bytes: Uint8Array, step: passkey.PasskeyStep, failed: string): Promise<Ran> {
   if (!walletClient) throw new Error("The wallet isn't part of this build.");
   let signature: string;
   try {
-    signature = await passkey.signTransactionWithPasskey(owner, walletPasskeyProvider(), bytes);
+    signature = await signWalletTransaction(owner, bytes);
   } catch (e) {
     throw new Error(passkeyMessage(e, step));
   }

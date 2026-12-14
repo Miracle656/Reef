@@ -125,6 +125,7 @@ export default function Profile() {
           </View>
         ) : null}
 
+        {passkeyWallet ? <Row t={t} title="Quantum-safe signing" hint="A second key, made by your passkey. A preview." glyph="shield-checkmark-outline" onPress={() => router.push("/quantum" as never)} /> : null}
         <Row t={t} title={t.dark ? "Light mode" : "Dark mode"} hint="How the wallet looks on this phone" glyph={t.dark ? "sunny-outline" : "moon-outline"} onPress={() => toggleWalletTheme(t.dark)} />
         {FEED ? <FeedProfileRow t={t} address={address} /> : null}
         <Row t={t} title="Earn" hint="Lend your dollars on NAVI" glyph="trending-up-outline" onPress={() => router.push("/earn" as never)} />

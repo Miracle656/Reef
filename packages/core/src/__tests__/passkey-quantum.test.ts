@@ -137,3 +137,61 @@ describe("where a wallet stands, from its alias list", () => {
     expect(passkey.quantumStepsLeft(list(true, [ME, HYBRID]), HYBRID)).toEqual([]);
   });
 });
+
+describe("signing the way the wallet's list calls for, on a device that never asked", () => {
+  const listOf = (owner: string, aliases: string[] | null): passkey.AliasList => ({ owner, enabled: aliases !== null, aliases: aliases ?? [] });
+
+  it("signs with the passkey alone when the wallet has no list", async () => {
+    const provider = new SecretAuthenticator("device-secret");
+    const wallet = await passkey.createPasskey(provider);
+    const bytes = await someBytes();
+    for (const list of [null, listOf(wallet.address, null)]) {
+      const out = await passkey.signTransactionForWallet(wallet, provider, bytes, list);
+      expect(out.quantum).toBe(false);
+      expect((await verifyTransactionSignature(bytes, out.signature)).toSuiAddress()).toBe(wallet.address);
+    }
+  });
+
+  it("signs with both keys once the hybrid is listed, and says which hybrid that is", async () => {
+    const provider = new SecretAuthenticator("device-secret");
+    const wallet = await passkey.createPasskey(provider);
+    const { hybridAddress } = await passkey.learnQuantumKey(wallet, provider);
+    const bytes = await someBytes();
+    for (const aliases of [[wallet.address, hybridAddress], [hybridAddress]]) {
+      const out = await passkey.signTransactionForWallet(wallet, provider, bytes, listOf(wallet.address, aliases));
+      expect(out.quantum).toBe(true);
+      expect(out.key?.hybridAddress).toBe(hybridAddress);
+      expect((await verifyTransactionSignature(bytes, out.signature)).toSuiAddress()).toBe(hybridAddress);
+    }
+  });
+
+  /** The same passkey on a device that gives another secret, or none. */
+  const elsewhere = (home: SecretAuthenticator, prfKey: string | null) => {
+    const there = new SecretAuthenticator(prfKey);
+    there.credentials.push(...home.credentials);
+    return there;
+  };
+
+  it("falls back to the passkey alone while that is still accepted", async () => {
+    const home = new SecretAuthenticator("device-secret");
+    const wallet = await passkey.createPasskey(home);
+    const bytes = await someBytes();
+    const other = "0x" + "c".repeat(64);
+    // a passkey that gives no secret here, and one that makes a hybrid that isn't listed
+    for (const prfKey of [null, "another-secret"]) {
+      const out = await passkey.signTransactionForWallet(wallet, elsewhere(home, prfKey), bytes, listOf(wallet.address, [wallet.address, other]));
+      expect(out.quantum).toBe(false);
+      expect((await verifyTransactionSignature(bytes, out.signature)).toSuiAddress()).toBe(wallet.address);
+    }
+  });
+
+  it("refuses, and signs nothing usable, when only the hybrid is accepted and this device can't make it", async () => {
+    const home = new SecretAuthenticator("device-secret");
+    const wallet = await passkey.createPasskey(home);
+    const bytes = await someBytes();
+    const other = "0x" + "c".repeat(64);
+    for (const prfKey of [null, "another-secret"]) {
+      await expect(passkey.signTransactionForWallet(wallet, elsewhere(home, prfKey), bytes, listOf(wallet.address, [other]))).rejects.toThrow(passkey.PasskeyError);
+    }
+  });
+});
