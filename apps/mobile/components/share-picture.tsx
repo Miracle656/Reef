@@ -1,12 +1,12 @@
 /**
- * The picture a paid cash-out is shared as, on the phone: one sentence in naira,
- * on a light or dark ground with the reef colour rising from the bottom and the
- * time it took, huge and faint, cut off by the edge. It is laid out as ordinary
+ * Sharing a receipt's picture from the phone. A picture is laid out as ordinary
  * views and photographed, so the preview is what gets shared, as an image or as
- * a PDF. Same design and colours as the web's (lib/share-picture.ts), at a third
- * of its 1080-wide measurements.
+ * a PDF. Same designs and colours as the web's (lib/share-picture.ts), at a
+ * third of its 1080-wide measurements. The cash-out's picture is here: one
+ * sentence in naira with the reef colour rising from the bottom and the time it
+ * took, huge and faint. Money received is in received-picture.tsx.
  */
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { PixelRatio, Platform, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
@@ -20,8 +20,8 @@ import { Primary } from "./wallet-kit";
 
 type Format = "image" | "pdf";
 
-const WIDTH = 360;
-const HEIGHT = 450;
+export const WIDTH = 360;
+export const HEIGHT = 450;
 
 /** The brand mark: one drop, turned four times. */
 export function ReefMark({ size }: { size: number }) {
@@ -112,18 +112,29 @@ function Chip({ t, on, label, onPress }: { t: WalletTheme; on: boolean; label: s
   );
 }
 
-export function SharePicture({ t, order, onBack }: { t: WalletTheme; order: cashout.CashoutOrderView; onBack: () => void }) {
+/** A picture with the choices a person has about it (light or dark, image or PDF, one thing to hide) and the button that shares it. */
+export function ShareSheet({
+  t,
+  fileStem,
+  hide,
+  waiting = false,
+  children,
+}: {
+  t: WalletTheme;
+  fileStem: string;
+  hide: { label: string; checked: boolean; onChange: (next: boolean) => void };
+  /** something the picture will say is still being looked up */
+  waiting?: boolean;
+  children: (tone: cashout.SharePictureTone, k: number) => ReactNode;
+}) {
   const view = useRef<View>(null);
   /** the picture follows the app's theme until the person picks one for it */
   const [picked, setPicked] = useState<cashout.SharePictureTone | null>(null);
   const tone = picked ?? (t.dark ? "dark" : "light");
   const [format, setFormat] = useState<Format>("image");
-  const [hideMoney, setHideMoney] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const screen = useWindowDimensions();
-  const card = cashout.shareCardOf(order, { hideMoney });
-  if (!card) return null;
   const k = Math.min(1, (screen.width - 32) / WIDTH);
 
   async function share() {
@@ -139,7 +150,7 @@ export function SharePicture({ t, order, onBack }: { t: WalletTheme; order: cash
         await Sharing.shareAsync(uri, { mimeType: "image/png", UTI: "public.png" });
       } else {
         const jpeg = await captureRef(view, { format: "jpg", quality: 0.95, result: "base64", ...size });
-        const file = new File(Paths.cache, `reef-${card!.reference.toLowerCase()}.pdf`);
+        const file = new File(Paths.cache, `reef-${fileStem.toLowerCase()}.pdf`);
         file.create({ overwrite: true });
         // Android wraps long base64 in lines
         file.write(cashout.pdfOfPicture(fromBase64(jpeg.replace(/\s/g, ""))));
@@ -154,9 +165,6 @@ export function SharePicture({ t, order, onBack }: { t: WalletTheme; order: cash
 
   return (
     <View style={{ gap: 12 }}>
-      <Text onPress={onBack} style={{ alignSelf: "flex-start", fontFamily: "Expose-Bold", fontSize: 14, color: t.accent, paddingVertical: 8 }}>
-        Back to receipt
-      </Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 8 }}>
         <View accessibilityRole="radiogroup" accessibilityLabel="Picture theme" style={{ flexDirection: "row", gap: 6 }}>
           <Chip t={t} on={tone === "light"} label="Light" onPress={() => setPicked("light")} />
@@ -170,17 +178,34 @@ export function SharePicture({ t, order, onBack }: { t: WalletTheme; order: cash
       <View style={{ alignSelf: "center", borderRadius: 18, overflow: "hidden" }}>
         {/* collapsable off: Android drops a plain view otherwise, and then there is nothing to photograph */}
         <View ref={view} collapsable={false}>
-          <Picture card={card} tone={tone} k={k} />
+          {children(tone, k)}
         </View>
       </View>
-      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: hideMoney }} onPress={() => setHideMoney((v) => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 }}>
-        <View style={{ width: 20, height: 20, borderRadius: 6, borderWidth: 2, borderColor: hideMoney ? t.accent : t.faint, backgroundColor: hideMoney ? t.accent : "transparent", alignItems: "center", justifyContent: "center" }}>
-          {hideMoney ? <Text style={{ color: "#fff", fontSize: 12, lineHeight: 14 }}>✓</Text> : null}
+      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: hide.checked }} onPress={() => hide.onChange(!hide.checked)} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 }}>
+        <View style={{ width: 20, height: 20, borderRadius: 6, borderWidth: 2, borderColor: hide.checked ? t.accent : t.faint, backgroundColor: hide.checked ? t.accent : "transparent", alignItems: "center", justifyContent: "center" }}>
+          {hide.checked ? <Text style={{ color: "#fff", fontSize: 12, lineHeight: 14 }}>✓</Text> : null}
         </View>
-        <Text style={{ fontFamily: "Expose-Bold", fontSize: 13.5, color: t.ink }}>Hide my dollars and rate</Text>
+        <Text style={{ fontFamily: "Expose-Bold", fontSize: 13.5, color: t.ink }}>{hide.label}</Text>
       </Pressable>
       {error ? <Text style={{ fontSize: 13.5, color: t.danger }}>{error}</Text> : null}
-      <Primary t={t} label={format === "pdf" ? "Share PDF" : "Share picture"} busy={busy} onPress={() => void share()} />
+      <Primary t={t} label={format === "pdf" ? "Share PDF" : "Share picture"} busy={busy} disabled={waiting} onPress={() => void share()} />
+    </View>
+  );
+}
+
+export function SharePicture({ t, order, onBack }: { t: WalletTheme; order: cashout.CashoutOrderView; onBack: () => void }) {
+  const [hideMoney, setHideMoney] = useState(false);
+  const card = cashout.shareCardOf(order, { hideMoney });
+  if (!card) return null;
+
+  return (
+    <View style={{ gap: 12 }}>
+      <Text onPress={onBack} style={{ alignSelf: "flex-start", fontFamily: "Expose-Bold", fontSize: 14, color: t.accent, paddingVertical: 8 }}>
+        Back to receipt
+      </Text>
+      <ShareSheet t={t} fileStem={card.reference} hide={{ label: "Hide my dollars and rate", checked: hideMoney, onChange: setHideMoney }}>
+        {(tone, k) => <Picture card={card} tone={tone} k={k} />}
+      </ShareSheet>
     </View>
   );
 }

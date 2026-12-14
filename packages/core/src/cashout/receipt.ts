@@ -94,6 +94,9 @@ const timeOf = (at: number) => {
   return `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${d.getHours() < 12 ? "AM" : "PM"}`;
 };
 
+/** "13 Dec 2026, 9:14 AM" */
+export const receiptDateTime = (at: number) => `${dayOf(at)}, ${timeOf(at)}`;
+
 const dollarsOf = (base: string) => `$${formatAmount(BigInt(base), DOLLAR_DECIMALS, DOLLAR_DECIMALS, 2)}`;
 
 export function receiptOf(order: CashoutOrderView): Receipt {
@@ -129,7 +132,7 @@ export function receiptOf(order: CashoutOrderView): Receipt {
     name: personName(order.accountName),
     bank: order.bankName,
     account: `•••• ${order.accountNumberMasked.slice(-4)}`,
-    date: `${dayOf(order.createdAtMs)}, ${timeOf(order.createdAtMs)}`,
+    date: receiptDateTime(order.createdAtMs),
     day: dayOf(order.createdAtMs),
     reference: receiptReference(order.id),
     took: status === "paid" ? tookBetween(order.depositAtMs, order.paidAtMs) : null,

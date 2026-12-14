@@ -313,3 +313,4 @@ export function fromHundredths(value: bigint): string {
 
 export * from "./pdf";
 export * from "./receipt";
+export * from "./received";

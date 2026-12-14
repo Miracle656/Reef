@@ -5,11 +5,12 @@
  * money is. A paid one can be shared as a picture or a PDF. The words come from
  * `@umbra/core` `cashout.receiptOf`, which the phone app uses too.
  */
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { cashout, wallet } from "@umbra/core";
-import { downloadPicture, drawSharePicture, pictureFile, type PictureFormat } from "@/lib/share-picture";
+import { downloadPicture, drawSharePicture, pictureFile } from "@/lib/share-picture";
 import { useTheme } from "@/lib/theme";
 import { ReefMark } from "./reef-mark";
+import { SharePanel } from "./share-panel";
 import { toast } from "./toaster";
 import { Button } from "./ui";
 
@@ -86,92 +87,24 @@ function Slip({ order }: { order: cashout.CashoutOrderView }) {
   );
 }
 
-function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (next: T) => void }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="flex gap-1 rounded-full bg-surface-muted p-1">
-      {options.map(([option, name]) => (
-        <button
-          key={option}
-          type="button"
-          role="radio"
-          aria-checked={value === option}
-          onClick={() => onChange(option)}
-          className={`rounded-full px-3 py-1 text-xs font-bold ${value === option ? "bg-ink text-on-ink" : "text-ink-soft"}`}
-        >
-          {name}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** The share picture, with the choices a person has about it. */
-function SharePanel({ order, onBack }: { order: cashout.CashoutOrderView; onBack: () => void }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const { dark } = useTheme();
-  /** the picture follows the app's theme until the person picks one for it */
-  const [picked, setPicked] = useState<cashout.SharePictureTone | null>(null);
-  const tone = picked ?? (dark ? "dark" : "light");
-  const [format, setFormat] = useState<PictureFormat>("image");
+/** The share picture of a paid cash-out. */
+function Share({ order, onBack }: { order: cashout.CashoutOrderView; onBack: () => void }) {
   const [hideMoney, setHideMoney] = useState(false);
-  /** drawn ahead of the tap: a browser only opens its share sheet straight after one */
-  const [file, setFile] = useState<File | null>(null);
   const card = cashout.shareCardOf(order, { hideMoney });
-  const content = JSON.stringify(card);
-
-  useEffect(() => {
-    let stale = false;
-    setFile(null);
-    const el = canvas.current;
-    const drawn = JSON.parse(content) as cashout.ShareCard | null;
-    if (!el || !drawn) return;
-    void (async () => {
-      await drawSharePicture(el, drawn, tone);
-      const made = await pictureFile(el, drawn.reference, format);
-      if (!stale) setFile(made);
-    })();
-    return () => {
-      stale = true;
-    };
-  }, [content, tone, format]);
-
   if (!card) return null;
-  const saved = format === "pdf" ? "PDF saved" : "Picture saved";
-
-  async function share() {
-    if (!file) return;
-    if (!navigator.canShare?.({ files: [file] })) {
-      downloadPicture(file, file.name);
-      toast(saved);
-      return;
-    }
-    try {
-      await navigator.share({ files: [file] });
-    } catch (e) {
-      // closing the share sheet is not a failure
-      if (e instanceof Error && e.name === "AbortError") return;
-      downloadPicture(file, file.name);
-      toast(`Couldn't open sharing. ${saved}`);
-    }
-  }
 
   return (
     <div className="mx-auto w-full max-w-[390px] space-y-3">
       <button type="button" onClick={onBack} className="text-sm font-bold text-accent hover:underline">
         Back to receipt
       </button>
-      <div className="flex items-center justify-between gap-3">
-        <Choice label="Picture theme" value={tone} onChange={setPicked} options={[["light", "Light"], ["dark", "Dark"]]} />
-        <Choice label="File type" value={format} onChange={setFormat} options={[["image", "Image"], ["pdf", "PDF"]]} />
-      </div>
-      <canvas ref={canvas} role="img" aria-label={card.words.map((w) => w.text).join(" ")} className="mx-auto block h-auto w-full rounded-[18px]" />
-      <label className="flex items-center gap-2 text-[13px] font-bold">
-        <input type="checkbox" checked={hideMoney} onChange={(e) => setHideMoney(e.target.checked)} />
-        Hide my dollars and rate
-      </label>
-      <Button className="w-full" disabled={!file} onClick={share}>
-        {format === "pdf" ? "Share PDF" : "Share picture"}
-      </Button>
+      <SharePanel
+        card={card}
+        draw={drawSharePicture}
+        fileStem={card.reference}
+        summary={card.words.map((w) => w.text).join(" ")}
+        hide={{ label: "Hide my dollars and rate", checked: hideMoney, onChange: setHideMoney }}
+      />
     </div>
   );
 }
@@ -193,7 +126,7 @@ export function CashoutReceipt({ order, network }: { order: cashout.CashoutOrder
   }
 
   // Only money that arrived is shareable; a status that changed under us closes the picture.
-  if (sharing && r.canShare) return <SharePanel order={order} onBack={() => setSharing(false)} />;
+  if (sharing && r.canShare) return <Share order={order} onBack={() => setSharing(false)} />;
 
   return (
     <div>
