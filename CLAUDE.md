@@ -361,7 +361,8 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
 
 - **D-25** (2026-12-13) **A cash-out has a receipt that speaks naira.** The owner's design: nobody who cashed out wants to look at a USDC transfer.
   - **Tap** a cash-out (Activity, the status screen, recent cash-outs) and get a slip: the naira, who was paid, the dollars and rate as small print, and a big slanted stamp (SETTLED, PENDING, FAILED, EXPIRED) across the top right, placed where the owner dragged it. Activity's line names the person and the naira once the receipt is known.
-  - **Share** (paid only) makes a picture: one sentence on a dark ground with a blue glow and the time taken, huge and faint. The dollars and rate can be left off.
+  - **Share** (paid only) makes a picture: one sentence, the time taken huge and faint, the reef colour rising from the bottom. Light or dark (following the app until picked), sent as an image or as a one-page PDF holding it (`cashout.pdfOfPicture`, no library). One size, 1080x1350; the dollars and rate can be left off.
+  - **Dollars received** (USDC or USDSUI) open a picture too, the owner's pick from four designs ("Tide"): the amount over reef-coloured water, the sender written on it. `cashout.receivedCardOf` and `cashout.TIDE` (`cashout/received.ts`). The sender is their default `.sui` name (`/api/wrapped/who`, mainnet) or short address. "Hide sender" drops the transaction ID too, since it leads to them. No naira: nothing sets a rate when money only arrives. SUI received still opens the explorer. On the phone the line is held in memory (`lib/received.ts`), never read from the route, so an outside link can't make ReeF draw a receipt.
   - **One set of words** for web and phone: `cashout.receiptOf`, `shareCardOf`, `receiptRow` and `keepReceipts` in `@umbra/core` (`cashout/receipt.ts`). Each app only draws. Stamp place and colours are constants there too.
   - **The time taken is only shown when it was seen to happen.** ReeF learns "paid" by asking Linq or from its webhook, so someone coming back an hour later would otherwise read "1 hour". The server sets `paidAtMs` only for a webhook, or a check within 30 seconds of the last one; without it the slip has no time and the picture's mark is ₦.
   - **A stamp never says more than is known:** an expired order whose transfer went out says so, not "your dollars never left".
@@ -369,6 +370,11 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
   - `CashoutOrder` gained `paidAtMs`; the server adds the column itself to a table made earlier.
   - Checked: the web screens in Chrome with a software passkey and stand-in history. **The phone screens have not run on a phone**, and the phone needs a new build (two native modules, version 0.4.0).
   - Not done: a public page to verify a shared receipt; the bank's session ID (Linq's answers don't carry one).
+
+- **D-26** (2026-12-14) **The wallet is under water: a sea-bed bottom bar, fish and bubbles, and receipts that move.** The owner's idea, approved from a demo.
+  - **The bar** (web `MobileNav`, phone `WalletNav`) is the reef artwork (`reef-bed`) with a stone for each place and a coral one for Send. It is about twice the old pill's height, so screens leave more room at the bottom (`NAV_SPACE` on the phone).
+  - **Fish and bubbles** (`sea-life.tsx` on each) are scenery: behind everything, never tappable, only on the browsing screens (home, activity, apps, settings or profile, feed), **never where money is being entered or confirmed**. They stop when the screen is hidden and are absent when the device asks for less motion. On the web they also hide while any sheet is open.
+  - **Receipts move on screen only.** A shared picture or PDF is always the finished, still one: the web draws the file on a canvas of its own; the phone photographs the preview, so `ShareSheet` asks for `still` first. The shared counting rule is `cashout.countUp` (`cashout/motion.ts`).
 
 ## TODO
 

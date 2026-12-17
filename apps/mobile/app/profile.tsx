@@ -13,10 +13,12 @@ import { FEED, walletConfig } from "@/lib/config";
 import { trpc } from "@/lib/trpc";
 import { installed, useAppRelease } from "@/lib/app-release";
 import { useBalances, usePrices } from "@/lib/wallet-data";
-import { cardStyle, toggleWalletTheme, useWalletTheme, type WalletTheme } from "@/lib/wallet-theme";
+import { cardStyle, toggleWalletTheme, underwater, useWalletTheme, type WalletTheme } from "@/lib/wallet-theme";
 import { toast } from "@/components/toaster";
 import { MONO } from "@/components/ui";
 import { NAV_SPACE, WalletNav } from "@/components/wallet-nav";
+import { useMotionAllowed } from "@/lib/motion";
+import { SeaLife } from "@/components/sea-life";
 
 /** One line of the profile list: what it is, a word about it, and where it goes. */
 /** The way from the wallet's profile to the person's page on the feed, or to making one. */
@@ -56,7 +58,7 @@ function Row({ t, title, hint, glyph, onPress, danger, dot }: { t: WalletTheme; 
 export default function Profile() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const t = useWalletTheme();
+  const t = underwater(useWalletTheme(), useMotionAllowed());
   const { address, signOut, passkeyWallet } = useAuth();
   const balances = useBalances(address);
   const prices = usePrices();
@@ -77,6 +79,7 @@ export default function Profile() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.background, paddingTop: insets.top }}>
+      <SeaLife />
       <StatusBar style={t.dark ? "light" : "dark"} />
       <ScrollView contentContainerStyle={{ paddingTop: 14, paddingHorizontal: 16, paddingBottom: insets.bottom + NAV_SPACE, gap: 12 }}>
         <Text style={{ fontFamily: "Expose-Black", fontSize: 28, color: t.ink, paddingHorizontal: 4 }}>Profile</Text>

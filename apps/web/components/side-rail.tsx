@@ -205,9 +205,8 @@ function RailItem({ href, label, active, icon, badge }: Item) {
 }
 
 /** Mobile bottom bar — the rail is hidden on small screens, so EVERY
- *  destination must be reachable here: Home/Search/Trade/Notifications/
- *  Messages as icon pills, compose in the middle, and the avatar opens a
- *  menu with Profile + Wallet (when configured) + Settings. */
+ *  destination must be reachable here. It is the floor of the sea: ReeF's own
+ *  reef artwork with a stone for each place and a coral one for Send. */
 export function MobileNav() {
   const { account, items, social } = useNav();
   const pathname = usePathname();
@@ -217,47 +216,48 @@ export function MobileNav() {
   const feed = items.find((i) => i.label === "Feed");
   const me = items.find((i) => i.label === "Profile");
   const apps = items.find((i) => i.label === "Apps");
-  const tabClass = (active: boolean) =>
-    `relative grid h-11 w-11 shrink-0 place-items-center rounded-full transition-colors [&>svg]:h-[21px] [&>svg]:w-[21px] ${
-      active ? "bg-surface text-ink dark:bg-background" : "text-on-ink opacity-70 hover:opacity-100 dark:text-ink"
-    }`;
-  const tab = (it: Item) => (
-    <Link href={it.href} aria-label={it.label} aria-current={it.active ? "page" : undefined} className={tabClass(it.active)}>
-      {it.icon}
+  const rock = (label: string, href: string, active: boolean, icon: ReactNode, dot?: boolean) => (
+    <Link href={href} aria-label={label} aria-current={active ? "page" : undefined} className="reef-rock">
+      {icon}
+      <span>{label}</span>
+      {dot ? <i aria-hidden className="absolute right-3 top-2 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-white" /> : null}
     </Link>
   );
   const onActivity = pathname.startsWith("/wallet/activity");
   // The feed's bell counts for the Feed tab on a phone, where Notifications has no tab of its own.
   const unread = items.find((i) => i.label === "Notifications")?.badge ?? 0;
   return (
-    <nav className="fixed inset-x-3 bottom-4 z-30 mx-auto flex w-fit items-center gap-2 rounded-full bg-ink p-2 shadow-[var(--glass-shadow-lg)] dark:bg-surface-muted dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_18px_40px_-12px_rgba(0,0,0,0.9)] md:hidden">
-      {home ? tab({ ...home, active: home.active && !onActivity }) : null}
-      {social && feed ? (
-        <Link href={feed.href} aria-label="Feed" aria-current={feed.active ? "page" : undefined} className={tabClass(feed.active)}>
-          {feed.icon}
-          {unread ? <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-[color:var(--ink)] dark:ring-[color:var(--surface-muted)]" /> : null}
-        </Link>
-      ) : (
-        <Link href="/wallet/activity" aria-label="Activity" aria-current={onActivity ? "page" : undefined} className={tabClass(onActivity)}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z" />
-            <path d="M9 8h6M9 12h6" />
+    <nav className="reef-bed pointer-events-none fixed inset-x-0 bottom-0 z-30 h-32 md:hidden">
+      <div aria-hidden className="reef-bed-art" />
+      <svg aria-hidden className="absolute inset-0 h-full w-full" viewBox="0 0 390 128" preserveAspectRatio="none">
+        <path className="reef-weed" d="M10 128 C-4 82 22 62 6 18 C32 52 12 84 20 128Z" fill="#1f9e86" />
+        <path className="reef-weed" d="M374 128 C356 84 390 60 372 12 C398 50 376 86 384 128Z" fill="#1f9e86" />
+        <path className="reef-weed" d="M98 128 C90 94 108 74 96 44 C116 68 102 98 106 128Z" fill="#2bc3a2" />
+        <path className="reef-weed" d="M286 128 C280 90 298 76 288 50 C310 72 292 100 294 128Z" fill="#ff7a8a" />
+      </svg>
+      <div className="pointer-events-auto absolute inset-x-2 bottom-[max(10px,env(safe-area-inset-bottom))] mx-auto flex max-w-md items-end justify-between gap-1">
+        {home ? rock("Home", home.href, home.active && !onActivity, home.icon) : null}
+        {social && feed
+          ? rock("Feed", feed.href, feed.active, feed.icon, unread > 0)
+          : rock(
+              "Activity",
+              "/wallet/activity",
+              onActivity,
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z" />
+                <path d="M9 8h6M9 12h6" />
+              </svg>,
+            )}
+        <button type="button" onClick={() => openWalletPanel("send", pathname, (href) => router.push(href))} className="reef-rock reef-rock-send">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M21 3 10.5 13.5" />
+            <path d="M21 3l-6.5 18-4-7.5L3 9.5 21 3z" />
           </svg>
-        </Link>
-      )}
-      {apps ? tab(apps) : null}
-      <button
-        type="button"
-        onClick={() => openWalletPanel("send", pathname, (href) => router.push(href))}
-        className="lift inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-[15px] font-bold text-on-accent"
-      >
-        <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M21 3 10.5 13.5" />
-          <path d="M21 3l-6.5 18-4-7.5L3 9.5 21 3z" />
-        </svg>
-        Send
-      </button>
-      {me ? tab(me) : null}
+          <span>Send</span>
+        </button>
+        {apps ? rock("Apps", apps.href, apps.active, apps.icon) : null}
+        {me ? rock("Profile", me.href, me.active, me.icon) : null}
+      </div>
     </nav>
   );
 }
