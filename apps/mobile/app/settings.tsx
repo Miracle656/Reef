@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -6,6 +7,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { palette } from "@umbra/ui";
 import { useAuth } from "@/lib/auth";
 import { imgUrl, NETWORK } from "@/lib/config";
+import { linkPasskeyWallet } from "@/lib/link-passkey-wallet";
+import { passkeysSupported } from "@/lib/passkey";
 import { trpc } from "@/lib/trpc";
 import { Avatar, Button, MONO } from "@/components/ui";
 import { BottomNav } from "@/components/bottom-nav";
@@ -15,7 +18,7 @@ const short = (a: string) => `${a.slice(0, 10)}…${a.slice(-6)}`;
 
 export default function Settings() {
   const router = useRouter();
-  const { address, signOut } = useAuth();
+  const { address, mode, signOut } = useAuth();
   const qc = useQueryClient();
 
   const profile = useQuery({
@@ -33,6 +36,16 @@ export default function Settings() {
   const unlink = useMutation({
     mutationFn: (addr: string) => trpc.unlinkWallet.mutate({ owner: address!, linked: addr }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["linked", address] }),
+  });
+
+  // In the passkey wallet the account is itself a passkey, so there is nothing to bind it to.
+  const canLinkPasskey = mode === "google" && Boolean(address) && passkeysSupported();
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const linkPasskey = useMutation({
+    mutationFn: () => linkPasskeyWallet(address!),
+    onMutate: () => setLinkError(null),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["linked", address] }),
+    onError: (e: unknown) => setLinkError(e instanceof Error ? e.message : "Couldn't link the wallet."),
   });
 
   return (
@@ -67,7 +80,7 @@ export default function Settings() {
           </View>
         </View>
 
-        {/* bound external wallets (linking itself is done from the web app) */}
+        {/* bound external wallets: a passkey wallet can be linked here, any Sui wallet extension from the web app */}
         <View className="rounded-3xl p-4" style={{ borderWidth: 1, borderColor: palette.light.border }}>
           <Text style={{ fontFamily: "Expose-Bold", fontSize: 15 }} className="text-ink">Linked wallets</Text>
           <Text className="mt-1 text-sm leading-5 text-ink-soft">
@@ -95,8 +108,22 @@ export default function Settings() {
                 {linked.isLoading ? "Loading…" : "No wallet linked yet."}
               </Text>
             )}
+            {canLinkPasskey ? (
+              <View style={{ gap: 8 }}>
+                <Button
+                  label="Link a passkey wallet"
+                  variant="outline"
+                  loading={linkPasskey.isPending}
+                  onPress={() => linkPasskey.mutate()}
+                />
+                <Text className="text-xs leading-4 text-ink-faint">
+                  Pick the passkey of a ReeF wallet on this phone, then approve the link. You will be asked three times; nothing is sent from the wallet.
+                </Text>
+                {linkError ? <Text className="text-sm text-danger">{linkError}</Text> : null}
+              </View>
+            ) : null}
             <Text style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: 1 }} className="text-ink-faint">
-              TO LINK A NEW WALLET, USE SETTINGS ON THE WEB APP
+              TO LINK A SUI WALLET EXTENSION, USE SETTINGS ON THE WEB APP
             </Text>
           </View>
         </View>

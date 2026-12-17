@@ -78,7 +78,7 @@ Port each from `apps/web` (the data/onchain bits are already shared):
 - [x] **Toasts** + auto-refresh after posting (post is indexed ~4s later). `components/toaster.tsx` (`toast(msg)`, mounted in `app/_layout.tsx`).
 - [x] **DeepBook trade terminal** (`/trade`): pair selector (all testnet pools + SULTAN), live order book (`deepbook.getOrderBook`), price chart. ⚠️ `lightweight-charts` is web-only — use a RN chart lib (e.g. `react-native-wagmi-charts` or `victory-native`).
 - [x] **Predict feed** — real DeepBook Predict BTC oracle markets + livestream "pops". Web: `lib/predict.ts` (port as-is — it's just `fetch`), `components/predict-feed.tsx`.
-- [ ] **Wallet binding** (Settings) — Settings now lists linked wallets and can unlink (`trpc.linkedWallets` / `unlinkWallet`). **Still open:** linking a new wallet from mobile needs an RN wallet-connect path (different from web dapp-kit) to sign `canonicalWalletLinkBytes`; today it is done on web.
+- [x] **Wallet binding** (Settings) — lists linked wallets, unlinks (`trpc.linkedWallets` / `unlinkWallet`), and links a ReeF passkey wallet from the phone: `lib/link-passkey-wallet.ts` finds the passkey, signs `canonicalWalletLinkBytes` with it (`passkey.signWalletLink` in core) and calls `trpc.linkWallet`. Linking a Sui wallet *extension* (Slush etc.) stays on web: a phone has no wallet-standard extension to connect to.
 - [x] **Creator coin on profile** — `trpc.creatorCoins(owner)` card with a Trade button.
 - [ ] **Messages** — placeholder only for now (Phase 3, Sui Stack Messaging SDK). Don't build.
 
