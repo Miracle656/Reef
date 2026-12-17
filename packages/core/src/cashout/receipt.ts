@@ -94,6 +94,9 @@ const timeOf = (at: number) => {
   return `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${d.getHours() < 12 ? "AM" : "PM"}`;
 };
 
+/** "13 Dec 2026, 9:14 AM" */
+export const receiptDateTime = (at: number) => `${dayOf(at)}, ${timeOf(at)}`;
+
 const dollarsOf = (base: string) => `$${formatAmount(BigInt(base), DOLLAR_DECIMALS, DOLLAR_DECIMALS, 2)}`;
 
 export function receiptOf(order: CashoutOrderView): Receipt {
@@ -129,7 +132,7 @@ export function receiptOf(order: CashoutOrderView): Receipt {
     name: personName(order.accountName),
     bank: order.bankName,
     account: `•••• ${order.accountNumberMasked.slice(-4)}`,
-    date: `${dayOf(order.createdAtMs)}, ${timeOf(order.createdAtMs)}`,
+    date: receiptDateTime(order.createdAtMs),
     day: dayOf(order.createdAtMs),
     reference: receiptReference(order.id),
     took: status === "paid" ? tookBetween(order.depositAtMs, order.paidAtMs) : null,
@@ -138,6 +141,21 @@ export function receiptOf(order: CashoutOrderView): Receipt {
 }
 
 // ---- the shared picture ---------------------------------------------------------
+
+export type SharePictureTone = "light" | "dark";
+
+/**
+ * The picture's colours. Both rise from the bottom in the reef colour, the
+ * brand mark's; `glow` is that colour and what it passes through on the way
+ * into the ground.
+ */
+export const SHARE_PICTURE: Record<
+  SharePictureTone,
+  { ground: string; glow: [string, string]; ink: string; strong: string; soft: string; rule: string; mark: string }
+> = {
+  dark: { ground: "#0e1116", glow: ["#18c2c2", "#0b4448"], ink: "#f3f7f8", strong: "#7cfcd8", soft: "#9fb3bd", rule: "#ffffff29", mark: "#ffffff13" },
+  light: { ground: "#f6f5f1", glow: ["#18c2c2", "#b5e5e1"], ink: "#15151a", strong: "#0a6b6b", soft: "#4c5560", rule: "#15151a24", mark: "#15151a0f" },
+};
 
 export interface ShareCard {
   /** one sentence, a word at a time, so it can be wrapped and coloured */

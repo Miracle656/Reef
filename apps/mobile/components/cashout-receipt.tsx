@@ -1,6 +1,6 @@
 /**
  * A cash-out's receipt on the phone: a paper slip that speaks naira, stamped
- * with where the money is. A paid one can be shared as a picture. The words
+ * with where the money is. A paid one can be shared as a picture or a PDF. The words
  * come from `@umbra/core` `cashout.receiptOf`, the same as the web wallet's.
  */
 import { useState } from "react";
