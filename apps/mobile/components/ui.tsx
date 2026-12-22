@@ -107,7 +107,15 @@ export function Avatar({ uri, name, size = 44 }: { uri?: string | null; name: st
       className="items-center justify-center overflow-hidden bg-surface-muted shadow-sm"
     >
       {uri ? (
-        <RemoteImage uri={uri} style={{ width: size, height: size }} />
+        <RemoteImage
+          uri={uri}
+          style={{ width: size, height: size }}
+          fallback={
+            <Text className="font-bold text-ink" style={{ fontSize: size * 0.34, fontFamily: "Expose-Bold" }}>
+              {initials}
+            </Text>
+          }
+        />
       ) : (
         <Text className="font-bold text-ink" style={{ fontSize: size * 0.34, fontFamily: "Expose-Bold" }}>
           {initials}
