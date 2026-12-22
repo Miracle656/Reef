@@ -6,8 +6,12 @@
 > walletless onboarding and gasless UX are hard product requirements.
 
 **Current phase:** Phase 1 (identity → on-chain graph → storage → indexer → feed).
-**Network:** testnet only. Never mainnet in Phase 1.
-**Status:** contracts published to testnet; `@umbra/core`, the indexer, the web
+**Network:** the wallet runs on `NEXT_PUBLIC_SUI_NETWORK` (`mainnet` in
+production: real money). The feed (profiles, posts, follows, likes) runs on Sui
+**testnet** beside it, as a preview, in every build (D-18). One account does
+both: a passkey (D-15). Google sign-in is gone. Trade, predict and messages are
+hidden until they are moved to the passkey.
+**Status:** contracts published to testnet; `@reef/core`, the indexer, the web
 app and the mobile app are built. See `README.md` for the current status table.
 
 ---
@@ -16,7 +20,7 @@ app and the mobile app are built. See `README.md` for the current status table.
 
 | Capability | Primitive / tool |
 |---|---|
-| Identity (walletless) | zkLogin via **Enoki** (Google → self-custodial address) |
+| Identity (walletless) | zkLogin via **Enoki** (Google → self-custodial address) on the testnet app; a **passkey** on the mainnet wallet (D-15) |
 | Gasless tx | **Enoki sponsored transactions** (backend-signed) |
 | Handles | app-level registry now; **SuiNS** link reserved (see decision D-3) |
 | Profiles / posts / follows | **Sui Move objects** (owned-first for parallelism) |
@@ -25,6 +29,7 @@ app and the mobile app are built. See `README.md` for the current status table.
 | DMs / groups | **Messaging SDK** (Phase 3) |
 | Creator coins | per-creator `Coin` + **DeepBook v3** (Phase 2) |
 | Tips | native **USDC** + Enoki sponsorship (Phase 2) |
+| Wallet / cash-out | **gasless stablecoin transfers** (`0x2::balance::send_funds`); naira offramp via Linq (D-13) |
 | Feed / discovery | **off-chain indexer → Postgres → tRPC API** |
 | AI agents | **Nautilus** TEE + Messaging (Phase 4) |
 
@@ -51,21 +56,22 @@ Tooling: pnpm workspaces + Turborepo, TypeScript strict everywhere.
 
 ---
 
-## Locked SDK versions (verified against npm registry, 2026-06-21)
+## Locked SDK versions (verified against npm registry, 2026-11-13)
 
 | Package | Version | Used in |
 |---|---|---|
-| `@mysten/sui` | 2.19.0 | core (web + mobile) |
-| `@mysten/dapp-kit` | 1.1.1 | web |
-| `@mysten/enoki` | 1.1.1 | auth + sponsor |
+| `@mysten/sui` | 2.39.1 | core (web + mobile + indexer). Needs Node 22+ |
+| `@mysten/dapp-kit` | 1.1.17 | web (deprecated upstream; migration plan in D-12) |
+| `@mysten/enoki` | 1.3.4 | auth + sponsor |
 | `@mysten/walrus` | 1.2.1 | storage |
-| `@mysten/seal` | 1.2.1 | gated content (P2) |
+| `@mysten/seal` | 1.5.4 | chat encryption (messaging peer) |
 | `@mysten/suins` | 1.2.1 | handles link |
+| `@mysten/deepbook-v3` | 2.12.0 | trade (spot only; the 2.0 break was margin/Pyth) |
 | `@mysten/sui-stack-messaging` | 0.0.2 | chat (P3) |
 | `@mysten/sui-groups` | 0.0.1 | chat (P3) |
 | `@tanstack/react-query` | ^5.90 | web/mobile data |
 
-Toolchain present: Sui CLI **1.60.0**, Node **24**, pnpm **10.20**.
+Toolchain present: Sui CLI **1.60.0**, Node **24** (22+ required), pnpm **10.20**.
 
 > Note: `@mysten/sui` is on the **2.x** line and `@mysten/dapp-kit` on **1.x** —
 > several older reference apps in `C:\Users\HP\Documents\sui\*` pin 1.x/0.x. We
@@ -122,7 +128,7 @@ on-chain as a backstop. `Profile.handle` = the label (`alice`);
 2. **User sponsored PTB** — `create_profile(... suins_name: "alice.umbra.sui")` +
    `create_follow_set()`.
 
-> TODO before wiring `@umbra/core`: verify the `@mysten/suins` 1.2.1 leaf-subname
+> TODO before wiring `@reef/core`: verify the `@mysten/suins` 1.2.1 leaf-subname
 > creation API and the testnet parent-name registration flow, and register/fund
 > the `umbra.sui` (or chosen) parent name on testnet. Fallback if leaf subnames
 > are impractical on testnet: app-registry handle only, link SuiNS later via
@@ -192,14 +198,14 @@ Goal: user signs in with Google, never sees a wallet prompt, never pays gas.
 - The sponsor endpoint co-locates in `services/indexer` for Phase 1 (one service
   to run); it can be split into its own route/service later with no client change.
 - Exact API surface (`@mysten/enoki` 1.1.1: `EnokiClient`, `createSponsoredTransaction`,
-  etc.) to be confirmed against docs.enoki.mystenlabs.com before wiring `@umbra/core/auth`.
+  etc.) to be confirmed against docs.enoki.mystenlabs.com before wiring `@reef/core/auth`.
 
 ---
 
 ## Indexer API choice — **tRPC** (decided)
 
 tRPC over REST: end-to-end TypeScript types across the monorepo (the indexer and
-both apps share `@umbra/core` Zod schemas), zero codegen, and the feed/profile/
+both apps share `@reef/core` Zod schemas), zero codegen, and the feed/profile/
 graph procedures stay type-safe into the React Query layer we already use. REST
 would need a separate schema/codegen step for the same safety. ORM: **Prisma**
 (mature migrations + Postgres). Endpoints: `feed`, `profile(handle)`, `post(id)`,
@@ -240,7 +246,129 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
 - **D-7** Posts are owned + **editable/deletable** (`edit_post`/`delete_post`), not frozen. *Decided.*
 - **D-8** `@mysten/sui` v2 API notes (verified): RPC client is `SuiJsonRpcClient` from `@mysten/sui/jsonRpc` (`new SuiJsonRpcClient({ url, network })`); `@mysten/sui/client` exports the `ClientWithCoreApi` interface; sig verify via `@mysten/sui/verify`. Core uses extensionless imports (moduleResolution: Bundler).
 - **D-9** Indexer ingests via `queryEvents` polling per MoveModule with a persisted cursor (not raw checkpoint streaming) — simpler + resumable for Phase 1; swappable later.
-- **D-10** `@umbra/core` split entrypoints: client-safe `@umbra/core` vs server-only `@umbra/core/server` (Enoki private key), so the key can't be bundled into apps.
+- **D-11** (2026-11) Sui shut JSON-RPC off on public endpoints (Mysten Aug 2026, publicnode Oct 2026). `createSuiClient` now returns `SuiGrpcClient` (`@mysten/sui/grpc`, gRPC-web to `fullnode.<net>.sui.io:443`); code uses the core API (`listOwnedObjects`, `getBalance().balance.balance`, `simulateTransaction` instead of devInspect). The indexer ingests events over **GraphQL** (gRPC has no event query); GraphQL cursors are stored tagged `eventSeq="gql"`, and an untagged legacy cursor triggers a safe full replay. Web: dapp-kit 1.x gets the gRPC client via `createClient`; read it with `useChainClient()` (`apps/web/lib/sui-client.ts`). Supersedes the RPC parts of D-8/D-9.
+- **D-10** `@reef/core` split entrypoints: client-safe `@reef/core` vs server-only `@reef/core/server` (Enoki private key), so the key can't be bundled into apps.
+- **D-12** (2026-11, #18) **`@mysten/dapp-kit` → `@mysten/dapp-kit-react`: migrate, but as its own change.** npm marks dapp-kit 1.x deprecated ("only supports the deprecated Sui JSON-RPC API and will not receive further updates"), so web should move. It is not a hook rename, for three reasons:
+  1. `useWallets()` returns `UiWallet` handles (`@wallet-standard/ui`), not raw wallet-standard wallets. `isEnokiWallet()` and Enoki's `getSession(wallet)` take the raw wallet, so they need `getWalletFeature` from `@wallet-standard/ui-features` (add it as a direct dep) or a `features.includes("enoki:getMetadata")` check.
+  2. `dAppKit.signTransaction` / `signPersonalMessage` take an optional `account` but sign through the *connected* wallet. ReeF's rule is that the zkLogin wallet signs even while a linked Slush wallet is connected (`lib/gasless.ts`), so keep calling the Enoki wallet's feature directly, via `getWalletFeature(enokiUiWallet, "sui:signTransaction")`.
+  3. Enoki 1.3 ships `enokiWalletsInitializer` for `createDAppKit({ walletInitializers })`, but the Google `redirectUrl` uses `window.location.origin`, which doesn't exist when Next renders on the server. Keep registering Enoki wallets in a client-only effect (`registerEnokiWallets({ client: useCurrentClient(), network: useCurrentNetwork() })`), or create the kit lazily on the client.
+
+  Mapping: `useSuiClient` → `useCurrentClient` (this removes the `useChainClient()` cast), `useSuiClientContext` → `useCurrentClient` + `useCurrentNetwork`, `useConnectWallet`/`useDisconnectWallet`/`useSignPersonalMessage` → `useDAppKit().connectWallet/disconnectWallet/signPersonalMessage` (wrap in `useMutation` where `isPending` is shown), `useCurrentWallet().currentWallet` → `useCurrentWallet()`. Add the `Register` module augmentation for typed hooks. Touches 11 files in `apps/web`. **Gate:** test Google sign-in, onboarding, likes, and link/unlink of a Slush wallet on the production URL before merging, since none of that can be tested on preview or localhost.
+- **D-13** (2026-11) **On mainnet the app is the wallet alone, and stablecoin sends are gasless.** The owner wants production on mainnet showing only the wallet (with cash-out), and everything else kept testnet-only and hidden until it is ready. `NEXT_PUBLIC_SUI_NETWORK` is the one switch: `testnet` is the full app on test money; `mainnet` is the wallet only (`WALLET_ONLY` in `apps/web/lib/config.ts`). In that mode `apps/web/middleware.ts` sends every page that isn't on its short allowlist to `/wallet`, the nav is Wallet + Settings, the home page is a wallet landing, and nothing calls the (testnet) indexer. A zkLogin or passkey address is the same on both networks, so it is the same account. On testnet the wallet is opt-in (`NEXT_PUBLIC_WALLET_NETWORK=testnet`). Never show a mainnet wallet next to testnet features: real money and test money must not share a screen.
+  - `@reef/core`'s `wallet` namespace holds the coin list (mainnet USDC + USDSUI + SUI; testnet Circle test USDC + SUI), exact bigint amount math and `buildSendTx`.
+  - USDC and USDSUI are sent with `0x2::balance::send_funds` alone. Sui runs that shape with gas price 0 ("gasless stablecoin transfers": mainnet since May 2026, also on testnet), so users need no SUI and there is no sponsor. The SDK detects it when the tx is built with a gRPC client. Minimum 0.01; the recipient is credited in its **address balance**, not a new `Coin` object. SUI is sent the ordinary way and pays its own gas.
+  - The wallet always runs on the app's own network, so there is one account and one sign-in: a passkey on the wallet-only app (D-15), Google on the full testnet app.
+  - The send flow builds and dry-runs first, shows that result for review, then signs exactly those bytes.
+  - **History** ("Activity" on the wallet home) is read from Sui's public GraphQL service by `/api/activity` (`activity` in `@reef/core`): the last 20 transactions that touched the address, turned into Received / Sent / Swapped lines from their balance changes. gRPC can't list an address's transactions, and the indexer is testnet. Display only; fee-only transactions are left out.
+  - The wallet-only app has a dark mode (`.dark` on `<html>`, set before paint from `reef:theme` or the device's setting; `apps/web/lib/theme.ts`). The full testnet app is not switched.
+  - Live check, read-only: `pnpm --filter @reef/indexer wallet:probe <mainnet|testnet> <address>`.
+- **D-14** (2026-11) **Naira cash-out runs in the web app, through Linq, without custody.** Linq's B2B offramp API takes USDC/USDSUI on Sui and pays a Nigerian bank account. It is mainnet only and has no sandbox.
+  - **Where it runs:** Next route handlers in `apps/web` (`/api/cashout`, `/api/webhooks/linq`), not the indexer, so cash-out doesn't depend on the indexer host. They are thin: the rules are `createCashoutService` in `@reef/core/server` (`packages/core/src/cashout`), with Linq, the store and signature verification injected, so the whole flow is unit-tested.
+  - **No custody.** The server asks Linq for an order; the wallet then sends the dollars (a gasless transfer, D-13) straight to that order's one-time deposit address. `manualDeposit: true` is hard-coded in the Linq client: users hold their own keys, so the payout must follow what really arrived.
+  - **Auth without a login:** the wallet proves who it is by signing a personal message, verified on the wallet's network. Either each request carries its own signature (`cashout.canonicalCashoutBytes`), or the wallet signs once to open a 30-minute **session** (`cashout.canonicalCashoutSessionBytes`) and sends that with every request. The web app uses a session, because a passkey shows a prompt for every signature: one cash-out is then two prompts (the session, and the transfer) instead of five or more. A session only opens this API for its own wallet; money moves by a transaction signed separately. Every request must still be fresh within 5 minutes, and an order can be read or changed only by the address that made it. **The one request that needs no proof is the bank-account lookup**: the name on an account says nothing about a wallet, and a passkey prompt just to check an account number was friction with nothing behind it (the owner's first complaint on trying it). It is throttled instead: 10 a minute per wallet named, 20 per caller address, 60 for everyone, counted in the instance's memory, with found names kept for 10 minutes so checking and then ordering asks Linq once.
+  - **Linq's answers are checked** before the app is told where to send: chain, coin type, a real Sui address that isn't the user's own, an amount within the limit, numbers that add up. The account name comes from our own bank lookup, never from the client. Linq sends the bank's name EMPTY for some banks (OPay, 2026-11-20), so that field is optional and filled from our own bank list. A Linq answer that can't be read is reported as "couldn't check right now" and logged, never as "account not found": only Linq's own 4xx means that.
+  - **Order ids are chosen by the client** and double as Linq's idempotency key, so a retry can't create a second order. 3 orders per 10 minutes and 20 a day per wallet; $1 to $500 per order by default.
+  - **Status** comes from polling Linq when the app asks; Linq's webhook (HMAC-verified on the raw body) only speeds it up, since Linq sends each event once. A status only moves forward and `paid` is final.
+  - **Storage:** one Postgres table, `CashoutOrder`, plain SQL over Neon's HTTP driver; the full account number is never stored. The table is also in the Prisma schema so `db push` keeps it, and the SQL is tested against a real in-process Postgres (PGlite).
+  - **Rehearsal mode** (`CASHOUT_MODE=mock`) replaces Linq with a stand-in so the flow can be run with test USDC. `pnpm --filter @reef/indexer cashout:smoke <url> [webhook secret]` drives a rehearsal deployment end to end. On mainnet a rehearsal moves real dollars to the rehearsal address, so it runs only for the wallets named in `CASHOUT_MOCK_ALLOWED_OWNERS`.
+- **D-15** (2026-11) **On the mainnet wallet the account is a passkey.** Enoki's mainnet access is a paid plan, so the wallet-only app has no Google sign-in and no Enoki at all (owner's decision, 2026-11-20). The passkey's secp256r1 public key gives the Sui address and the passkey signs every transaction (SIP-9; `passkey_auth` is on for mainnet). There is no server account, and what the browser remembers (public key + credential id) is not secret. The rules are `passkey` in `@reef/core` (unit-tested with a software authenticator); the WebAuthn calls are `apps/web/lib/passkey.ts`.
+  - **Making a wallet is two taps.** The first creates the passkey. The second signs a fixed check message, and the app asks a Sui node (`SignatureVerificationService.VerifySignature`) whether that signature belongs to the new address. Only then is the wallet remembered and its address shown. A browser or password manager that hands back a key it can't sign with is caught before any money is sent there.
+  - **Opening a wallet again is two taps too**, with nothing stored anywhere. A passkey never gives its public key out again, so it is worked back from signatures: one signature fits two possible keys, a second from the same passkey leaves one. The second prompt is held to the passkey picked in the first. Signing out only makes the browser forget the wallet.
+  - **Every signature is a prompt, and a prompt must follow a tap** (Safari enforces it). So each prompt has its own button, nothing signs from an effect or a timer, and cash-out signs once per session (D-14).
+  - **A passkey is tied to its web address for good** (the WebAuthn RP ID). On mainnet `NEXT_PUBLIC_PASSKEY_RP_ID` must be set on purpose or no wallet can be made, so a wallet is never bound to a preview URL. Moving to another domain later means either keeping the old address alive or serving `/.well-known/webauthn` from it (Related Origin Requests), so choose the address before real users arrive (#9).
+  - **No recovery yet.** If the passkey is deleted the money can't be reached; a synced passkey (Google Password Manager, iCloud Keychain) survives a lost phone. A second passkey through `address_alias` (as #10 does for Google accounts) is the planned backup.
+  - `NEXT_PUBLIC_WALLET_ONLY=1` shows the wallet-only app on testnet, to try all of this with test money.
+  - To walk through the passkey screens without a device prompt (or from a script), paste `apps/web/dev/soft-passkey.js` into the console on a local dev page: a software passkey answers `navigator.credentials`, and everything else is the app's real code.
+  - Live check, read-only: `pnpm --filter @reef/indexer passkey:probe <mainnet|testnet>` (a node accepts the app's passkey signatures and refuses wrong ones). A passkey-signed transaction really executing is covered on testnet by `sponsor:smoke`.
+- **D-16** (2026-11) **The wallet swaps SUI for USDC on DeepBook, and counts SUI in its total.** People get paid in SUI, but the wallet is about dollars and cash-out only takes dollars.
+  - The swap trades straight against DeepBook v3's public SUI/USDC pool: no ReeF fee and no account with anyone. Mainnet only (the testnet DeepBook trades its own test dollar, not the wallet's test USDC). The rules are `swap` in `@reef/core` (`packages/core/src/wallet/swap.ts`).
+  - Measured on mainnet 2026-11-20: the pool sells SUI in steps of 0.1 with a 1 SUI minimum, and takes a 0.025% fee out of the SUI going in, so no DEEP is needed. The wallet therefore hands over the typed quantity plus that fee (`offerFor`), and keeps 0.05 SUI back as the gas budget (`SWAP_FEE_RESERVE`; the SDK's own default budget of 0.25 SUI is more than a small wallet holds).
+  - Same flow as sending: quote, build, dry-run, show that result, sign exactly those bytes. The least the swap may pay out (the quote less 1%) is inside the signed transaction.
+  - **A swap under the pool's minimum "succeeds" and does nothing, and the pool skips its own minimum-out check when that happens.** So `buildSwapTx` enforces the minimum itself: it takes `minOut` out of the bought coin and puts it back, which aborts if the coin holds less. It also merges unsold SUI back into the gas coin and destroys the empty DEEP coin, so a swap leaves one new object, the USDC.
+  - The total adds SUI at its market price (`wallet.walletValue`). The price is the mid of the same order book, read by `/api/prices` on the server (CDN-cached for 30 seconds), so a phone doesn't download the DeepBook SDK to see a balance; the swap screen is loaded on demand for the same reason. A book whose two sides are more than 2% apart gives no price, and the page then says SUI isn't counted. The price is for display only: no amount that moves money is worked out from it. (Pyth's public Hermes API has needed a key since 2026, which is why it isn't the source.)
+  - The swap screen is laid out the way swap screens usually are: what you give on top with 25% / 50% / Max, an arrow, what you get underneath, estimated from the market as you type. A percent button fills in that share of the balance in whole steps (`swap.swapShare`) and is off when the share is under the pool's minimum, so a wallet with 1.5 SUI can only use Max.
+  - **A swap is built against the wallet's SUI at that instant.** Checked on mainnet 2026-11-20 by simulating the app's swap for other people's wallets: SUI in many coin objects, SUI only in the address balance, and SUI split across both all swap their maximum. When the wallet has an address balance, the fee payment the node picks reserves all of it, down to the last unit. So a wallet that spends between build and execution is refused ("Invalid withdraw reservation: Insufficient address balance"): trading bots hit this every few tries, a person with one phone does not. The screen then says the balance changed and to try again, not that there isn't enough. A wallet with more than 256 SUI coin objects can't be built at all ("maximum number of gas payment objects is 256").
+  - **The arrow turns the swap round: USDC for SUI** (2026-12-07; the owner took the arrow that didn't do anything for a bug). Same pool, same flow, `side: "buy"` on the market (`swap.flipMarket`). The pool still deals in whole steps of SUI, so it spends as much of the dollars typed as buys whole steps (at least 1 SUI) and hands the rest back as a USDC coin; what was really spent is read from the dry run. The network fee is still SUI and can't come out of the SUI being bought, so the wallet must already hold `SWAP_FEE_RESERVE` (0.05 SUI): a wallet with dollars and no SUI at all can't use it (that would need a sponsor). Simulated on mainnet with a large holder's wallet; not yet signed by a real passkey, and not simulated for a wallet whose SUI or USDC is only in its address balance.
+  - Live check, read-only: `pnpm --filter @reef/indexer swap:probe [address] [SUI amount] [USDC amount]` simulates the app's exact swap on mainnet, both ways.
+- **D-17** (2026-11) **Scanning a code only fills in "To", and an app update is a new file to download.**
+  - Send has a QR scanner on web (`components/qr-scanner.tsx`, jsQR, frames read in the browser) and phone (`expo-camera`). What a code may put in "To" is one rule, `wallet.recipientFromScan`: a full Sui address or a `.sui` name, taken out of a `sui:` link if there is one. Never an amount, and a code for another network is refused. The address is still reviewed before signing.
+  - Receive is a page of its own on both apps, with the bare address as the QR code.
+  - Anything that is loading shows a skeleton (`components/skeleton.tsx` in each app); a button busy with what was just tapped keeps its spinner.
+  - **About** (Profile > About). The phone app isn't in a store, so the web lists the newest build in `apps/web/lib/app-release.json` (served at `/api/app-release`); the app compares that `build` with its own Android version code and offers "Install update", which opens the download. Putting out a build: `eas build --profile wallet` (the profile auto-increments the version code), then set `build`, `url`, `version` and `notes` in that file and deploy the web. Bump `version` in `apps/mobile/app.json` when native modules change. The web's About compares the build it was loaded with to `/api/version` and offers a reload.
+  - On the phone a new passkey's public key is read three ways (ready-made, from the attestation, from the authenticator data), because password managers differ, and an error the app doesn't know is shown with what the phone said.
+- **D-18** (2026-11-30) **The feed runs on testnet beside the mainnet wallet, signed by the same passkey, with its server inside the web app.** The owner's decision; it replaces D-13's "never show a mainnet wallet next to testnet features" with a narrower rule: **nothing on the feed's side may show a balance or move a coin.** Tips, creator coins, trade and predict stay off until they can run on mainnet.
+  - **Modes** (`apps/web/lib/mode.ts`): `FEED` is on unless `NEXT_PUBLIC_FEED=0` (then `WALLET_ONLY`, the wallet alone). `SOCIAL_EXTRAS` (`NEXT_PUBLIC_SOCIAL_EXTRAS=1`) shows trade, predict and messages, which still sign with the Google account that no longer exists, so leave it off. `middleware.ts` is an allowlist: wallet pages, feed pages, everything else to `/wallet`.
+  - **The wallet is home** (`/` sends a signed-in person to `/wallet`); the feed is the tab beside it at `/feed`. Signed out, `/` is the landing page (`components/landing.tsx`): it describes the wallet and the feed as they are, with the passkey sign-in in the hero. It shows no prices, and its sample balance and posts are labelled as examples. Feed pages say "Preview · Sui testnet" and carry a note that posts may be reset and that the wallet is separate (`FeedPreviewNote`).
+  - **One account.** `SIGN_IN` is always `passkey`; `useSocialAccount()` is the passkey wallet. A passkey gives the same address on testnet and mainnet. Profiles made with Google before this belong to addresses nobody can sign for any more.
+  - **Signing** (`apps/web/lib/gasless.ts`). Posting, following and profile edits: the sponsor pays gas, the passkey signs the sponsored bytes, one prompt each, on the feed's own testnet client (`lib/social-client.ts`, never the wallet's). Likes, reposts and bookmarks: the passkey signs once to grant a key kept in the browser 30 days of reacting (`ReactionSession` in core; `verifyReaction` in the indexer checks grant, expiry and the device key's signature). That key is not the account's: it can't post, follow or move money.
+  - **The server** is the indexer's own Hono app mounted at `/api/social` (`apps/web/app/api/social/[[...path]]/route.ts`, `createServer(env, { basePath })`), so there is no separate host to find suspended (#6). There is no background poller there: a tRPC read first catches the database up with the chain (`pollOnce`, at most every 4 seconds, waiting at most 2.5). It uses the web's `DATABASE_URL` (the same Neon database) and needs `ENOKI_PRIVATE_API_KEY` or `SPONSOR_SECRET_KEY` in Vercel; without one `/api/social/health` says `sponsor: null` and the feed is read-only, which the screens say. `NEXT_PUBLIC_INDEXER_URL` and `NEXT_PUBLIC_SPONSOR_API_URL` are no longer read (`NEXT_PUBLIC_SOCIAL_API_URL` overrides the default `/api/social`). `services/indexer` still runs standalone for local work.
+  - Not done: the phone app's feed, SuiNS names for handles, Walrus renewal from Vercel, and moving messages/trade/predict to the passkey.
+- **D-19** (2026-12-03) **Mini apps are an open protocol: a manifest, window messages, and ReeF as the wallet.** The owner's direction: ReeF is the Sui super app (it takes in ATLANTIS, the owner's dApp discovery project; the public name is "ReeF (ex ATLANTIS)"), and other people's apps run inside it the way Farcaster mini apps do, by a published protocol rather than a private list. The spec builders read is `docs/miniapps.md`; keep it, the SDK and the host in step.
+  - **Manifest:** `/.well-known/reef-miniapp.json` on the app's own site (`lib/miniapp.ts` checks it). One app per origin; the origin is the app's identity and is shown on every approval. `/api/miniapp/manifest` fetches it server-side, narrowly: https, a public host name, no redirects, 5 seconds, 64 KB.
+  - **SDK:** `apps/web/public/miniapp/sdk.js`, hand-written with no dependencies and no build step, served to other sites (CORS header in `next.config.ts`). It wraps the messages and registers ReeF through the Wallet Standard, so a dapp-kit app needs no ReeF-specific code. It answers only a host origin it trusts (`https://intodreef.xyz`, or local to local).
+  - **Host:** `components/miniapp-host.tsx` at `/apps/run?app=<origin>`. It listens only to the frame it opened, and only while that frame is on the manifest's origin. An app learns the address only after the user connects (remembered per wallet and app in the browser). **Nothing is signed without a tap on a ReeF button**: a transaction is built for the user's address, tried out on the network, shown as coin changes plus the fee and the Move calls, and exactly those bytes are signed by the passkey. A transaction naming another sender or gas owner is refused, as is one for a network the manifest doesn't list. One request at a time.
+  - **ReeF never frames a page from its own origin**: it would share the wallet's browser storage. That is why the sample app ("Hello ReeF", `public/miniapp/hello.html`) is listed at the deployment's other address, `reef-web-one.vercel.app`. Don't remove that domain from the Vercel project without moving the sample.
+  - **The list** on `/apps` is `apps/web/lib/miniapps.json` (a pull request to be listed); any app opens by its address without being listed. The ATLANTIS on-chain registry is meant to replace the file.
+  - The sheet's coin list can't show everything a transaction does (objects that aren't coins), and it says so. Mini apps run on the network the request names, so a mainnet request moves real money.
+  - Checked with the dev software passkey (D-15): handshake, the wallet appearing to the app, refusal before connecting, connect, reject, signing a message. A transaction was only taken as far as the trial run (the test wallet had no gas); approve-and-send has not been run.
+  - **Sponsored transactions** (2026-12-03): when the gas owner isn't the user, the request must arrive complete (payment, budget, price) and only through `signTransaction`; ReeF signs the sponsor's exact bytes and the app sends them. The sheet says the app pays the fee. Not run against a real sponsor yet.
+  - **Chains:** the host tells the SDK the manifest's networks, and the wallet account lists them in that order, because dapp-kit signs for the account's first chain when it isn't told one.
+  - The owner's real passkey on production has connected and signed a message through the sample (2026-12-03).
+  - Not done: the on-chain registry, opening an app from a post, the phone app as a host.
+  - **ATLANTIS is not a mini app** (the owner, 2026-12-03, after it was wrongly wired up as one and undone). Its features, dApp discovery with reviews from wallets that used the app, are to be built into ReeF itself as part of Apps.
+  - **How apps look** (the owner's reference is Farcaster's web app): an icon grid (`components/miniapp-grid.tsx`; "Your apps" in the right-hand column and on `/apps`), and an app opens in a panel docked on the right of a wide screen, full screen on a phone (`components/miniapp-panel.tsx`, mounted once in `app/providers.tsx`). The panel belongs to no page: it stays open, or minimised and still running, while the person moves around. `/apps/run?app=` remains as a full-page link to one app.
+- **D-20** (2026-12-03) **Apps is also a directory with reviews: ATLANTIS's discovery, built into ReeF, with nothing registered on-chain.** ATLANTIS made every app be registered in its contract before it could be reviewed, because reviews were stored inside each app's on-chain entry. ReeF doesn't: an app is named by something it already has, and a review is a signed message the server keeps, the way likes are (D-2).
+  - **App ids** (`apps` in `@reef/core`, `packages/core/src/apps`): `web:<host>` for a mini app, `llama:<slug>` for a directory listing.
+  - **The directory** is DefiLlama's public protocol list cut down to the apps on Sui (exchanges left out), biggest first, read by `/api/apps/directory` at most once an hour per server instance and kept by the CDN. A listed app opens its own site in a new tab; `/apps/app?id=` is its page. Listing isn't endorsement, and the page says so.
+  - **A review** is 1 to 5 stars and up to 500 characters, signed by the reviewer's passkey over `apps.canonicalReviewBytes` (one prompt, on the Post button). One per wallet per app; writing again replaces it, and a signed message older than the wallet's last change is refused, so nothing can be replayed. 30 a day per wallet. `/api/apps/reviews`; the rules are `createAppReviewService` in `@reef/core/server`.
+  - **"Used this app" is read from the chain**, never claimed: when a review is written the server asks Sui's GraphQL service whether that address ever sent a transaction calling the app's contracts, every version of each package (20 lookups a request; the service refuses more than 21). Only apps in `apps.KNOWN_PACKAGES` can earn it: Suilend, Cetus CLMM, Bluefin Spot, Scallop Lend and DeepBook v3, each package read from mainnet and matched by its modules. Any other app never shows the badge. Mini apps can't earn it yet (a manifest doesn't name contracts).
+  - **Storage:** one Postgres table, `AppReview`, plain SQL over Neon's HTTP driver like cash-out, created by the server if it isn't there; also in the Prisma schema so `db push` keeps it.
+  - **Opening a listed app** (2026-12-03, the owner's call: frame them on the web for now, and he asks the apps to add ReeF). A listed app isn't a mini app: its site hasn't added the ReeF script, so ReeF's wallet isn't in it. `/api/apps/frame` reads the site's headers (`apps.canBeFramed`); if it allows a frame, "Open here" shows it in the same docked panel as a plain frame with no message bridge, under a line saying the ReeF wallet isn't connected. Most big apps forbid frames (NAVI, Cetus, Bluefin, Scallop, Aftermath) and only get "Open site". An app becomes a real mini app by adding the script and allowing `https://intodreef.xyz` in `frame-ancestors`.
+  - Checked locally with the dev software passkey: write, change, a forged signature refused. The chain lookup was run against mainnet (true for a Suilend user, false for a wallet that never used it).
+  - Not done: reviews in the phone app, contracts for more apps, comments and "helpful" votes, apps that aren't on DefiLlama (games, NFT, social).
+- **D-21** (2026-12-03) **The phone app is a browser for Sui apps, with ReeF as the wallet in every page.** On the web an app must add ReeF's script itself and allow a frame, and most big apps forbid frames. A native app needs neither: it shows the site in its own web view and puts the script in.
+  - **One SDK.** `apps/web/public/miniapp/sdk.js` has a second transport: when the page was handed `window.__REEF_NATIVE__` (a token) and has `ReactNativeWebView`, it talks over the web view's bridge instead of to a parent frame, and takes replies through `window.__reefNativeReceive`, which the page's own scripts can't replace. The phone app carries a copy of the file as a string (`apps/mobile/lib/reef-sdk-source.ts`, written by `pnpm --filter mobile sdk:sync`; `pnpm --filter mobile typecheck` fails if it is out of date). **Change sdk.js, then run sdk:sync.**
+  - **The browser** is `apps/mobile/app/browser.tsx` (`react-native-webview`). The script goes into the page's top frame only, and requests must carry that screen's token, so a frame inside a site can't ask the wallet for anything. The site is whatever the top address is (https only), never what a message says. A reply goes only to the site that asked; moving to another site drops the request. Connections are remembered per wallet and site on the phone.
+  - **The same rules as the web host**, from the same code: `apps.prepareAppTransaction` in `@reef/core` builds the transaction for the user's address, tries it out, and returns what it changes and the exact bytes to sign. The approval sheet is a ReeF sheet over the page; one request at a time; the phone signs only for the wallet's own network.
+  - **Apps** on the phone (`apps/mobile/app/apps.tsx`, a fourth tab in the wallet's bar) is the web's directory and ratings read from `/api/apps/*`, plus a box that opens any https site.
+  - Checked: the injected script in a real page (headless Edge with a stand-in bridge) puts ReeF in Suilend's own wallet list and connects. **Not run on a phone**: the web view, the sheets, and any signature. It needs a new build (`react-native-webview` is a native module; `version` is now 0.3.0).
+  - Not done on the phone: writing reviews, a mini app's manifest (name and icon in the bar), tabs or history.
+- **D-22** (2026-12-03) **The phone app has the feed too, on the same passkey, and isn't built until it matches the web.** The owner's rule: no new phone build until everything the web has is on the phone, the feed included.
+  - **Modes** (`apps/mobile/lib/config.ts`): the wallet build (`WALLET_ONLY`, the `wallet` EAS profile) now carries the feed (`FEED`, off with `EXPO_PUBLIC_FEED=0` or when the package ids are missing; they are in the `wallet` profile's env). `SOCIAL_EXTRAS` is false there: trade and predict cards in posts, the "Tokenize" switch, creator-coin cards and token pairs in search are hidden, by the D-18 rule that nothing beside the wallet shows a price or moves a coin. The old Google build is still in the code and unchanged.
+  - **Server:** the web app's `/api/social` (`INDEXER_URL` = `WALLET_API_URL` + `/api/social`), so the phone needs no host of its own.
+  - **Signing** (`apps/mobile/lib/gasless.ts`), the web's rules: post, follow and profile are one passkey prompt each on the testnet client (`lib/social-client.ts`); likes, reposts and bookmarks use a key kept in the phone's secure store that the passkey allowed for 30 days (`lib/reaction-session.ts`, forgotten on sign-out).
+  - **The sponsor is asked for, not built in.** `liveSponsorMode` in core reads `/api/social/health`; web and phone use whichever sponsor the server really runs (`enoki` or `self`) and say "reading only" when there is none. `NEXT_PUBLIC_SPONSOR_MODE` / `EXPO_PUBLIC_SPONSOR_MODE` are only the fallback when the server can't be asked.
+  - **Screens:** `app/feed.tsx` is the Feed tab (it takes Activity's place in the bar; Activity is on the wallet's home and in Profile). Post, profile, search, notifications and compose are the screens that were there, now under the wallet's bar. `app/onboarding.tsx` makes a profile or, for someone who has one, edits it (`buildUpdateProfileTx`). Profile has a row to the person's feed page.
+  - **Reviews on the phone:** `app/app.tsx` (the "i" on an app's row) is the app's page: open it, read its reviews, write or remove one with a passkey signature.
+  - Checked: typecheck, and the phone's requests against the live `/api/social`. **Nothing here has run on a phone.** The feed screens are light-only; the wallet's dark mode doesn't reach them yet.
+  - Still not on the phone that the web has: a mini app's manifest (name and icon), stats.
+- **D-23** (2026-12-04) **Sui Wrapped: any address's year on mainnet, as a story, read from the chain.** The owner's idea for the end of the year, open to every Sui wallet because ReeF is new. `/wrapped` (and `/wrapped?a=0x…`), plus `/pitch` (the deck) and `/docs`: three public pages that sign nothing.
+  - **Data** (`wrapped` in `@reef/core`, `packages/core/src/wrapped`): what the address SENT, from Sui's public GraphQL service, 50 a page (about a second each; history goes back to genesis). `/api/wrapped` hands the page batches of up to 300 and the page asks again until the year is read, up to 3,000 transactions. A wallet with more is told its numbers are its most recent 3,000.
+  - **Every number is `wrapped.summarise`**, a pure function with tests: totals, active days, streak, months, busiest day, time of day in the viewer's own time zone, gas, coins, apps, "eras" (each month's most used app) and the creature at the end.
+  - **Apps are named by the Move Registry** (`mainnet.mvr.mystenlabs.com` reverse resolution, through `/api/wrapped/names`): `@deepbook/core` is "DeepBook". A contract the registry doesn't know is counted as a contract, never shown as an app. `PRETTY` in that file fixes names the registry's handle gets wrong.
+  - **The creature** (trader, farmer, collector, builder and so on) is a guess from function names. It is for fun and says nothing about money.
+  - **Sharing** draws one 1080x1920 picture on a canvas in the browser (`drawShareCard`) and hands it to the phone's share sheet, or downloads it and opens a post on X.
+  - It shows no balance and no dollar value on purpose: only counts.
+  - Checked against real mainnet wallets locally (story, every card, the picture). The box takes a `.sui` name too (`/api/wrapped/who`, Sui GraphQL's `address(name:)`), and a wallet with a default name is shown by it. Every size on the cards follows the stage (CSS container units), not the window, so it fits a short laptop window and a small phone. On a wide screen (900px and wider, landscape) the story fills the window, words on the left and the picture on the right, with arrows at the sides; a phone or a narrow window keeps the tall card. The owner didn't want a phone shape on a computer. Not done: app icons, a percentile ("top 5%"), which would need everyone's numbers.
+
+- **D-24** (2026-12-10) **A wallet can be a shop: kept orders, a public price-list page, sales and refunds. The server keeps the list and never the money.** Asked for by the owner after a conversation about Sui not serving businesses; the product shape is borrowed from Kova (github.com/Cybire1/kova, MIT), the on-chain part is not.
+  - **Where:** rules in `packages/core/src/shop/` (`index` for apps, `service` + `store` server-only); routes in `apps/web/app/api/shop/`; screens `/wallet/shop` (sales, refunds, the page editor), `/shop/<handle>` (public), `/wallet/pay?order=<id>`, and Receive -> "Request an amount" (the till). Tables `Shop` and `ShopOrder`, made on first use like `CashoutOrder`.
+  - **Paid and refunded are what the chain shows.** An order is paid by a successful transaction that put exactly its amount at the shop's address; a refund is the shop sending money back to the payer. Neither is taken on anyone's word, so those calls need no signature.
+  - **One payment, one order.** A dollar transfer must stay `balance::send_funds` alone to be free, so it can't carry an order number. Instead the payer's wallet tells the server the transaction's digest BEFORE sending it (`intend`), when nobody else can know it; digests are unique per order. A payment from another wallet has no such promise and goes to the oldest open order of that exact amount: the weaker case, and the reason "Cancel this request" really cancels.
+  - **A shop is a document its owner's passkey signed** (`reef:shop:1`), replayed never (newer timestamp only). Prices for listed items come from that document, never from the buyer. Names are self-chosen, so every pay screen says so and shows the address.
+  - **Sales are private to the owner's devices** without a session: each device makes a random key, and its SHA-256 is signed into the shop document.
+  - **Not done:** the phone app; card or bank money-in (needs a payment partner); stock counts; photos; a shop directory.
+
+- **D-25** (2026-12-13) **A cash-out has a receipt that speaks naira.** The owner's design: nobody who cashed out wants to look at a USDC transfer.
+  - **Tap** a cash-out (Activity, the status screen, recent cash-outs) and get a slip: the naira, who was paid, the dollars and rate as small print, and a big slanted stamp (SETTLED, PENDING, FAILED, EXPIRED) across the top right, placed where the owner dragged it. Activity's line names the person and the naira once the receipt is known.
+  - **Share** (paid only) makes a picture: one sentence on a dark ground with a blue glow and the time taken, huge and faint. The dollars and rate can be left off.
+  - **One set of words** for web and phone: `cashout.receiptOf`, `shareCardOf`, `receiptRow` and `keepReceipts` in `@reef/core` (`cashout/receipt.ts`). Each app only draws. Stamp place and colours are constants there too.
+  - **The time taken is only shown when it was seen to happen.** ReeF learns "paid" by asking Linq or from its webhook, so someone coming back an hour later would otherwise read "1 hour". The server sets `paidAtMs` only for a webhook, or a check within 30 seconds of the last one; without it the slip has no time and the picture's mark is ₦.
+  - **A stamp never says more than is known:** an expired order whose transfer went out says so, not "your dollars never left".
+  - **Receipts are kept on the device** (by the order's one-time deposit address, which is what an Activity line shows), so opening one asks no passkey. Signing out forgets them. A device without the copy asks once and reads "my cash-outs" (the last 50).
+  - `CashoutOrder` gained `paidAtMs`; the server adds the column itself to a table made earlier.
+  - Checked: the web screens in Chrome with a software passkey and stand-in history. **The phone screens have not run on a phone**, and the phone needs a new build (two native modules, version 0.4.0).
+  - Not done: a public page to verify a shared receipt; the bank's session ID (Linq's answers don't carry one).
 
 ## TODO
 
@@ -249,14 +377,29 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
 - [x] `profile` / `post` / `follow` / `registry` Move modules + 16 tests + publish script.
 - [x] **Review checkpoint** — object model, interfaces, Enoki flow reviewed; D-3 (SuiNS subname) + D-7 (editable posts) decided.
 - [x] Publish package to testnet (via WSL sui 1.72, owner `0x669f…ec58`). Package `0x2e066a2176aaaf4e61064b74d3b4d9ea80d10ceca1372a9cd4bda36412ff761f`, Registry `0x1abe492364bcaff32648a432ca5ca4cf91d9fa0307b4f389ecf1a9c36daad933` (see `packages/move/deployments/testnet.json`).
-- [x] `@umbra/core`: client factory, bindings, Enoki sponsor helper, Walrus module, Zod schemas (12 tests).
+- [x] **Feed started afresh 2026-12-03** (the owner's call: every old profile was a Google account nobody can sign for). Republished: package `0x9612f59baaf98921f71721f44123af3b7b3ddda2aa834838b9725193102cff3b`, Registry `0xf83289bbbd03c4feca72254b8309c00aa320edbba13fa32552202967f098288c`; the feed's tables were emptied (a copy is in `Documents/sui/reef-feed-backup-2026-12-03.json` on the owner's PC). The ids in the line above are the old feed, no longer read. A republish needs `Published.toml` removed first, and about 1.2 SUI.
+- [x] `@reef/core`: client factory, bindings, Enoki sponsor helper, Walrus module, Zod schemas (12 tests).
 - [x] `services/indexer`: event poller → Postgres (Prisma) → tRPC feed API + sponsor endpoint + reactions + SuiNS mint stub (typechecked, 3 tests).
 - [x] `packages/ui`: smooth-neobrutalist design tokens + Tailwind v4 theme.
 - [x] `apps/web`: Next 15 App Router — sign-in, onboarding, feed, compose, profile, follow, likes, trade, predict, messages, stories; gasless via core.
-- [x] `apps/mobile` (Expo) — most web features incl. messages, shares `@umbra/core` (swaps not wired yet; see #1).
-- [ ] Finish the `umbra` → ReeF code rename (`@umbra/*`, `UMBRA_*`, bundle id, Expo scheme/slug).
+- [x] `apps/mobile` (Expo) — most web features incl. messages, shares `@reef/core` (swaps not wired yet; see #1).
+- [x] Finish the `umbra` → ReeF code rename (`@reef/*`, `REEF_*` with `UMBRA_*` fallback, bundle id, Expo scheme/slug).
 - [ ] Wire on-chain SuiNS leaf-subname mint (needs testnet parent name).
-- [ ] Walrus epoch renewal job (server-side, `@mysten/walrus`).
+- [x] Web wallet at `/wallet` (D-13): balances, receive (address + QR), gasless USDC/USDSUI send. Off until `NEXT_PUBLIC_WALLET_NETWORK` is set.
+- [x] Passkey sign-in for the wallet-only app (D-15), and cash-out on one confirmation per session (D-14).
+- [ ] Go live on mainnet: choose the wallet's web address first (a custom domain if there will ever be one, #9), then set `NEXT_PUBLIC_PASSKEY_RP_ID` to it and `NEXT_PUBLIC_SUI_NETWORK=mainnet` on Vercel. Then create a wallet and send a small amount: the first real transfer signed by a passkey from the app.
+- [x] Swap SUI to USDC in the wallet, and SUI counted in the total (D-16). USDC to SUI added 2026-12-07 (the arrow). USDSUI isn't built.
+- [x] Mini apps, protocol version 1 (D-19): manifest, SDK, host, `/apps`, a sample app and the builders' guide.
+- [x] Apps directory with wallet-signed reviews and a chain-checked "Used this app" badge (D-20).
+- [ ] Phone build 0.3.0 (D-21, D-22): **built 2026-12-03** (build 3, the owner said ship; it is behind "Install update" in `app-release.json`). Still to do on a phone, none of it run yet: connect to an app and sign one small transaction, make a feed profile, post, like, write a review.
+- [ ] Feed go-live: a sponsor key in Vercel (`ENOKI_PRIVATE_API_KEY` or `SPONSOR_SECRET_KEY`). The Enoki portal's allowed-calls list needs nothing for the feed: the server names the allowed calls in each request.
+- [ ] Mini apps next: run a real transaction through one on mainnet, the ATLANTIS registry as the list, sponsored transactions, the phone app as a host.
+- [ ] A backup passkey for the mainnet wallet (`address_alias`), so a lost passkey isn't lost money.
+- [x] Naira cash-out (D-14): Linq client, rules, order table, API routes and the Cash out screen in `/wallet`, with a rehearsal mode. Off until `LINQ_API_KEY` or `CASHOUT_MODE=mock` is set.
+- [ ] Cash-out go-live: rehearse on production with your own wallet (`CASHOUT_MODE=mock` + `CASHOUT_MOCK_ALLOWED_OWNERS`), get the Linq key (register the webhook URL at signup), confirm Linq detects address-balance (gasless) deposits, get the full bank list (`nigerian-banks.json`; only the 15 banks in Linq's guide are listed), then one small real cash-out.
+- [ ] Wallet on mobile (passkeys there need the app's own domain association, #9).
+- [x] Walrus blob ownership + renewal job (`services/indexer/src/walrus-renew.ts`; uploads `send_object_to` the blob owner, job calls `system::extend_blob`). Needs `WALRUS_RENEWER_SECRET_KEY` + `*_WALRUS_BLOB_OWNER` set in prod.
+- [ ] **Walrus renewal in production (noted 2026-12-03, the owner said later).** Pictures uploaded today expire after about 53 days: `NEXT_PUBLIC_WALRUS_BLOB_OWNER` isn't set in Vercel, so uploads aren't ours to renew, and the renewal job only runs in the standalone indexer, which production no longer uses. To do: a fresh key for this (not the CLI key) with a little testnet SUI and WAL, the owner sets `NEXT_PUBLIC_WALRUS_BLOB_OWNER` and `WALRUS_RENEWER_SECRET_KEY` in Vercel, and a daily Vercel scheduled job that runs `walrus-renew`.
 
 ---
 

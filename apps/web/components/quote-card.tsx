@@ -8,7 +8,7 @@
 
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { walrus } from "@umbra/core";
+import { walrus } from "@reef/core";
 import { umbraConfig } from "@/lib/config";
 import { trpc } from "@/lib/trpc";
 import { shortAddr, timeAgo } from "@/lib/utils";

@@ -1,4 +1,4 @@
-# @umbra/move — Sui Move contracts
+# @reef/move — Sui Move contracts
 
 Phase 1 on-chain object model: **profiles, posts, and the follow graph**.
 

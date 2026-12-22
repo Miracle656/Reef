@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ColorType, type IChartApi, type ISeriesApi, type UTCTimestamp, createChart } from "lightweight-charts";
-import { deepbook } from "@umbra/core";
+import { deepbook } from "@reef/core";
 import { useDeepBook } from "@/lib/deepbook";
 
 /**

@@ -1,6 +1,6 @@
 import { Modal, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { palette } from "@umbra/ui";
+import { palette } from "@reef/ui";
 
 const black = { fontFamily: "Expose-Black" } as const;
 const bold = { fontFamily: "Expose-Bold" } as const;

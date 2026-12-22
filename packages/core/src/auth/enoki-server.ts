@@ -1,7 +1,7 @@
 /**
  * SERVER-ONLY. Wraps the Enoki private-key client used by the sponsor endpoint.
  * Importing this in a browser/app bundle would leak the private API key — it is
- * exported via `@umbra/core/server`, not the default entrypoint.
+ * exported via `@reef/core/server`, not the default entrypoint.
  */
 import { EnokiClient } from "@mysten/enoki";
 import type { SuiNetwork } from "../config";

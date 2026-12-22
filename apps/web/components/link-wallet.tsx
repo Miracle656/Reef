@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useConnectWallet, useCurrentAccount, useSignPersonalMessage, useWallets } from "@mysten/dapp-kit";
 import { isEnokiWallet } from "@mysten/enoki";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { canonicalWalletLinkBytes, type WalletLinkMessage } from "@umbra/core";
+import { canonicalWalletLinkBytes, type WalletLinkMessage } from "@reef/core";
 import { trpc } from "@/lib/trpc";
 import { shortAddr } from "@/lib/utils";
 import { Button, Card, Spinner } from "./ui";

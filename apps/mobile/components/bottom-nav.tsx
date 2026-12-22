@@ -3,13 +3,19 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePathname, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
-import { palette } from "@umbra/ui";
+import { palette } from "@reef/ui";
 import { useAuth } from "@/lib/auth";
 import { trpc } from "@/lib/trpc";
-import { imgUrl } from "@/lib/config";
+import { WALLET_ONLY, imgUrl } from "@/lib/config";
+import { WalletNav } from "./wallet-nav";
 import { useMessaging } from "@/lib/messaging/provider";
 
+/** The bar under the feed's screens: the wallet's own in the wallet build, the old feed bar in the Google build. */
 export function BottomNav() {
+  return WALLET_ONLY ? <WalletNav /> : <FeedNav />;
+}
+
+function FeedNav() {
   const { address } = useAuth();
   const router = useRouter();
   const pathname = usePathname();

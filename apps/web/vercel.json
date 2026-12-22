@@ -2,5 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "installCommand": "pnpm install --no-frozen-lockfile",
-  "buildCommand": "pnpm --filter @umbra/indexer db:generate && next build"
+  "buildCommand": "pnpm --filter @reef/indexer db:generate && next build"
 }

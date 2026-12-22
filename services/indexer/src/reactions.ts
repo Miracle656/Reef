@@ -3,19 +3,36 @@
  * No on-chain write in Phase 1 — the `post_id` is stable so these could be
  * settled on-chain later (see CLAUDE.md D-2).
  */
-import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
-import { canonicalReactionBytes, type SignedReaction } from "@umbra/core";
+import { canonicalReactionBytes, canonicalReactionSessionBytes, REACTION_SESSION_MAX_MS, type SignedReaction } from "@reef/core";
 import type { PrismaClient } from "@prisma/client";
-import { suiClient } from "./sui";
+import { normalizeSuiAddress } from "@mysten/sui/utils";
+import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
+import { verifySignedBy } from "./signer";
 
-/** True iff the signature is valid AND was produced by `message.reactor`. */
-export async function verifyReaction(signed: SignedReaction): Promise<boolean> {
+/** Clocks differ a little between a phone and a server. */
+const CLOCK_SLACK_MS = 5 * 60 * 1000;
+
+type OwnerCheck = (owner: string, bytes: Uint8Array, signature: string) => Promise<boolean>;
+
+/**
+ * True iff the reaction is really the reactor's. Either the signature is by a
+ * key that may act as `message.reactor` (its own, or one in its address_alias
+ * set, see signer.ts), or it comes with a session: the reactor signed a grant
+ * naming a device key, the grant hasn't run out, and that key signed this.
+ */
+export async function verifyReaction(signed: SignedReaction, opts: { now?: number; verifyOwner?: OwnerCheck } = {}): Promise<boolean> {
+  const verifyOwner = opts.verifyOwner ?? verifySignedBy;
+  const bytes = canonicalReactionBytes(signed.message);
+  const session = signed.session;
+  if (!session) return verifyOwner(signed.message.reactor, bytes, signed.signature);
+
+  const now = opts.now ?? Date.now();
+  if (session.expiresAt <= now || session.expiresAt > now + REACTION_SESSION_MAX_MS + CLOCK_SLACK_MS) return false;
+  const grantBytes = canonicalReactionSessionBytes(signed.message.reactor, session.key, session.expiresAt);
+  if (!(await verifyOwner(signed.message.reactor, grantBytes, session.grant))) return false;
   try {
-    const pk = await verifyPersonalMessageSignature(canonicalReactionBytes(signed.message), signed.signature, {
-      client: suiClient,
-      address: signed.message.reactor,
-    });
-    return pk.toSuiAddress() === signed.message.reactor;
+    const signer = (await verifyPersonalMessageSignature(bytes, signed.signature)).toSuiAddress();
+    return normalizeSuiAddress(signer) === normalizeSuiAddress(session.key);
   } catch {
     return false;
   }

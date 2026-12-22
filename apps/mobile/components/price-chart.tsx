@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import Svg, { Defs, LinearGradient, Line as SvgLine, Path, Stop } from "react-native-svg";
-import { palette } from "@umbra/ui";
+import { palette } from "@reef/ui";
 import { fetchMid } from "@/lib/deepbook";
 
 /**

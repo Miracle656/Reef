@@ -1,4 +1,4 @@
-# @umbra/indexer
+# @reef/indexer
 
 Reads Sui testnet events for the `umbra` package and materializes them into
 **Postgres** (Prisma), exposes a typed **tRPC** API, and hosts the Enoki
@@ -19,10 +19,10 @@ Reads Sui testnet events for the `umbra` package and materializes them into
 ```bash
 pnpm db:generate          # prisma generate (done once / after schema changes)
 pnpm db:push              # create tables (needs DATABASE_URL)
-pnpm --filter @umbra/indexer dev   # starts API + poller
+pnpm --filter @reef/indexer dev   # starts API + poller
 ```
 
-Requires `DATABASE_URL`, `UMBRA_PACKAGE_ID`, `UMBRA_REGISTRY_ID`; `ENOKI_PRIVATE_API_KEY`
+Requires `DATABASE_URL`, `REEF_PACKAGE_ID`, `REEF_REGISTRY_ID`; `ENOKI_PRIVATE_API_KEY`
 and `SUINS_PARENT_NAME` enable the sponsor and minting endpoints respectively.
 
 ## Status

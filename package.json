@@ -1,11 +1,11 @@
 {
-  "name": "umbra",
+  "name": "reef",
   "version": "0.1.0",
   "private": true,
   "description": "ReeF — a Sui-native decentralized social superapp (testnet).",
   "packageManager": "pnpm@10.20.0",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "dev": "turbo run dev",

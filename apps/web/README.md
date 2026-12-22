@@ -1,7 +1,7 @@
 # apps/web — ReeF (Next.js)
 
-> The codename in code is still **`umbra`** (`@umbra/*` packages, `UMBRA_*` env
-> vars, the `umbra://` scheme and mobile bundle id). A full code rename is pending.
+> Packages are `@reef/*`, env vars are `REEF_*` (old `UMBRA_*` names still read as a
+> fallback), and the mobile scheme/bundle id are `reef://` / `app.reef.mobile`.
 
 
 Next.js 15 (App Router) + React 19 + Tailwind v4 + `@mysten/dapp-kit` +
@@ -10,7 +10,7 @@ Next.js 15 (App Router) + React 19 + Tailwind v4 + `@mysten/dapp-kit` +
 profile, follow/unfollow, off-chain likes, trade, predict, messages and stories. **Gasless everywhere** via the
 indexer's Enoki sponsor endpoint.
 
-Design: smooth, clean **neobrutalism** from `@umbra/ui` tokens — near-monochrome
+Design: smooth, clean **neobrutalism** from `@reef/ui` tokens — near-monochrome
 paper/ink, 2px ink borders, hard offset shadows, one sparing teal accent.
 
 ## Structure

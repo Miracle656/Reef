@@ -9,8 +9,8 @@
  * in-memory per-address cooldown to blunt repeat calls.
  */
 import { Hono } from "hono";
-import { createSuiClient } from "@umbra/core";
-import { PREDICT_DUSDC_TYPE } from "@umbra/core/server";
+import { createSuiClient } from "@reef/core";
+import { PREDICT_DUSDC_TYPE } from "@reef/core/server";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Transaction, coinWithBalance } from "@mysten/sui/transactions";
 import type { IndexerEnv } from "./config";
@@ -34,7 +34,7 @@ export function faucetRoutes(env: IndexerEnv): Hono {
     // Idempotency 1: already funded enough to trade → no-op.
     try {
       const bal = await client.getBalance({ owner: address, coinType: PREDICT_DUSDC_TYPE });
-      if (BigInt(bal.totalBalance) >= dripBase) return c.json({ funded: true, skipped: "already funded" });
+      if (BigInt(bal.balance.balance) >= dripBase) return c.json({ funded: true, skipped: "already funded" });
     } catch {
       /* balance read failed — fall through and try the drip */
     }

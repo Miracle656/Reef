@@ -1,5 +1,5 @@
 /**
- * Zod schemas shared between `@umbra/core`, the indexer, and the apps.
+ * Zod schemas shared between `@reef/core`, the indexer, and the apps.
  *
  * Two layers:
  *  - `*EventSchema` — the raw `parsedJson` shape emitted on-chain (Move u64 ->
@@ -122,14 +122,48 @@ export const ReactionMessageSchema = z.object({
   value: z.union([z.literal(0), z.literal(1)]),
 });
 
+/**
+ * A device's standing permission to react for an account. A passkey shows a
+ * prompt for every signature, and nobody wants a fingerprint prompt per like,
+ * so the account signs this once (`grant`) to name a key that lives in the
+ * browser, and that key signs the likes until `expiresAt`. The key can do
+ * nothing else: it is not the account's key, so it can't post, follow or move
+ * money, and the grant's text says so in words.
+ */
+export const ReactionSessionSchema = z.object({
+  /** the Sui address of the device's reaction key */
+  key: SuiAddress,
+  /** unix ms; at most REACTION_SESSION_MAX_MS from when it was made */
+  expiresAt: z.number().int(),
+  /** the account's personal-message signature over canonicalReactionSessionBytes */
+  grant: z.string(),
+});
+
 export const SignedReactionSchema = z.object({
   message: ReactionMessageSchema,
-  /** base64 Sui personal-message signature over canonicalReactionBytes(message) */
+  /**
+   * base64 Sui personal-message signature over canonicalReactionBytes(message):
+   * by the reactor's own key, or, when `session` is given, by the session's key.
+   */
   signature: z.string(),
+  session: ReactionSessionSchema.optional(),
 });
 
 export type ReactionMessage = z.infer<typeof ReactionMessageSchema>;
 export type SignedReaction = z.infer<typeof SignedReactionSchema>;
+export type ReactionSession = z.infer<typeof ReactionSessionSchema>;
+
+/** The longest a reaction session may run: 30 days. */
+export const REACTION_SESSION_MAX_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** What an account signs to let a device's key react for it. Readable on purpose: it is shown in some wallets. */
+export function canonicalReactionSessionBytes(owner: string, key: string, expiresAt: number): Uint8Array {
+  return new TextEncoder().encode(
+    `ReeF: let this device like and react to posts as ${owner} until ${new Date(expiresAt).toISOString()}. ` +
+      `It can't post, follow or move money.
+reef:reaction-session:${owner}:${key}:${expiresAt}`,
+  );
+}
 
 /** Canonical bytes a client signs for a reaction (stable key order). */
 export function canonicalReactionBytes(m: ReactionMessage): Uint8Array {
@@ -210,4 +244,42 @@ export type SignedWalletLink = z.infer<typeof SignedWalletLinkSchema>;
 
 export function canonicalWalletLinkBytes(m: WalletLinkMessage): Uint8Array {
   return new TextEncoder().encode(`umbra:link:${m.owner}:${m.linked}:${m.timestamp}`);
+}
+
+// ---- recovery passkeys (#10) -------------------------------------------------
+
+/**
+ * Record (or forget) a recovery passkey for an account. The on-chain
+ * `AddressAliases` set decides who can sign; this stores what the chain doesn't:
+ * the WebAuthn credential id + public key a new device needs, and a label.
+ * Signed by `owner` (or one of its aliases), so nobody else can add or remove
+ * records for an account.
+ */
+export const PasskeyRecordMessageSchema = z.object({
+  action: z.enum(["add", "remove"]),
+  /** the account the passkey can sign for (the zkLogin address) */
+  owner: SuiAddress,
+  /** the passkey's own Sui address (must match `publicKey`) */
+  passkey: SuiAddress,
+  /** base64 compressed secp256r1 public key (33 bytes) */
+  publicKey: z.string().max(64),
+  /** base64url WebAuthn credential id */
+  credentialId: z.string().max(1024),
+  label: z.string().max(64),
+  timestamp: z.number().int(),
+});
+
+export const SignedPasskeyRecordSchema = z.object({
+  message: PasskeyRecordMessageSchema,
+  /** base64 personal-message signature by `owner` (or an alias) over canonicalPasskeyRecordBytes */
+  signature: z.string(),
+});
+
+export type PasskeyRecordMessage = z.infer<typeof PasskeyRecordMessageSchema>;
+export type SignedPasskeyRecord = z.infer<typeof SignedPasskeyRecordSchema>;
+
+export function canonicalPasskeyRecordBytes(m: PasskeyRecordMessage): Uint8Array {
+  return new TextEncoder().encode(
+    `reef:passkey:${m.action}:${m.owner}:${m.passkey}:${m.publicKey}:${m.credentialId}:${m.timestamp}:${m.label}`,
+  );
 }

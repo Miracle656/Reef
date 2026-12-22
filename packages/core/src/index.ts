@@ -1,6 +1,6 @@
 /**
- * @umbra/core — client-safe entrypoint (browser + mobile + indexer).
- * Server-only Enoki sponsorship lives in `@umbra/core/server`.
+ * @reef/core — client-safe entrypoint (browser + mobile + indexer).
+ * Server-only Enoki sponsorship lives in `@reef/core/server`.
  */
 export * from "./config";
 export * from "./sui/client";
@@ -13,10 +13,36 @@ export * from "./contracts/profile";
 export * from "./contracts/post";
 export * from "./contracts/follow";
 export * from "./contracts/onboard";
+export * from "./contracts/address-alias";
 
 // storage + gasless client
 export * as walrus from "./walrus/index";
 export * from "./auth/sponsor-client";
+
+// wallet on the value network: balances + gasless stablecoin transfers
+export * as wallet from "./wallet/index";
+// earn: lending the wallet's dollars on NAVI (the client-safe part: amounts and the check before signing)
+export * as earn from "./earn/index";
+// a wallet's recent history, read from Sui's public GraphQL service
+export * as activity from "./wallet/activity";
+// asking to be paid: a link and QR code with the amount in it, and knowing when it was paid
+export * as payRequest from "./wallet/request";
+// swap SUI for USDC on DeepBook (pulls in the DeepBook SDK: load it lazily in apps)
+export * as swap from "./wallet/swap";
+
+// passkey wallets: the account is a passkey (the wallet-only app on mainnet)
+export * as passkey from "./passkey/index";
+
+// naira cash-out: signed request shapes, banks, status + amount helpers
+// (the half that talks to Linq is server-only: `@reef/core/server`)
+export * as cashout from "./cashout/index";
+
+// apps: the directory of Sui apps and signed reviews (the half that stores them is server-only)
+export * as apps from "./apps/index";
+// a shop in the wallet: a signed page with a price list, kept orders and sales (the half that stores them is server-only)
+export * as shop from "./shop/index";
+// Sui Wrapped: one address's year on mainnet, read from the chain (display only)
+export * as wrapped from "./wrapped/index";
 
 // DeepBook v3 (creator-coin markets)
 export * as deepbook from "./deepbook/index";

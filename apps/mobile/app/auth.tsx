@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { Redirect } from "expo-router";
 import * as Linking from "expo-linking";
-import { palette } from "@umbra/ui";
+import { palette } from "@reef/ui";
 import { enokiFlow } from "@/lib/enoki";
 import { useAuth } from "@/lib/auth";
 

@@ -4,7 +4,7 @@
  * signatures (e.g. Slush "Sign in with Google" accounts), not just plain keys.
  */
 import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
-import { canonicalWalletLinkBytes, type SignedWalletLink } from "@umbra/core";
+import { canonicalWalletLinkBytes, type SignedWalletLink } from "@reef/core";
 import type { PrismaClient } from "@prisma/client";
 import { suiClient } from "./sui";
 

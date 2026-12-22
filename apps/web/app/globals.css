@@ -1,5 +1,39 @@
 @import "tailwindcss";
-@import "@umbra/ui/theme.css";
+@import "@reef/ui/theme.css";
+
+/* `dark:` follows the .dark class on <html> (set before paint in layout.tsx), not the device alone. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---- the wallet in dark: true black behind, cards with no outline, lit from their edges ---- */
+.dark {
+  --background: #000000;
+  --surface: #121214;
+  --surface-glass: rgba(10, 10, 12, 0.55);
+  --surface-muted: #1c1c20;
+}
+.dark .wtile {
+  border-color: transparent;
+  /* a hairline of light along the top edge, and the faintest outline */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.035),
+    0 18px 40px -24px rgba(0, 0, 0, 0.9);
+}
+/* colour coming in from a corner, fading into the card */
+.dark .wglow-blue {
+  background-image:
+    radial-gradient(85% 130% at 100% 0%, color-mix(in srgb, var(--accent) 38%, transparent), transparent 62%),
+    radial-gradient(70% 90% at 0% 100%, color-mix(in srgb, var(--aqua) 12%, transparent), transparent 70%);
+}
+.dark .wglow-blue-low {
+  background-image: radial-gradient(90% 90% at 100% 100%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 65%);
+}
+.dark .wglow-coral {
+  background-image: radial-gradient(110% 150% at 100% 0%, color-mix(in srgb, var(--coral) 34%, transparent), transparent 62%);
+}
+.dark .wglow-aqua {
+  background-image: radial-gradient(110% 150% at 100% 100%, color-mix(in srgb, var(--aqua) 22%, transparent), transparent 62%);
+}
 @import "@mysten/dapp-kit/dist/index.css";
 
 /* scan app + components for class usage */
@@ -234,7 +268,110 @@ select {
   }
 }
 
+/* ---- the wallet home: water under the balance ---- */
+.reef-hero {
+  color: #ffffff;
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(124, 252, 216, 0.34), transparent 55%),
+    radial-gradient(90% 80% at 0% 0%, rgba(255, 255, 255, 0.16), transparent 60%),
+    linear-gradient(165deg, #0a84ff 0%, #0a63e6 48%, #0a3fae 100%);
+  box-shadow: 0 30px 60px -30px rgba(10, 99, 230, 0.75);
+}
+.reef-wave-a { color: rgba(124, 252, 216, 0.2); }
+.reef-wave-b { color: rgba(24, 194, 194, 0.3); }
+.reef-wave-c { color: rgba(255, 255, 255, 0.16); }
+.dark .reef-hero {
+  background:
+    radial-gradient(110% 80% at 100% 0%, color-mix(in srgb, var(--accent) 42%, transparent), transparent 58%),
+    radial-gradient(80% 70% at 0% 100%, color-mix(in srgb, var(--aqua) 24%, transparent), transparent 65%),
+    #0b0c10;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 30px 70px -30px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.dark .reef-wave-a { color: color-mix(in srgb, var(--accent) 22%, transparent); }
+.dark .reef-wave-b { color: color-mix(in srgb, var(--aqua) 22%, transparent); }
+.dark .reef-wave-c { color: color-mix(in srgb, var(--mint) 14%, transparent); }
+.wtile { box-shadow: 0 14px 34px -22px rgba(21, 21, 26, 0.35); }
+@keyframes reef-tide {
+  to { transform: translateX(-50%); }
+}
+.reef-tide { animation: reef-tide linear infinite; }
+@keyframes reef-rise {
+  from { opacity: 0; transform: translateY(14px); }
+}
+.reef-rise { animation: reef-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes reef-sheet-in {
+  from { transform: translateY(40px); opacity: 0; }
+}
+.reef-sheet { animation: reef-sheet-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes reef-fade-in {
+  from { opacity: 0; }
+}
+.reef-fade { animation: reef-fade-in 0.25s ease both; }
+
+/* A number whose digits roll (components/rolling.tsx): each place is a wheel of 0-9 and a dot. */
+.reef-roll { font-variant-numeric: tabular-nums; }
+.reef-roll-cell {
+  display: inline-block;
+  height: 1.1em;
+  line-height: 1.1em;
+  overflow: hidden;
+  text-align: center;
+}
+.reef-roll-wheel {
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.reef-roll-wheel > span { height: 1.1em; }
+/* The tick at the end of a money action (components/wallet-done.tsx): the disc lands, then the tick draws. */
+@keyframes reef-tick-pop {
+  0% { transform: scale(0.4); opacity: 0; }
+  60% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); }
+}
+@keyframes reef-tick-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+.reef-tick { animation: reef-tick-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.reef-tick path { stroke-dasharray: 1; animation: reef-tick-draw 0.35s ease-out 0.28s both; }
+
+/* ---- a cash-out's receipt: a paper slip with a torn foot and a stamp across the corner ---- */
+.reef-slip { --slip: #fffdf8; }
+.dark .reef-slip { --slip: #1b1b20; }
+.reef-slip-tear {
+  background: radial-gradient(circle at 9px 9px, transparent 8px, var(--slip) 8.5px) 0 -9px / 18px 18px repeat-x;
+}
+.reef-slip-mark { color: rgba(10, 114, 232, 0.09); }
+.dark .reef-slip-mark { color: rgba(77, 162, 255, 0.13); }
+.reef-stamp {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  white-space: nowrap;
+  color: var(--stamp-light);
+  border: 0.13em solid currentColor;
+  outline: 0.045em solid currentColor;
+  outline-offset: 0.11em;
+  border-radius: 0.26em;
+  padding: 0.26em 0.35em 0.17em 0.52em;
+  line-height: 1;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+}
+.dark .reef-stamp { color: var(--stamp-dark); }
+
 @media (prefers-reduced-motion: reduce) {
+  .reef-roll-wheel { transition: none; }
+  .reef-tick,
+  .reef-tick path { animation: none !important; stroke-dashoffset: 0; }
+  .reef-tide,
+  .reef-rise,
+  .reef-sheet,
+  .reef-fade,
   .reef-float,
   .reef-pulse,
   .reef-marquee,

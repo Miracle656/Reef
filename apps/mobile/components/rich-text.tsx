@@ -10,7 +10,7 @@
 import type { ReactNode } from "react";
 import { Linking, Text } from "react-native";
 import { useRouter } from "expo-router";
-import { palette } from "@umbra/ui";
+import { palette } from "@reef/ui";
 import { renderEmoji } from "@/lib/emoji";
 
 // URL first (so "@" inside a URL never reads as a mention), then mention.

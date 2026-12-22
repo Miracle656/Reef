@@ -1,19 +1,17 @@
 "use client";
 
-import { useSuiClient } from "@mysten/dapp-kit";
 import { useSocialAccount } from "@/lib/account";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { SuiJsonRpcClient } from "@mysten/sui/jsonRpc";
-import { buildFollowTx, buildUnfollowTx } from "@umbra/core";
+import { buildFollowTx, buildUnfollowTx } from "@reef/core";
 import { umbraConfig } from "@/lib/config";
 import { useGasless } from "@/lib/gasless";
 import { getFollowSetId } from "@/lib/objects";
 import { trpc } from "@/lib/trpc";
+import { socialClient } from "@/lib/social-client";
 import { Button } from "./ui";
 
 export function FollowButton({ target }: { target: string }) {
   const account = useSocialAccount();
-  const client = useSuiClient() as unknown as SuiJsonRpcClient;
   const run = useGasless();
   const qc = useQueryClient();
 
@@ -31,7 +29,7 @@ export function FollowButton({ target }: { target: string }) {
   const toggle = useMutation({
     mutationFn: async () => {
       if (!account) throw new Error("Sign in first");
-      const setId = await getFollowSetId(client, account.address);
+      const setId = await getFollowSetId(socialClient, account.address);
       if (!setId) throw new Error("No follow set — finish onboarding first");
       const tx = isFollowing
         ? buildUnfollowTx(umbraConfig, setId, target)

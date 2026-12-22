@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pressable } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
-import { palette } from "@umbra/ui";
+import { palette } from "@reef/ui";
 
 /** Tap to copy a value to the clipboard; shows a checkmark briefly. */
 export function CopyButton({ value, size = 18 }: { value: string; size?: number }) {
