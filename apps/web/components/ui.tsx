@@ -1,4 +1,6 @@
-import { forwardRef } from "react";
+"use client";
+
+import { forwardRef, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
 // ---- Button ----------------------------------------------------------------
@@ -67,14 +69,17 @@ Textarea.displayName = "Textarea";
 
 export function Avatar({ src, name, size = 44 }: { src?: string | null; name: string; size?: number }) {
   const initials = name.replace(/^@/, "").slice(0, 2).toUpperCase();
+  // Expired Walrus avatars 404 — fall back to initials instead of a broken img.
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
   return (
     <span
       className="inline-grid place-items-center overflow-hidden rounded-full border border-[color:var(--glass-border)] bg-surface-muted font-bold text-ink shadow-[var(--shadow-glass)]"
       style={{ width: size, height: size, fontSize: size * 0.36 }}
     >
-      {src ? (
+      {src && !failed ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt={name} className="h-full w-full object-cover" />
+        <img src={src} alt={name} className="h-full w-full object-cover" onError={() => setFailed(true)} />
       ) : (
         initials
       )}

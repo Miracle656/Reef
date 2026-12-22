@@ -77,6 +77,7 @@ export function QuoteCard({ id }: { id: string }) {
       {p.media.length > 0 ? (
         <RemoteImage
           uri={imgUrl(p.media[0]!)}
+          expiredLabel
           style={{ marginTop: 8, height: 150, borderRadius: 12, backgroundColor: palette.light.surfaceMuted }}
         />
       ) : null}

@@ -93,6 +93,7 @@ export function PostCard({ post }: { post: Post }) {
               <RemoteImage
                 key={blob}
                 uri={imgUrl(blob)}
+                expiredLabel
                 style={{ flex: 1, height: post.media.length > 1 ? 150 : 200, borderRadius: 14, backgroundColor: palette.light.surfaceMuted }}
               />
             ))}
