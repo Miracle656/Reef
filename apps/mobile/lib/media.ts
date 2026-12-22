@@ -1,6 +1,6 @@
 import * as ImagePicker from "expo-image-picker";
 import { fromBase64 } from "@mysten/sui/utils";
-import { walrus } from "@umbra/core";
+import { walrus } from "@reef/core";
 import { umbraConfig } from "./config";
 
 export type PickedImage = { uri: string; bytes: Uint8Array };

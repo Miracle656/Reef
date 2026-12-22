@@ -47,13 +47,13 @@ importers:
       '@trpc/client':
         specifier: ^11.0.0
         version: 11.18.0(@trpc/server@11.18.0(typescript@5.9.3))(typescript@5.9.3)
-      '@umbra/core':
+      '@reef/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@umbra/indexer':
+      '@reef/indexer':
         specifier: workspace:*
         version: link:../../services/indexer
-      '@umbra/ui':
+      '@reef/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       expo:
@@ -189,13 +189,13 @@ importers:
       '@trpc/client':
         specifier: ^11.0.0
         version: 11.18.0(@trpc/server@11.18.0(typescript@5.9.3))(typescript@5.9.3)
-      '@umbra/core':
+      '@reef/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@umbra/indexer':
+      '@reef/indexer':
         specifier: workspace:*
         version: link:../../services/indexer
-      '@umbra/ui':
+      '@reef/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       gsap:
@@ -302,7 +302,7 @@ importers:
       '@trpc/server':
         specifier: ^11.0.0
         version: 11.18.0(typescript@5.9.3)
-      '@umbra/core':
+      '@reef/core':
         specifier: workspace:*
         version: link:../../packages/core
       hono:

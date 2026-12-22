@@ -1,9 +1,9 @@
 /**
  * Live testnet smoke test for sponsorship (#11). Serves the real
- * `sponsorRoutes` on a local port and drives it through `@umbra/core`'s client
+ * `sponsorRoutes` on a local port and drives it through `@reef/core`'s client
  * (`selfSponsorAndExecute` / `sponsorAndExecute`), exactly like the apps do.
  *
- *   pnpm --filter @umbra/indexer sponsor:smoke
+ *   pnpm --filter @reef/indexer sponsor:smoke
  *
  * Each case sends `follow::create_follow_set` (gives a fresh throwaway sender
  * an empty FollowSet, nothing else) from a NEW sender that holds no SUI:
@@ -23,7 +23,7 @@ import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import type { Signer } from "@mysten/sui/cryptography";
 import { Transaction } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
-import { createSuiClient, sponsorAndExecute, selfSponsorAndExecute, testnetConfig } from "@umbra/core";
+import { createSuiClient, sponsorAndExecute, selfSponsorAndExecute, testnetConfig } from "@reef/core";
 import type { IndexerEnv } from "../src/config";
 import { softwarePasskey } from "../src/dev/software-passkey";
 import { sponsorRoutes } from "../src/sponsor";
@@ -38,7 +38,7 @@ const deployment = JSON.parse(readFileSync(new URL("../../../packages/move/deplo
   packageId: string;
   registryId: string;
 };
-const umbraBase = testnetConfig(process.env.UMBRA_PACKAGE_ID ?? deployment.packageId, process.env.UMBRA_REGISTRY_ID ?? deployment.registryId);
+const umbraBase = testnetConfig(process.env.REEF_PACKAGE_ID ?? process.env.UMBRA_PACKAGE_ID ?? deployment.packageId, process.env.REEF_REGISTRY_ID ?? process.env.UMBRA_REGISTRY_ID ?? deployment.registryId);
 const umbra = process.env.SUI_GRPC_URL ? { ...umbraBase, fullnodeUrl: process.env.SUI_GRPC_URL } : umbraBase;
 const client = createSuiClient(umbra);
 const port = Number(process.env.SMOKE_PORT ?? 3999);

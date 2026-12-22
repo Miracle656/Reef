@@ -1,6 +1,6 @@
 /**
  * SERVER-ONLY (imported by route handlers under app/api/apps). Builds the app
- * review service and reads the directory. The rules live in `@umbra/core`
+ * review service and reads the directory. The rules live in `@reef/core`
  * (`apps`); this file supplies the real pieces: Postgres, wallet-signature
  * verification, Sui's GraphQL service, and DefiLlama's protocol list.
  *
@@ -10,8 +10,8 @@
 import { neon } from "@neondatabase/serverless";
 import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
-import { apps, createSuiClient, wallet } from "@umbra/core";
-import { createAppReviewService, createMemoryAppReviewStore, createSqlAppReviewStore, createUsageChecker, type AppReviewService, type AppReviewStore } from "@umbra/core/server";
+import { apps, createSuiClient, wallet } from "@reef/core";
+import { createAppReviewService, createMemoryAppReviewStore, createSqlAppReviewStore, createUsageChecker, type AppReviewService, type AppReviewStore } from "@reef/core/server";
 import { WALLET_NETWORK } from "@/lib/config";
 
 export type AppReviewRuntime = { ok: true; service: AppReviewService } | { ok: false; reason: string };

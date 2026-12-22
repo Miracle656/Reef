@@ -6,7 +6,7 @@ import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { wallet } from "@umbra/core";
+import { wallet } from "@reef/core";
 import { useAuth } from "@/lib/auth";
 import { takeJustNow, useRolling } from "@/lib/just-now";
 import { walletConfig } from "@/lib/config";

@@ -1,7 +1,7 @@
 import * as Crypto from "expo-crypto";
 import { useQuery } from "@tanstack/react-query";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
-import { cashout, passkey, wallet } from "@umbra/core";
+import { cashout, passkey, wallet } from "@reef/core";
 import { WALLET_API_URL, walletConfig } from "./config";
 import { forgetReceipts, saveReceipts } from "./kept-receipts";
 import { passkeyMessage, walletPasskeyProvider } from "./passkey";

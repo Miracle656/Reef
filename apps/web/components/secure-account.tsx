@@ -18,7 +18,7 @@ import {
   MAX_ADDRESS_ALIASES,
   readAliasState,
   type PasskeyRecordMessage,
-} from "@umbra/core";
+} from "@reef/core";
 import { useSocialAccount } from "@/lib/account";
 import { useEnokiSignPersonalMessage, useGasless } from "@/lib/gasless";
 import { createRecoveryPasskey, deviceLabel, onPasskeyHost, passkeyRpId, passkeysSupported, type NewPasskey } from "@/lib/passkey";

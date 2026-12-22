@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { payRequest, shop, wallet } from "@umbra/core";
+import { payRequest, shop, wallet } from "@reef/core";
 import { walletConfig } from "@/lib/config";
 import { ShopApiError, createOrder, useShopAt } from "@/lib/shop";
 import { sendErrorMessage } from "@/lib/wallet";

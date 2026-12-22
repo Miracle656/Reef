@@ -15,7 +15,7 @@
 import * as Crypto from "expo-crypto";
 import { Passkey } from "react-native-passkey";
 import { fromBase64, toBase64 } from "@mysten/sui/utils";
-import { passkey } from "@umbra/core";
+import { passkey } from "@reef/core";
 import { PASSKEY_RP_ID } from "./config";
 
 const toUrl = (bytes: Uint8Array) => toBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -40,7 +40,7 @@ export function passkeysSupported(): boolean {
 
 /**
  * The phone side of a ReeF passkey, shaped like the browser's so everything in
- * `@umbra/core` `passkey` (making a wallet, finding it again, signing) runs
+ * `@reef/core` `passkey` (making a wallet, finding it again, signing) runs
  * unchanged.
  */
 export class PhonePasskeyProvider implements passkey.PasskeyProvider {
@@ -58,7 +58,7 @@ export class PhonePasskeyProvider implements passkey.PasskeyProvider {
       authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "required" },
       timeout: PROMPT_TIMEOUT_MS,
       // Ask for the passkey to be able to give a secret later (`prf`): what the wallet's quantum-safe
-      // key is made from (`passkey.signTransactionForWallet` in @umbra/core). Some passkey stores only
+      // key is made from (`passkey.signTransactionForWallet` in @reef/core). Some passkey stores only
       // give it when it was asked for at creation. A store that doesn't know the extension ignores it.
       extensions: { prf: {} },
     });

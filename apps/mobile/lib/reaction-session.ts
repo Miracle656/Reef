@@ -1,5 +1,5 @@
 import * as SecureStore from "expo-secure-store";
-import type { ReactionSession } from "@umbra/core";
+import type { ReactionSession } from "@reef/core";
 
 /**
  * Where this phone keeps the key a passkey allowed to like, repost and

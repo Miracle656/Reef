@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { wallet } from "@umbra/core";
+import { wallet } from "@reef/core";
 import { sendErrorMessage, useWalletSend, walletClient, type PreparedSend } from "@/lib/wallet";
 import { WalletDone } from "./wallet-done";
 import { Bone } from "./skeleton";

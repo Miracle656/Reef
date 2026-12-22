@@ -8,14 +8,14 @@
  * UNSIGNED (base64). It needs no proof of who is asking, because it gives
  * nobody anything: only the owner's passkey can sign it, and before it does the
  * app dry-runs the bytes on the network itself and refuses them unless they do
- * exactly what the screen says (`earn.checkEarnOutcome` in @umbra/core).
+ * exactly what the screen says (`earn.checkEarnOutcome` in @reef/core).
  *
  * NAVI's SDK runs here, not in the browser or the phone: it calls NAVI's own
  * API and a price service, and is heavy. Mainnet only.
  */
 import { toBase64 } from "@mysten/sui/utils";
-import { createSuiClient, earn, wallet } from "@umbra/core";
-import { buildEarnTx, readEarnPositions, readEarnRates } from "@umbra/core/server";
+import { createSuiClient, earn, wallet } from "@reef/core";
+import { buildEarnTx, readEarnPositions, readEarnRates } from "@reef/core/server";
 import { walletConfig } from "@/lib/config";
 
 export const runtime = "nodejs";

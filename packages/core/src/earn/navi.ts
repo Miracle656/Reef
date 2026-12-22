@@ -1,6 +1,6 @@
 /**
  * NAVI itself: its rates, what an address has deposited, and the deposit and
- * withdrawal transactions. SERVER-ONLY (`@umbra/core/server`): NAVI's SDK
+ * withdrawal transactions. SERVER-ONLY (`@reef/core/server`): NAVI's SDK
  * talks to NAVI's own API and a price service, and is not something a phone
  * should download to see a balance.
  *

@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "@umbra/ui/theme.css";
+@import "@reef/ui/theme.css";
 
 /* `dark:` follows the .dark class on <html> (set before paint in layout.tsx), not the device alone. */
 @custom-variant dark (&:where(.dark, .dark *));

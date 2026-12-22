@@ -7,7 +7,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
-import { payRequest, shop, wallet } from "@umbra/core";
+import { payRequest, shop, wallet } from "@reef/core";
 import { useAuth } from "@/lib/auth";
 import { noteJustNow } from "@/lib/just-now";
 import { walletConfig } from "@/lib/config";
@@ -56,7 +56,7 @@ function Notice({ t, title, children }: { t: WalletTheme; title: string; childre
  * the link after the `?`). The screen shows exactly what is asked and to which
  * address, and the payment is still approved here with the payer's own
  * passkey. The link fills the screen in; it can't do anything else. The same
- * rules as the web wallet's /wallet/pay (`payRequest` and `shop` in @umbra/core).
+ * rules as the web wallet's /wallet/pay (`payRequest` and `shop` in @reef/core).
  */
 export default function Pay() {
   const insets = useSafeAreaInsets();

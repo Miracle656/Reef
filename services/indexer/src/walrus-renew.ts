@@ -14,7 +14,7 @@
 import { bcs } from "@mysten/sui/bcs";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Transaction } from "@mysten/sui/transactions";
-import { createSuiClient, type UmbraConfig } from "@umbra/core";
+import { createSuiClient, type UmbraConfig } from "@reef/core";
 
 /** Walrus testnet shared System object (holds the current package id). */
 export const WALRUS_TESTNET_SYSTEM = "0x6c2547cbbc38025cf3adac45f63cb0a8d12ecf777cdc75a4971612bf97fdf6af";

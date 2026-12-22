@@ -1,8 +1,8 @@
 import { Pressable, Text, View } from "react-native";
 import { Link, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { type Post } from "@umbra/core";
-import { palette } from "@umbra/ui";
+import { type Post } from "@reef/core";
+import { palette } from "@reef/ui";
 import { SOCIAL_EXTRAS, imgUrl } from "@/lib/config";
 import { trpc } from "@/lib/trpc";
 import { PAIRS, fetchMid, type Pair } from "@/lib/deepbook";

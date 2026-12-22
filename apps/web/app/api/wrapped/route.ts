@@ -10,7 +10,7 @@
  * keep an answer for a few minutes.
  */
 import { isValidSuiAddress, normalizeSuiAddress } from "@mysten/sui/utils";
-import { wrapped } from "@umbra/core";
+import { wrapped } from "@reef/core";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

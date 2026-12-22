@@ -2,11 +2,11 @@
 
 /**
  * Apps: the directory of Sui apps and their reviews, for the screens. The
- * rules are `apps` in `@umbra/core`; the server half is `/api/apps/*`.
+ * rules are `apps` in `@reef/core`; the server half is `/api/apps/*`.
  */
 import { useCallback, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { apps } from "@umbra/core";
+import { apps } from "@reef/core";
 import { useWalletSignMessage } from "./wallet";
 
 async function getJson<T>(url: string): Promise<T> {

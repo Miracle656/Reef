@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { palette } from "@umbra/ui";
+import { palette } from "@reef/ui";
 import { imgUrl } from "@/lib/config";
 import { markNotificationsSeen, useNotifications, type Notification } from "@/lib/notifications";
 import { Avatar, MONO, Spinner } from "@/components/ui";

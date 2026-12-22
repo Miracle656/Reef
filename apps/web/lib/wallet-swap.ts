@@ -1,14 +1,14 @@
 "use client";
 
 /**
- * Swap SUI for USDC from the wallet, or USDC for SUI (see `swap` in @umbra/core for the rules).
+ * Swap SUI for USDC from the wallet, or USDC for SUI (see `swap` in @reef/core for the rules).
  *
  * Kept apart from lib/wallet.ts on purpose: this file pulls in the DeepBook SDK,
  * so it is only loaded when the swap screen is opened.
  */
 import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { passkey, swap, wallet } from "@umbra/core";
+import { passkey, swap, wallet } from "@reef/core";
 import { walletConfig } from "./config";
 import { sendErrorMessage, useWalletExecute, walletClient } from "./wallet";
 

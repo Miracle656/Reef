@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { walrus } from "@umbra/core";
+import { walrus } from "@reef/core";
 import { AppShell } from "@/components/app-shell";
 import { RightSidebar } from "@/components/right-sidebar";
 import { CoinIcon } from "@/components/market-select";

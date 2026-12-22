@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { wallet } from "@umbra/core";
+import { wallet } from "@reef/core";
 import { AppShell } from "./app-shell";
 import { FormSkeleton } from "./skeleton";
 import { Card } from "./ui";

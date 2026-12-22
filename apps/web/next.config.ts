@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   // Monorepo root (silences the multi-lockfile workspace-root warning).
   outputFileTracingRoot: fileURLToPath(new URL("../..", import.meta.url)),
   // Workspace packages ship raw TypeScript; let Next transpile them.
-  transpilePackages: ["@umbra/core", "@umbra/ui", "@umbra/indexer"],
+  transpilePackages: ["@reef/core", "@reef/ui", "@reef/indexer"],
   // The feed's API (app/api/social) reads Postgres through Prisma, whose engine is a binary beside
   // the generated client at the workspace root: make sure it travels with that function.
   outputFileTracingIncludes: {

@@ -7,7 +7,7 @@ import { useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { payRequest, shop, wallet } from "@umbra/core";
+import { payRequest, shop, wallet } from "@reef/core";
 import { useAuth } from "@/lib/auth";
 import { WALLET_API_URL, walletConfig } from "@/lib/config";
 import { useNewestActivity } from "@/lib/pay-request";

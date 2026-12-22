@@ -2,7 +2,7 @@
 
 /** What the "request a payment" and "pay a request" screens read: the newest page of the wallet's history. */
 import { useQuery } from "@tanstack/react-query";
-import type { activity } from "@umbra/core";
+import type { activity } from "@reef/core";
 import { WALLET_NETWORK } from "./config";
 
 type Wire = Omit<activity.ActivityItem, "changes"> & { changes: { symbol: string; decimals: number; amount: string }[] };

@@ -13,7 +13,7 @@
  * None of these needs a signature, because none of them is taken on trust:
  * paid and refunded are what the chain shows, and a payment settles one order.
  */
-import { shop } from "@umbra/core";
+import { shop } from "@reef/core";
 import { answer, readJson } from "@/lib/server/shop";
 
 export const runtime = "nodejs";

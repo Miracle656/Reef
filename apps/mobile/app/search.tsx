@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
-import { palette } from "@umbra/ui";
+import { palette } from "@reef/ui";
 import { useAuth } from "@/lib/auth";
 import { trpc } from "@/lib/trpc";
 import { SOCIAL_EXTRAS, imgUrl } from "@/lib/config";

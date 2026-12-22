@@ -19,7 +19,7 @@ import {
   type ProfileCreatedEvent,
   type ProfileUpdatedEvent,
   type UnfollowedEvent,
-} from "@umbra/core";
+} from "@reef/core";
 import type { PrismaClient } from "@prisma/client";
 
 export type NormalizedEvent =

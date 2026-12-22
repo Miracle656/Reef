@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
-import { canonicalReactionBytes, canonicalReactionSessionBytes, REACTION_SESSION_MAX_MS, type ReactionMessage, type SignedReaction } from "@umbra/core";
+import { canonicalReactionBytes, canonicalReactionSessionBytes, REACTION_SESSION_MAX_MS, type ReactionMessage, type SignedReaction } from "@reef/core";
 import { verifyReaction } from "../reactions";
 
 const NOW = 1_800_000_000_000;

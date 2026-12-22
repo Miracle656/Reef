@@ -5,7 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { swap, wallet } from "@umbra/core";
+import { swap, wallet } from "@reef/core";
 import { useAuth } from "@/lib/auth";
 import { noteJustNow } from "@/lib/just-now";
 import { walletConfig } from "@/lib/config";
@@ -91,7 +91,7 @@ function Arrow({ t, onFlip, label }: { t: WalletTheme; onFlip?: () => void; labe
 /**
  * "Swap", on the phone: SUI in this wallet for USDC in this wallet, on DeepBook,
  * or the other way round (the arrow between the two coins turns it round).
- * The same rules and the same steps as the web wallet (`swap` in @umbra/core):
+ * The same rules and the same steps as the web wallet (`swap` in @reef/core):
  * what you give on top with quick amounts, what you get underneath from the
  * market as you type, then a review of the exact swap, then the passkey signs
  * exactly that.

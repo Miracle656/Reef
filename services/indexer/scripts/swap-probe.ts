@@ -1,9 +1,9 @@
 /**
  * Live, READ-ONLY check of the wallet's "swap SUI to USDC" on mainnet. It runs
- * the app's own code (`swap` in @umbra/core and the price reader) against the
+ * the app's own code (`swap` in @reef/core and the price reader) against the
  * real DeepBook pool, but only ever simulates: nothing is signed or sent.
  *
- *   pnpm --filter @umbra/indexer swap:probe [address] [amount in SUI]
+ *   pnpm --filter @reef/indexer swap:probe [address] [amount in SUI]
  *
  * `address` is whose wallet to simulate (it needs the SUI; default: a large
  * holder). `amount` defaults to 1.4. Checks:
@@ -15,8 +15,8 @@
  *      to sign, and so is an amount below the pool's minimum
  */
 import process from "node:process";
-import { readSuiUsdPrice } from "@umbra/core/server";
-import { createSuiClient, swap, wallet } from "@umbra/core";
+import { readSuiUsdPrice } from "@reef/core/server";
+import { createSuiClient, swap, wallet } from "@reef/core";
 
 const sender = wallet.parseRecipient(process.argv[2] ?? "0x9f63425709069336fec108bd4ba69a8f3d23e8ab237311f3ce58ae2bb0ed4d7f");
 const config = wallet.walletConfig("mainnet");

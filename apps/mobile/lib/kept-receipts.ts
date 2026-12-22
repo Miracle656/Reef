@@ -9,7 +9,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { File, Paths } from "expo-file-system";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
-import { cashout } from "@umbra/core";
+import { cashout } from "@reef/core";
 
 type ByOwner = Record<string, cashout.KeptReceipts>;
 

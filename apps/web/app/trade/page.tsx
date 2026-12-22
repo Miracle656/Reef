@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Transaction } from "@mysten/sui/transactions";
 import Link from "next/link";
-import { deepbook } from "@umbra/core";
+import { deepbook } from "@reef/core";
 import { AppShell } from "@/components/app-shell";
 import { RightSidebar } from "@/components/right-sidebar";
 import { Spinner } from "@/components/ui";

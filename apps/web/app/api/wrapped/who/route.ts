@@ -5,7 +5,7 @@
  *
  * 404 when a name belongs to nobody, 400 when it is neither a name nor an address.
  */
-import { wrapped } from "@umbra/core";
+import { wrapped } from "@reef/core";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

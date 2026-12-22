@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { deepbook, walrus } from "@umbra/core";
+import { deepbook, walrus } from "@reef/core";
 import { AppShell } from "@/components/app-shell";
 import { RightSidebar } from "@/components/right-sidebar";
 import { Avatar } from "@/components/ui";

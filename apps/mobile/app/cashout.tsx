@@ -6,7 +6,7 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { normalizeStructTag } from "@mysten/sui/utils";
-import { cashout, wallet } from "@umbra/core";
+import { cashout, wallet } from "@reef/core";
 import { useAuth } from "@/lib/auth";
 import { WALLET_API_URL, walletConfig } from "@/lib/config";
 import { CashoutLockedError, cashoutCall, formatNgn, newOrderId, problemText, signAndRun, useCashoutInfo } from "@/lib/wallet-actions";

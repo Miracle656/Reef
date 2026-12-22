@@ -288,7 +288,7 @@ Sponsorship works by adding savings targets to `allowedMoveCallTargets` in `spon
 ## 6. Testnet strategy: protocols on testnet and a mock-yield vault
 
 ### Takeaway
-I could not confirm any major Sui lending protocol running a stable public USDC market on testnet as of 2026-11. Plan on a ReeF-owned **mock-yield vault** on testnet that exposes the same interface as the production adapter. Then swap in Scallop (or NAVI/Suilend) on mainnet behind a TS adapter in `@umbra/core`.
+I could not confirm any major Sui lending protocol running a stable public USDC market on testnet as of 2026-11. Plan on a ReeF-owned **mock-yield vault** on testnet that exposes the same interface as the production adapter. Then swap in Scallop (or NAVI/Suilend) on mainnet behind a TS adapter in `@reef/core`.
 
 ### Cited Findings
 - Circle native USDC exists on Sui testnet (per a 2024 article; could be stale). — [Cryptonews 2024](https://cryptonews.com/news/native-usdc-available-on-sui-through-navi-protocol/)

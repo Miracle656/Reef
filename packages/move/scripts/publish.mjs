@@ -77,5 +77,5 @@ writeFileSync(outFile, JSON.stringify(deployment, null, 2) + "\n");
 console.log("\nDeployment recorded ->", outFile);
 console.log(JSON.stringify(deployment, null, 2));
 console.log("\nCopy these into your root .env:");
-console.log(`  UMBRA_PACKAGE_ID=${deployment.packageId}`);
-console.log(`  UMBRA_REGISTRY_ID=${deployment.registryId ?? "<registry-not-found>"}`);
+console.log(`  REEF_PACKAGE_ID=${deployment.packageId}`);
+console.log(`  REEF_REGISTRY_ID=${deployment.registryId ?? "<registry-not-found>"}`);

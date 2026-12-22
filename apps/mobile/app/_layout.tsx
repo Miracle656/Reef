@@ -8,7 +8,7 @@ import { useFonts } from "expo-font";
 import { Ionicons } from "@expo/vector-icons";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { palette } from "@umbra/ui";
+import { palette } from "@reef/ui";
 import { AuthProvider } from "@/lib/auth";
 import { MessagingProvider } from "@/lib/messaging/provider";
 import { Splash } from "@/components/splash";

@@ -5,7 +5,7 @@ superapp (codename in code is still `umbra`). The **web app is the reference
 implementation** — your job is to bring the mobile app to parity with it,
 reusing the shared logic. This guide maps everything that exists.
 
-> TL;DR: All business logic lives in **`@umbra/core`** and the **indexer's tRPC
+> TL;DR: All business logic lives in **`@reef/core`** and the **indexer's tRPC
 > API**. The mobile app is a thin RN UI over those. Mirror the web app's
 > screens; don't reinvent the on-chain/data layer.
 
@@ -31,7 +31,7 @@ apps/mobile/          ← you are here (Expo + Expo Router + NativeWind)
 ```
 
 **Golden rule:** anything that touches Sui/Walrus/Enoki/DeepBook or data is
-already in `@umbra/core` or the indexer. The web app's `apps/web/lib/*` shows
+already in `@reef/core` or the indexer. The web app's `apps/web/lib/*` shows
 the wiring patterns (config from `EXPO_PUBLIC_*`, the gasless hook, the typed
 tRPC client). Port those, swap web primitives for RN.
 
@@ -40,8 +40,8 @@ tRPC client). Port those, swap web primitives for RN.
 ## 2. Current state of the mobile app
 
 Already scaffolded + typechecking (`pnpm --filter mobile typecheck`):
-- Expo Router, NativeWind v4, shares `@umbra/core`.
-- **Auth**: `lib/auth.tsx` — Enoki **zkLogin** via `EnokiFlow` + `expo-web-browser` + `expo-auth-session` (custom scheme `umbra://`).
+- Expo Router, NativeWind v4, shares `@reef/core`.
+- **Auth**: `lib/auth.tsx` — Enoki **zkLogin** via `EnokiFlow` + `expo-web-browser` + `expo-auth-session` (custom scheme `reef://`).
 - **Gasless**: `lib/gasless.ts` — `sponsorAndExecute` signed by the zkLogin keypair.
 - Screens: `app/index.tsx` (feed + compose), `app/onboarding.tsx`, `app/u/[handle].tsx` (profile + follow).
 - `lib/trpc.ts` typed client → indexer; `lib/media.ts` image pick → Walrus.
@@ -60,11 +60,11 @@ pnpm --filter mobile start         # Expo dev server; press i / a, or scan in Ex
 ```
 
 Required `EXPO_PUBLIC_*` env (mirror the web `.env.local` values):
-`EXPO_PUBLIC_SUI_NETWORK=testnet`, `EXPO_PUBLIC_UMBRA_PACKAGE_ID`,
-`EXPO_PUBLIC_UMBRA_REGISTRY_ID`, `EXPO_PUBLIC_ENOKI_PUBLIC_API_KEY`,
+`EXPO_PUBLIC_SUI_NETWORK=testnet`, `EXPO_PUBLIC_REEF_PACKAGE_ID`,
+`EXPO_PUBLIC_REEF_REGISTRY_ID`, `EXPO_PUBLIC_ENOKI_PUBLIC_API_KEY`,
 `EXPO_PUBLIC_GOOGLE_CLIENT_ID`, `EXPO_PUBLIC_INDEXER_URL`, `EXPO_PUBLIC_SPONSOR_API_URL`.
 
-Backend: run the indexer (`pnpm --filter @umbra/indexer dev`, needs `DATABASE_URL` + `ENOKI_PRIVATE_API_KEY`). Both apps point at the same indexer.
+Backend: run the indexer (`pnpm --filter @reef/indexer dev`, needs `DATABASE_URL` + `ENOKI_PRIVATE_API_KEY`). Both apps point at the same indexer.
 
 ---
 
@@ -86,7 +86,7 @@ Port each from `apps/web` (the data/onchain bits are already shared):
 
 ## 5. Gotchas / notes
 
-- **zkLogin in RN ≠ web.** Web uses dapp-kit's `registerEnokiWallets`. Mobile uses `EnokiFlow` directly (`lib/auth.tsx`): `createAuthorizationURL` → `WebBrowser.openAuthSessionAsync` → `handleAuthCallback` → `getKeypair`. You need a **Google OAuth client of type Android/iOS** (web's "Web application" client won't accept the `umbra://` custom-scheme redirect).
+- **zkLogin in RN ≠ web.** Web uses dapp-kit's `registerEnokiWallets`. Mobile uses `EnokiFlow` directly (`lib/auth.tsx`): `createAuthorizationURL` → `WebBrowser.openAuthSessionAsync` → `handleAuthCallback` → `getKeypair`. You need a **Google OAuth client of type Android/iOS** (web's "Web application" client won't accept the `reef://` custom-scheme redirect).
 - **Identity vs funds:** the zkLogin account is the social identity; funded actions (DeepBook trades, pool creation, the per-post coin mint) use a **linked/bound wallet** (binding feature). zkLogin accounts have no DEEP.
 - **Charts:** DeepBook has no cheap OHLC for pairs (web polls mid-price → area). Predict (BTC) has real candles via GMX, but for now the Predict chart uses the Predict server's price history. Pick a RN charting lib.
 - **No `@types/react` mixing:** mobile is React 18.3 (Expo SDK 52), web is React 19. Keep them isolated (don't import web React components into mobile).

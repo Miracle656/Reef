@@ -24,7 +24,7 @@ import { TESTNET_SUI_STACK_MESSAGING_PACKAGE_CONFIG, messagingPermissionTypes } 
 import { TESTNET_SUI_GROUPS_PACKAGE_CONFIG, permissionTypes } from "@mysten/sui-groups";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { canonicalStatusBytes, canonicalStatusDeleteBytes, walrus } from "@umbra/core";
+import { canonicalStatusBytes, canonicalStatusDeleteBytes, walrus } from "@reef/core";
 import { requireRuntime, getMessagingRuntime, type MessagingRuntime } from "./runtime";
 import { CONTROL_TYPES } from "./types";
 import type { Chat, ChosenState, Me, Message, MessageType, Participant, StatusGroup } from "./types";

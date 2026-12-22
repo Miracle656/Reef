@@ -127,7 +127,7 @@ model Status {
 
 /// Naira cash-outs through Linq (CLAUDE.md D-14): one row per order ReeF's server
 /// created. Read and written by the web app's server routes with plain SQL
-/// (`@umbra/core/server` `cashout/store`), never by the indexer. It is declared
+/// (`@reef/core/server` `cashout/store`), never by the indexer. It is declared
 /// here so `prisma db push` knows the table and keeps it.
 model CashoutOrder {
   id                  String  @id // chosen by the client (uuid); also Linq's idempotency key
@@ -161,7 +161,7 @@ model CashoutOrder {
 
 /// A shop: a page with a name and a price list, as its owner's wallet last signed
 /// it. Read and written by the web app's server routes with plain SQL
-/// (`@umbra/core/server` `shop/store`), never by the indexer. Declared here so
+/// (`@reef/core/server` `shop/store`), never by the indexer. Declared here so
 /// `prisma db push` knows the table and keeps it.
 model Shop {
   owner       String @id // the wallet that signed it, and where its orders are paid
@@ -205,7 +205,7 @@ model ShopOrder {
 
 /// Reviews of apps in the Apps directory (CLAUDE.md D-20): one row per wallet per
 /// app, each signed by that wallet. Read and written by the web app's server
-/// routes with plain SQL (`@umbra/core/server` `apps/store`), never by the
+/// routes with plain SQL (`@reef/core/server` `apps/store`), never by the
 /// indexer. Declared here so `prisma db push` knows the table and keeps it.
 model AppReview {
   app         String // "web:<host>" (a mini app) or "llama:<slug>" (a directory listing)

@@ -4,7 +4,7 @@
  * keys, devnet, gas from the public faucet. Nothing here touches mainnet, the
  * database or any ReeF secret.
  *
- *   pnpm --filter @umbra/indexer allowance:smoke
+ *   pnpm --filter @reef/indexer allowance:smoke
  *
  * `funder` is a software passkey standing in for a ReeF wallet, `spender` an
  * app's key. `bank` is faucet money: it fills the funder's balance and pays the
@@ -24,7 +24,7 @@ import type { Signer } from "@mysten/sui/cryptography";
 import { getFaucetHost, requestSuiFromFaucetV2 } from "@mysten/sui/faucet";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Transaction } from "@mysten/sui/transactions";
-import { createSuiClient, fullnodeUrl } from "@umbra/core";
+import { createSuiClient, fullnodeUrl } from "@reef/core";
 import { softwarePasskey } from "../src/dev/software-passkey";
 
 const network = "devnet" as const;

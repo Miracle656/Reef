@@ -9,7 +9,7 @@
  * the owner's signature over the whole document (`shop.canonicalShopBytes`),
  * so there is no session and nothing to steal. The rules are `createShopService`.
  */
-import { shop, wallet } from "@umbra/core";
+import { shop, wallet } from "@reef/core";
 import { answer, readJson } from "@/lib/server/shop";
 
 export const runtime = "nodejs";

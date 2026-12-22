@@ -10,7 +10,7 @@
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
-import { canSignFor, readAliasState, type AliasState } from "@umbra/core";
+import { canSignFor, readAliasState, type AliasState } from "@reef/core";
 import { suiClient } from "./sui";
 
 const CACHE_MS = 60_000;

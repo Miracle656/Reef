@@ -2,15 +2,15 @@
  * Cash-out API.
  *
  *   GET  /api/cashout?owner=0x…   is cash-out available to this wallet, its limits, today's indicative rate
- *   POST /api/cashout   one request: { message, session } or { message, signature } (see @umbra/core `cashout`)
+ *   POST /api/cashout   one request: { message, session } or { message, signature } (see @reef/core `cashout`)
  *
  * Every POST is proven to come from the wallet that owns the order: by a
  * session (one message the wallet signed in the last half hour) or by its own
  * signature. The one exception is looking up the name on a bank account, which
  * needs no proof and is throttled instead. The rules (who may do what, limits,
- * checks on Linq's answers) are in `@umbra/core/server` `createCashoutService`.
+ * checks on Linq's answers) are in `@reef/core/server` `createCashoutService`.
  */
-import { CashoutError } from "@umbra/core/server";
+import { CashoutError } from "@reef/core/server";
 import { getCashout } from "@/lib/server/cashout";
 
 export const runtime = "nodejs";

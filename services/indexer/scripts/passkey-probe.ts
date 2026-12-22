@@ -2,11 +2,11 @@
  * Live check that the Sui network accepts ReeF passkey wallets. Read-only: it
  * asks a node to judge signatures and never sends a transaction.
  *
- *   pnpm --filter @umbra/indexer passkey:probe <mainnet|testnet>
+ *   pnpm --filter @reef/indexer passkey:probe <mainnet|testnet>
  *
  * A browser passkey can't be driven from a script, so this uses the software
  * authenticator (src/dev/software-passkey.ts), which signs the way a phone
- * does. The wallet code under test is the app's own (`passkey` in @umbra/core):
+ * does. The wallet code under test is the app's own (`passkey` in @reef/core):
  *   1. the check the app makes when a wallet is created: sign the check message,
  *      then ask a node whether that signature belongs to the wallet's address
  *   2. the node refuses the same signature for another address or another message
@@ -22,7 +22,7 @@ import { randomBytes } from "node:crypto";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Transaction } from "@mysten/sui/transactions";
 import { toBase58 } from "@mysten/sui/utils";
-import { createSuiClient, passkey, wallet } from "@umbra/core";
+import { createSuiClient, passkey, wallet } from "@reef/core";
 import { SoftwarePasskeyProvider } from "../src/dev/software-passkey";
 
 const network = wallet.parseWalletNetwork(process.argv[2]);

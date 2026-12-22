@@ -8,7 +8,7 @@ import {
   SignedWalletLinkSchema,
   type Post,
   type Profile,
-} from "@umbra/core";
+} from "@reef/core";
 import type { Post as PostRow, Profile as ProfileRow } from "@prisma/client";
 import { applyReaction } from "../reactions";
 import { applyStatus, applyStatusDelete, STATUS_TTL_MS } from "../status";

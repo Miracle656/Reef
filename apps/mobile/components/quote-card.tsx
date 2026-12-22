@@ -7,7 +7,7 @@
 import { Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { palette } from "@umbra/ui";
+import { palette } from "@reef/ui";
 import { imgUrl } from "@/lib/config";
 import { trpc } from "@/lib/trpc";
 import { Avatar, MONO } from "@/components/ui";

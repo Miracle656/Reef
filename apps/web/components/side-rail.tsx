@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { walrus } from "@umbra/core";
+import { walrus } from "@reef/core";
 import { useSignedInAddress } from "@/lib/account";
 import { FEED, SOCIAL_EXTRAS, umbraConfig } from "@/lib/config";
 import { MSGS_SEEN_EVENT, readMsgsSeen } from "@/lib/msg-seen";

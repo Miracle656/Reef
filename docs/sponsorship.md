@@ -39,7 +39,7 @@ storage. The differences are:
 - **Enoki** adds whatever your Enoki plan charges for sponsored transactions (check the Enoki portal for current pricing). Gas is paid from Enoki's pool.
 - **Self-run** has no per-transaction fee. ReeF pays the network gas from its own address balance, plus hosting it already pays for (the indexer). The real cost is ops: funding, monitoring and key custody.
 
-Measured on testnet (2026-11-13, protocol 142) by `pnpm --filter @umbra/indexer sponsor:smoke` for one
+Measured on testnet (2026-11-13, protocol 142) by `pnpm --filter @reef/indexer sponsor:smoke` for one
 `follow::create_follow_set` from a brand-new sender holding 0 SUI (net gas = computation + storage − rebate).
 The sponsor's address balance fell by exactly the sum (1.0000 → 0.9948 SUI):
 
@@ -62,10 +62,10 @@ The sponsor's address balance fell by exactly the sum (1.0000 → 0.9948 SUI):
 # 1. a sponsor key with SUI, in .env as SPONSOR_SECRET_KEY. The testnet faucet
 #    (https://faucet.sui.io) now pays straight into the address balance; SUI that
 #    arrives as coins needs moving across:
-pnpm --filter @umbra/indexer sponsor:fund        # show coin vs address balance
-pnpm --filter @umbra/indexer sponsor:fund 1      # move 1 SUI of coins into the address balance
+pnpm --filter @reef/indexer sponsor:fund        # show coin vs address balance
+pnpm --filter @reef/indexer sponsor:fund 1      # move 1 SUI of coins into the address balance
 # 2. optional: ENOKI_PRIVATE_API_KEY in .env to add the Enoki cases
-pnpm --filter @umbra/indexer sponsor:smoke
+pnpm --filter @reef/indexer sponsor:smoke
 ```
 
 Each case sends from a brand-new sender holding no SUI. Passkey senders use the

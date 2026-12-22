@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { earn, wallet } from "@umbra/core";
+import { earn, wallet } from "@reef/core";
 import { AppShell } from "./app-shell";
 import { CoinIcon } from "./coin-icon";
 import { Bone, FormSkeleton } from "./skeleton";

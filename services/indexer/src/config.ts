@@ -1,4 +1,4 @@
-import { testnetConfig, type UmbraConfig } from "@umbra/core";
+import { testnetConfig, type UmbraConfig } from "@reef/core";
 
 export interface IndexerEnv {
   umbra: UmbraConfig;
@@ -27,16 +27,18 @@ export interface IndexerEnv {
   walrusRenewIntervalMs: number;
 }
 
-function req(name: string): string {
-  const v = process.env[name];
-  if (!v) throw new Error(`Missing required env var: ${name}`);
-  return v;
+function req(name: string, ...fallbacks: string[]): string {
+  for (const n of [name, ...fallbacks]) {
+    const v = process.env[n];
+    if (v) return v;
+  }
+  throw new Error(`Missing required env var: ${name}`);
 }
 
 export function loadEnv(): IndexerEnv {
   return {
     umbra: {
-      ...testnetConfig(req("UMBRA_PACKAGE_ID"), req("UMBRA_REGISTRY_ID")),
+      ...testnetConfig(req("REEF_PACKAGE_ID", "UMBRA_PACKAGE_ID"), req("REEF_REGISTRY_ID", "UMBRA_REGISTRY_ID")),
       // Optional gRPC(-web) fullnode override. Must speak gRPC — Sui JSON-RPC
       // URLs (e.g. the old publicnode one) no longer work.
       ...(process.env.SUI_GRPC_URL ? { fullnodeUrl: process.env.SUI_GRPC_URL } : {}),

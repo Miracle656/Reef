@@ -1,5 +1,5 @@
 import { fetch as expoFetch } from "expo/fetch";
-import { createSuiClient } from "@umbra/core";
+import { createSuiClient } from "@reef/core";
 import { umbraConfig } from "./config";
 
 /**

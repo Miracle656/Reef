@@ -3,7 +3,7 @@
  * No on-chain write in Phase 1 — the `post_id` is stable so these could be
  * settled on-chain later (see CLAUDE.md D-2).
  */
-import { canonicalReactionBytes, canonicalReactionSessionBytes, REACTION_SESSION_MAX_MS, type SignedReaction } from "@umbra/core";
+import { canonicalReactionBytes, canonicalReactionSessionBytes, REACTION_SESSION_MAX_MS, type SignedReaction } from "@reef/core";
 import type { PrismaClient } from "@prisma/client";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { verifyPersonalMessageSignature } from "@mysten/sui/verify";

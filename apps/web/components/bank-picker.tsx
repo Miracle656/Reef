@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { cashout } from "@umbra/core";
+import { cashout } from "@reef/core";
 
 /** The banks most people here are paid into: one tap, no searching. */
 const POPULAR = ["100004", "100033", "090405", "090267", "058", "044"];

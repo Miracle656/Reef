@@ -2,13 +2,13 @@
 
 /**
  * Client side of cash-out: talks to ReeF's own `/api/cashout`, never to Linq.
- * The wallet signs one message to confirm who it is (see `@umbra/core`
+ * The wallet signs one message to confirm who it is (see `@reef/core`
  * `cashout`), so the server can tell whose orders these are without a login.
  */
 import { useCallback } from "react";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { useQuery } from "@tanstack/react-query";
-import { cashout } from "@umbra/core";
+import { cashout } from "@reef/core";
 import { SIGN_IN, WALLET_NETWORK } from "./config";
 import { forgetReceipts, saveReceipts } from "./kept-receipts";
 import { useWalletSignMessage } from "./wallet";

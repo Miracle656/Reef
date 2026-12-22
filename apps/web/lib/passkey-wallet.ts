@@ -9,7 +9,7 @@
  * else; "I already have a wallet" brings it back from the passkey.
  */
 import { useSyncExternalStore } from "react";
-import { passkey } from "@umbra/core";
+import { passkey } from "@reef/core";
 import { ReefPasskeyProvider } from "./passkey";
 
 const KEY = "reef:wallet:passkey";

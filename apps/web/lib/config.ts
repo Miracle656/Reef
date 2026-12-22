@@ -1,8 +1,8 @@
-import { parseSponsorMode, testnetConfig, wallet, type UmbraConfig } from "@umbra/core";
+import { parseSponsorMode, testnetConfig, wallet, type UmbraConfig } from "@reef/core";
 import { FEED, NETWORK, SOCIAL_EXTRAS, WALLET_ONLY } from "./mode";
 
-const PACKAGE_ID = process.env.NEXT_PUBLIC_UMBRA_PACKAGE_ID ?? "0x0";
-const REGISTRY_ID = process.env.NEXT_PUBLIC_UMBRA_REGISTRY_ID ?? "0x0";
+const PACKAGE_ID = process.env.NEXT_PUBLIC_REEF_PACKAGE_ID ?? process.env.NEXT_PUBLIC_UMBRA_PACKAGE_ID ?? "0x0";
+const REGISTRY_ID = process.env.NEXT_PUBLIC_REEF_REGISTRY_ID ?? process.env.NEXT_PUBLIC_UMBRA_REGISTRY_ID ?? "0x0";
 
 /**
  * The wallet's network, and what else this build shows beside the wallet.

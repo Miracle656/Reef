@@ -3,10 +3,10 @@
 /**
  * A cash-out's receipt: a paper slip that speaks naira, stamped with where the
  * money is. A paid one can be shared as a picture. The words come from
- * `@umbra/core` `cashout.receiptOf`, which the phone app uses too.
+ * `@reef/core` `cashout.receiptOf`, which the phone app uses too.
  */
 import { useEffect, useRef, useState } from "react";
-import { cashout, wallet } from "@umbra/core";
+import { cashout, wallet } from "@reef/core";
 import { canvasBlob, downloadPicture, drawSharePicture, pictureName, type PictureShape } from "@/lib/share-picture";
 import { ReefMark } from "./reef-mark";
 import { toast } from "./toaster";

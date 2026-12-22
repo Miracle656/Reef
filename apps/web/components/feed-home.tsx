@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { walrus } from "@umbra/core";
+import { walrus } from "@reef/core";
 import { useSocialAccount } from "@/lib/account";
 import { isConfigured, SOCIAL_API_URL, umbraConfig } from "@/lib/config";
 import { trpc } from "@/lib/trpc";

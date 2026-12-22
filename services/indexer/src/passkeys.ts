@@ -5,7 +5,7 @@
  */
 import { PasskeyPublicKey } from "@mysten/sui/keypairs/passkey";
 import { fromBase64, normalizeSuiAddress } from "@mysten/sui/utils";
-import { canonicalPasskeyRecordBytes, type SignedPasskeyRecord } from "@umbra/core";
+import { canonicalPasskeyRecordBytes, type SignedPasskeyRecord } from "@reef/core";
 import type { PrismaClient } from "@prisma/client";
 import { verifySignedBy } from "./signer";
 

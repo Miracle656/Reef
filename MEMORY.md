@@ -3,7 +3,7 @@
 > **ReeF** — a Sui-native decentralized social superapp (Farcaster/Base-app
 > equivalent where identity, social graph, content, payments and trading are
 > native Sui primitives). Mobile-first, Lagos-first: **walletless + gasless**.
-> Codename in code is still `umbra` (`@umbra/*` packages) — a full rename is pending.
+> Codename in code is still `umbra` (`@reef/*` packages) — a full rename is pending.
 > **Testnet only.** Repo: github.com/Miracle656/Reef.
 
 > ⚠️ Snapshot from 2026-06-23. Some of it is out of date; `README.md` has the current
@@ -18,7 +18,7 @@ _Last updated: 2026-06-23. Companion to `CLAUDE.md` (architecture + decisions D-
 | Area | State |
 |---|---|
 | Move contracts (`profile`/`post`/`follow`/`registry`) | ✅ published to testnet · 16 tests |
-| `@umbra/core` (client, bindings, Walrus, Enoki, DeepBook, schemas) | ✅ 12 tests |
+| `@reef/core` (client, bindings, Walrus, Enoki, DeepBook, schemas) | ✅ 12 tests |
 | `services/indexer` (tRPC + Prisma + Neon, Enoki sponsor, reactions, links, creator coins) | ✅ 3 tests · running on :3001 |
 | `apps/web` (Next 15) | ✅ feature-rich, `next build` clean · running on :3000 |
 | `apps/mobile` (Expo) | 🟡 scaffolded; parity pending → see `apps/mobile/CONTRIBUTING.md` + issue #1 |
@@ -50,9 +50,9 @@ packages/core/     shared: config, sui client, contract PTB builders, walrus, au
 packages/ui/       design tokens (palette, spacing, radius, shadow) + web theme.css
 services/indexer/  event poller → Postgres(Neon) via Prisma; tRPC AppRouter (feed/profile/post/graph/reactions/likeState/creatorCoins/linkWallet); Enoki /sponsor; SuiNS mint stub
 apps/web/          Next 15 App Router + dapp-kit + Enoki + react-query + tRPC client + lightweight-charts
-apps/mobile/       Expo + Expo Router + NativeWind (shares @umbra/core) — parity pending
+apps/mobile/       Expo + Expo Router + NativeWind (shares @reef/core) — parity pending
 ```
-Key: durable state on-chain (profiles/posts/follows); high-frequency low-value (likes) off-chain via the indexer. `@umbra/core` split into client-safe `@umbra/core` vs server-only `@umbra/core/server` (Enoki private key).
+Key: durable state on-chain (profiles/posts/follows); high-frequency low-value (likes) off-chain via the indexer. `@reef/core` split into client-safe `@reef/core` vs server-only `@reef/core/server` (Enoki private key).
 
 ---
 
@@ -84,8 +84,8 @@ Key: durable state on-chain (profiles/posts/follows); high-frequency low-value (
 ```bash
 pnpm install
 pnpm move:test                         # 16 Move tests
-pnpm --filter @umbra/core test         # 12 core tests
-pnpm --filter @umbra/indexer dev       # tRPC API + sponsor + poller (needs DATABASE_URL, ENOKI_PRIVATE_API_KEY)
+pnpm --filter @reef/core test         # 12 core tests
+pnpm --filter @reef/indexer dev       # tRPC API + sponsor + poller (needs DATABASE_URL, ENOKI_PRIVATE_API_KEY)
 pnpm --filter web dev                  # web on :3000
 pnpm --filter mobile start             # Expo
 ```

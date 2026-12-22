@@ -1,6 +1,6 @@
 /**
  * Create a permissionless DeepBook v3 pool: SULTAN / DEEP (testnet).
- * Lives in @umbra/core so bare imports (@mysten/sui, @mysten/deepbook-v3) resolve.
+ * Lives in @reef/core so bare imports (@mysten/sui, @mysten/deepbook-v3) resolve.
  *
  *   wsl ... sui keytool export ... > packages/core/scripts/.signer.json
  *   (from services/indexer) pnpm exec tsx ../../packages/core/scripts/create-pool.mts

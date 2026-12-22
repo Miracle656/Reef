@@ -19,7 +19,7 @@ import {
   type ReactNode,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { canonicalStatusBytes, canonicalStatusDeleteBytes, walrus } from "@umbra/core";
+import { canonicalStatusBytes, canonicalStatusDeleteBytes, walrus } from "@reef/core";
 import { SuiGraphQLClient } from "@mysten/sui/graphql";
 import { useSocialAccount } from "@/lib/account";
 import { umbraConfig } from "@/lib/config";

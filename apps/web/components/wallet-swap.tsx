@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { swap, wallet } from "@umbra/core";
+import { swap, wallet } from "@reef/core";
 import { swapErrorMessage, swapMarket, useSwapRules, useWalletSwap, type PreparedSwap, type SwapEstimate } from "@/lib/wallet-swap";
 import { CoinIcon } from "./coin-icon";
 import { WalletDone } from "./wallet-done";

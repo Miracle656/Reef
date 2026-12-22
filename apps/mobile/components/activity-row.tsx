@@ -1,7 +1,7 @@
 import { Linking, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { cashout, wallet, type activity } from "@umbra/core";
+import { cashout, wallet, type activity } from "@reef/core";
 import { useAuth } from "@/lib/auth";
 import { walletConfig } from "@/lib/config";
 import { useKeptReceipts } from "@/lib/kept-receipts";

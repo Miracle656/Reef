@@ -1,12 +1,12 @@
 /**
  * A cash-out's receipt on the phone: a paper slip that speaks naira, stamped
  * with where the money is. A paid one can be shared as a picture. The words
- * come from `@umbra/core` `cashout.receiptOf`, the same as the web wallet's.
+ * come from `@reef/core` `cashout.receiptOf`, the same as the web wallet's.
  */
 import { useState } from "react";
 import { Linking, Text, View } from "react-native";
 import Svg, { Line as SvgLine, Path } from "react-native-svg";
-import { cashout, wallet } from "@umbra/core";
+import { cashout, wallet } from "@reef/core";
 import { walletConfig } from "@/lib/config";
 import type { WalletTheme } from "@/lib/wallet-theme";
 import { ReefMark, SharePicture } from "./share-picture";

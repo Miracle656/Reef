@@ -14,10 +14,10 @@
  * The social side runs on Sui testnet whatever network the wallet is on.
  */
 import type { Hono } from "hono";
-import { testnetConfig } from "@umbra/core";
-import type { IndexerEnv } from "@umbra/indexer/config";
-import { pollOnce } from "@umbra/indexer/poller";
-import { createServer } from "@umbra/indexer/server";
+import { testnetConfig } from "@reef/core";
+import type { IndexerEnv } from "@reef/indexer/config";
+import { pollOnce } from "@reef/indexer/poller";
+import { createServer } from "@reef/indexer/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,8 +26,8 @@ export const maxDuration = 60;
 const BASE = "/api/social";
 
 function readEnv(): IndexerEnv | null {
-  const packageId = process.env.UMBRA_PACKAGE_ID ?? process.env.NEXT_PUBLIC_UMBRA_PACKAGE_ID;
-  const registryId = process.env.UMBRA_REGISTRY_ID ?? process.env.NEXT_PUBLIC_UMBRA_REGISTRY_ID;
+  const packageId = process.env.REEF_PACKAGE_ID ?? process.env.UMBRA_PACKAGE_ID ?? process.env.NEXT_PUBLIC_REEF_PACKAGE_ID ?? process.env.NEXT_PUBLIC_UMBRA_PACKAGE_ID;
+  const registryId = process.env.REEF_REGISTRY_ID ?? process.env.UMBRA_REGISTRY_ID ?? process.env.NEXT_PUBLIC_REEF_REGISTRY_ID ?? process.env.NEXT_PUBLIC_UMBRA_REGISTRY_ID;
   const databaseUrl = process.env.DATABASE_URL;
   if (!packageId || !registryId || !databaseUrl) return null;
   return {

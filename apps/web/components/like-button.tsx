@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Post, ReactionMessage } from "@umbra/core";
+import type { Post, ReactionMessage } from "@reef/core";
 import { useSocialAccount } from "@/lib/account";
 import { useSignReaction } from "@/lib/gasless";
 import { trpc } from "@/lib/trpc";

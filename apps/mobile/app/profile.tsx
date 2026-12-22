@@ -7,7 +7,7 @@ import { useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
-import { wallet } from "@umbra/core";
+import { wallet } from "@reef/core";
 import { useAuth } from "@/lib/auth";
 import { FEED, walletConfig } from "@/lib/config";
 import { trpc } from "@/lib/trpc";

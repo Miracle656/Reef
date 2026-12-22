@@ -2,7 +2,7 @@
 
 import { useSocialAccount } from "@/lib/account";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { buildFollowTx, buildUnfollowTx } from "@umbra/core";
+import { buildFollowTx, buildUnfollowTx } from "@reef/core";
 import { umbraConfig } from "@/lib/config";
 import { useGasless } from "@/lib/gasless";
 import { getFollowSetId } from "@/lib/objects";

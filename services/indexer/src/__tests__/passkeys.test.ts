@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { toBase64 } from "@mysten/sui/utils";
-import { addressAliasesId, canonicalPasskeyRecordBytes, type PasskeyRecordMessage } from "@umbra/core";
+import { addressAliasesId, canonicalPasskeyRecordBytes, type PasskeyRecordMessage } from "@reef/core";
 import { softwarePasskey } from "../dev/software-passkey";
 import { checkPasskeyRecord } from "../passkeys";
 import { makeVerifySignedBy } from "../signer";

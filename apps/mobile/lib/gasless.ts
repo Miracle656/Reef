@@ -12,7 +12,7 @@ import {
   REACTION_SESSION_MAX_MS,
   type ReactionMessage,
   type SignedReaction,
-} from "@umbra/core";
+} from "@reef/core";
 import { INDEXER_URL, NETWORK, SPONSOR_API_URL, SPONSOR_MODE, WALLET_ONLY, umbraConfig } from "./config";
 import { enokiFlow } from "./enoki";
 import { useAuth } from "./auth";
