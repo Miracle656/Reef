@@ -17,6 +17,7 @@ import { WalletActionBody } from "@/components/wallet-action";
 import { WalletDoneContext, takeJustNow } from "@/components/wallet-done";
 import { Sheet, Spark, Waves, useSuiDay } from "@/components/wallet-home";
 import { useCashoutInfo } from "@/lib/cashout";
+import { useOnrampInfo } from "@/lib/onramp";
 import { useTheme } from "@/lib/theme";
 import { walletConfig } from "@/lib/config";
 import { useUsdPrices, useWalletBalances, useWalletOwner } from "@/lib/wallet";
@@ -100,6 +101,7 @@ export default function WalletPage() {
   const balances = useWalletBalances(address);
   const prices = useUsdPrices();
   const cashoutInfo = useCashoutInfo(address);
+  const onrampInfo = useOnrampInfo(address);
   const suiDay = useSuiDay(Boolean(address));
   // Hooks run on every render, so the count-up is asked before any early return.
   const total = balances.data && walletConfig ? wallet.walletValue(balances.data, prices.data).total : null;
@@ -385,6 +387,24 @@ export default function WalletPage() {
             </button>
           ) : null}
         </div>
+
+        {/* ---- add money: naira by bank transfer, shown only where it is switched on ---- */}
+        {onrampInfo.data?.available ? (
+          <Link
+            href={`/wallet/add${viewOnly ? window.location.search : ""}`}
+            className="reef-rise wtile lift flex items-center justify-between gap-4 rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-4"
+            style={rise(3)}
+          >
+            <span className="block">
+              <span className="block font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">Add money</span>
+              <span className="mt-1.5 block text-[20px] font-black leading-tight tracking-tight">Top up from your bank</span>
+              <span className="mt-1 block text-xs text-ink-soft">Pay naira by bank transfer. Dollars land in this wallet.</span>
+            </span>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent text-on-accent">
+              <ArrowRight />
+            </span>
+          </Link>
+        ) : null}
 
         {/* ---- earn: lend the dollars out (mainnet only) ---- */}
         {walletConfig.network === "mainnet" ? (

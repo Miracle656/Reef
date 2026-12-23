@@ -9,6 +9,7 @@ import { AppShell } from "@/components/app-shell";
 import { PasskeySignIn } from "@/components/passkey-sign-in";
 import { Button, Card } from "@/components/ui";
 import { forgetCashoutSessions } from "@/lib/cashout";
+import { forgetOnrampSessions } from "@/lib/onramp";
 import { FEED, walletConfig } from "@/lib/config";
 import { forgetReactionSessions } from "@/lib/gasless";
 import { trpc } from "@/lib/trpc";
@@ -253,6 +254,7 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
                 onClick={() => {
                   passkeyWallet.forget();
                   forgetCashoutSessions();
+                  forgetOnrampSessions();
                   forgetReactionSessions();
                   router.replace("/");
                 }}

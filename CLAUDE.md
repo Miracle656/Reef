@@ -369,6 +369,15 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
   - `CashoutOrder` gained `paidAtMs`; the server adds the column itself to a table made earlier.
   - Checked: the web screens in Chrome with a software passkey and stand-in history. **The phone screens have not run on a phone**, and the phone needs a new build (two native modules, version 0.4.0).
   - Not done: a public page to verify a shared receipt; the bank's session ID (Linq's answers don't carry one).
+- **D-26** (2026-12-23) **Add money: naira by bank transfer becomes USDC in the wallet, through Linq's onramp, without custody.** Linq opened its B2B onramp to Sui (`POST /b2b/onramp` with `"coin": { "sui": true }`). The person transfers naira to a bank account Linq issues for that one order; Linq delivers USDC straight to the wallet. ReeF holds neither. Mainnet only, no sandbox.
+  - **Same shape as cash-out (D-14):** rules in `createOnrampService` (`packages/core/src/onramp`, exported from `@umbra/core/server`), a thin route at `/api/onramp`, the screen at `/wallet/add`. Auth is a 30-minute session the wallet signs (`onramp.canonicalOnrampSessionBytes`); a cash-out session does not work here and the reverse.
+  - **Linq must know who pays.** A customer is made once per wallet (name, email, phone), then a one-time NIN check. **ReeF keeps none of it:** the `OnrampCustomer` table holds the wallet, Linq's reference (the wallet's address) and whether the check passed. The NIN is never stored, logged or returned, request bodies are never logged, and anything logged has runs of 7+ digits removed. A NIN is sent once: after a lost answer the status is asked by reference, never the NIN again.
+  - **Dollars go only to the wallet that signed**, always as the full `0x` + 64 hex address (Linq loses the money on a short or EVM address). The client cannot name another address.
+  - **Linq's answers are checked** before bank details are shown: the same dollars that were asked for, a 10-digit account number, naira within 5% of amount x rate plus a sane fee, a deadline still ahead. `/onramprate` is passed straight through as `rate`.
+  - **Order ids are chosen by the client** and kept in our table, so a retry returns the same order (Linq's onramp is not idempotent, so a create is never resent). 3 orders per 10 minutes, 10 a day; $1 to $500 by default (Linq's cap is $1000); 3 NIN checks an hour per wallet.
+  - **Status is polled** (Linq's one webhook URL for this key belongs to another project). Forward only; `delivered` is final; unpaid 15 minutes past its deadline reads `expired`.
+  - **Errors are told by name, not `instanceof`:** Next bundles each route separately, so the same error class can exist twice in one server (found in rehearsal: a refused NIN came back as a 502).
+  - **Off by default.** Nothing happens and no table is made until `ONRAMP_MODE=live|mock` is set. `mock` is a rehearsal with made-up bank details; on mainnet it needs `ONRAMP_ALLOWED_OWNERS`. `ONRAMP_ADOPT_EXISTING=1` lets a wallet take over a Linq customer its email already belongs to (the key is shared with another project); off by default, since it ties a wallet to an identity it did not prove.
 
 ## TODO
 
@@ -396,6 +405,8 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
 - [ ] Mini apps next: run a real transaction through one on mainnet, the ATLANTIS registry as the list, sponsored transactions, the phone app as a host.
 - [ ] A backup passkey for the mainnet wallet (`address_alias`), so a lost passkey isn't lost money.
 - [x] Naira cash-out (D-14): Linq client, rules, order table, API routes and the Cash out screen in `/wallet`, with a rehearsal mode. Off until `LINQ_API_KEY` or `CASHOUT_MODE=mock` is set.
+- [x] Add money (D-26): Linq onramp client, rules, two tables, `/api/onramp` and the `/wallet/add` screen, with a rehearsal mode. Off until `ONRAMP_MODE` is set.
+- [ ] Add money go-live: owner approves the two production tables, sets `ONRAMP_MODE=live` in Vercel, then one small real order from their own wallet (real NIN, real transfer). Then the phone screen.
 - [ ] Cash-out go-live: rehearse on production with your own wallet (`CASHOUT_MODE=mock` + `CASHOUT_MOCK_ALLOWED_OWNERS`), get the Linq key (register the webhook URL at signup), confirm Linq detects address-balance (gasless) deposits, get the full bank list (`nigerian-banks.json`; only the 15 banks in Linq's guide are listed), then one small real cash-out.
 - [ ] Wallet on mobile (passkeys there need the app's own domain association, #9).
 - [x] Walrus blob ownership + renewal job (`services/indexer/src/walrus-renew.ts`; uploads `send_object_to` the blob owner, job calls `system::extend_blob`). Needs `WALRUS_RENEWER_SECRET_KEY` + `*_WALRUS_BLOB_OWNER` set in prod.

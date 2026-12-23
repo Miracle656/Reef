@@ -36,6 +36,7 @@ export * as passkey from "./passkey/index";
 // naira cash-out: signed request shapes, banks, status + amount helpers
 // (the half that talks to Linq is server-only: `@umbra/core/server`)
 export * as cashout from "./cashout/index";
+export * as onramp from "./onramp/index";
 
 // apps: the directory of Sui apps and signed reviews (the half that stores them is server-only)
 export * as apps from "./apps/index";

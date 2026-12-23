@@ -159,6 +159,45 @@ model CashoutOrder {
   @@index([owner, createdAtMs])
 }
 
+/// Add money through Linq's onramp: one row per wallet that has given the
+/// provider its details. NO personal details are kept here (no name, email,
+/// phone or NIN): only the provider's reference and whether the identity check
+/// passed. Written by the web app's server routes with plain SQL
+/// (`@umbra/core/server` `onramp/store`). Declared here so `prisma db push` keeps it.
+model OnrampCustomer {
+  owner       String  @id // wallet address
+  network     String
+  customerRef String // the provider's reference for this person; usually the wallet address
+  verified    Boolean
+  createdAtMs BigInt
+  updatedAtMs BigInt
+}
+
+/// One row per "add money" order: the bank account to pay (the provider's, for
+/// that order only) and where the order is.
+model OnrampOrder {
+  id            String @id // chosen by the client (uuid)
+  owner         String // wallet address the dollars are delivered to
+  network       String
+  customerRef   String
+  linqOrderId   String @unique
+  amountStable  BigInt // dollars to arrive, in USDC base units
+  amountNgn     String // naira to transfer, e.g. "15250.00"
+  feeNgn        String
+  rate          String // naira per dollar, locked when the order was made
+  bankName      String
+  accountNumber String
+  accountName   String
+  status        String // awaiting_payment | processing | delivered | failed | expired
+  linqStatus    String // Linq's own status text, as last seen
+  createdAtMs   BigInt
+  expiresAtMs   BigInt
+  updatedAtMs   BigInt
+  refreshedAtMs BigInt
+
+  @@index([owner, createdAtMs])
+}
+
 /// A shop: a page with a name and a price list, as its owner's wallet last signed
 /// it. Read and written by the web app's server routes with plain SQL
 /// (`@umbra/core/server` `shop/store`), never by the indexer. Declared here so
