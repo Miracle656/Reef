@@ -1,7 +1,7 @@
 /**
  * SERVER-ONLY. Client for Linq's B2B offramp API (dollars on Sui -> naira in a
  * Nigerian bank account). It holds the API key, so it is exported through
- * `@umbra/core/server` and must never reach an app bundle.
+ * `@reef/core/server` and must never reach an app bundle.
  *
  * Linq runs on mainnet only and has no sandbox: every order made through this
  * client is real.

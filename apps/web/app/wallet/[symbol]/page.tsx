@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { wallet } from "@umbra/core";
+import { wallet } from "@reef/core";
 import { AppShell } from "@/components/app-shell";
 import { CoinIcon } from "@/components/coin-icon";
 import { ChartSkeleton, PageSkeleton } from "@/components/skeleton";

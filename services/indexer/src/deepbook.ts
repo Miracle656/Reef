@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { testnetCoins, testnetPools, type DeepBookCompatibleClient } from "@mysten/deepbook-v3";
-import { createSuiClient, deepbook } from "@umbra/core";
+import { createSuiClient, deepbook } from "@reef/core";
 import type { IndexerEnv } from "./config";
 
 /**

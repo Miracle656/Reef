@@ -4,7 +4,7 @@
  *
  * This file is the client-safe half: the request shapes the apps sign and send
  * to ReeF's own server, the bank list, and status/amount helpers. The half that
- * holds the Linq API key lives in `@umbra/core/server` (`./linq`, `./service`).
+ * holds the Linq API key lives in `@reef/core/server` (`./linq`, `./service`).
  *
  * The flow never takes custody. ReeF's server asks Linq for an order, which
  * comes back with a one-time deposit address; the user's wallet then sends the

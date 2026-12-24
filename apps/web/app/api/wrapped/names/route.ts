@@ -3,7 +3,7 @@
  * (e.g. "@deepbook/core"). Packages it doesn't know are left out. For Sui Wrapped's "top apps".
  */
 import { isValidSuiAddress } from "@mysten/sui/utils";
-import { wrapped } from "@umbra/core";
+import { wrapped } from "@reef/core";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePathname, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
-import { palette } from "@umbra/ui";
+import { palette } from "@reef/ui";
 import { useAuth } from "@/lib/auth";
 import { trpc } from "@/lib/trpc";
 import { WALLET_ONLY, imgUrl } from "@/lib/config";

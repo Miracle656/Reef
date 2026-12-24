@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { walrus } from "@umbra/core";
+import { walrus } from "@reef/core";
 import { INDEXER_URL, umbraConfig } from "@/lib/config";
 import type { UploadResult } from "./messaging";
 

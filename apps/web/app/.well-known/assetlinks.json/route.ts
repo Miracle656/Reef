@@ -7,7 +7,7 @@
  *   MOBILE_ANDROID_SHA256   the signing certificate's SHA-256 fingerprint(s),
  *                           comma-separated, as `eas credentials` prints them
  *                           (AA:BB:…). Not a secret: it is public in every APK.
- *   MOBILE_ANDROID_PACKAGE  the app's package name (default app.umbra.mobile)
+ *   MOBILE_ANDROID_PACKAGE  the app's package name (default app.reef.mobile)
  * With no fingerprint set the list is empty and Android refuses the app, which
  * is the safe answer.
  */
@@ -24,7 +24,7 @@ export function GET() {
     ? [
         {
           relation: ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"],
-          target: { namespace: "android_app", package_name: process.env.MOBILE_ANDROID_PACKAGE?.trim() || "app.umbra.mobile", sha256_cert_fingerprints: fingerprints },
+          target: { namespace: "android_app", package_name: process.env.MOBILE_ANDROID_PACKAGE?.trim() || "app.reef.mobile", sha256_cert_fingerprints: fingerprints },
         },
       ]
     : [];

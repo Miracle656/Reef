@@ -5,8 +5,8 @@
  * any ReeF secret: every key is made fresh in memory and gas comes from a
  * public faucet.
  *
- *   pnpm --filter @umbra/indexer pq:rehearsal             # devnet, gas from its faucet
- *   PQ_NETWORK=testnet SPONSOR_SECRET_KEY=suiprivkey1… pnpm --filter @umbra/indexer pq:rehearsal
+ *   pnpm --filter @reef/indexer pq:rehearsal             # devnet, gas from its faucet
+ *   PQ_NETWORK=testnet SPONSOR_SECRET_KEY=suiprivkey1… pnpm --filter @reef/indexer pq:rehearsal
  *
  * Testnet's faucet turns scripts away, so a testnet run needs a throwaway key
  * that was funded by hand at faucet.sui.io. Devnet runs the same rules.
@@ -38,7 +38,7 @@ import { MultiSigPublicKey } from "@mysten/sui/multisig";
 import { Transaction } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
 import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
-import { buildAddAliasTx, buildEnableAliasesTx, buildRemoveAliasTx, canSignFor, createSuiClient, fullnodeUrl, readAliasState } from "@umbra/core";
+import { buildAddAliasTx, buildEnableAliasesTx, buildRemoveAliasTx, canSignFor, createSuiClient, fullnodeUrl, readAliasState } from "@reef/core";
 import { softwarePasskey } from "../src/dev/software-passkey";
 
 const network = process.env.PQ_NETWORK === "testnet" ? "testnet" : "devnet";

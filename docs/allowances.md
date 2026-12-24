@@ -30,7 +30,7 @@ approval sheet would have shown nothing leaving.
 
 ## Proven on devnet (2026-12-09, protocol 146)
 
-`pnpm --filter @umbra/indexer allowance:smoke`: throwaway keys, the funder is a
+`pnpm --filter @reef/indexer allowance:smoke`: throwaway keys, the funder is a
 software passkey, a faucet-funded key pays the funder's gas.
 
 | Step | Result |

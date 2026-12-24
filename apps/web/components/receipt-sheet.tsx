@@ -6,7 +6,7 @@
  */
 import { useCallback, useState } from "react";
 import { createPortal } from "react-dom";
-import { cashout, wallet, type activity } from "@umbra/core";
+import { cashout, wallet, type activity } from "@reef/core";
 import { useCashoutApi } from "@/lib/cashout";
 import { useKeptReceipts } from "@/lib/kept-receipts";
 import { useWalletExecute } from "@/lib/wallet";

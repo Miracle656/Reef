@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { payRequest, shop, wallet } from "@umbra/core";
+import { payRequest, shop, wallet } from "@reef/core";
 import { walletConfig } from "@/lib/config";
 import { ShopApiError, orderAction, useMyShop, useSales, useSaveShop, type ShopDraft } from "@/lib/shop";
 import { sendErrorMessage, useWalletOwner, useWalletSend, type PreparedSend } from "@/lib/wallet";

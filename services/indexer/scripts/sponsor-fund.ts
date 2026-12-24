@@ -2,13 +2,13 @@
  * Self-run sponsor (#11): move SUI from the sponsor key's coins into its
  * **address balance**, which is what pays gas when payment = [].
  *
- *   pnpm --filter @umbra/indexer sponsor:fund        # print balances only
- *   pnpm --filter @umbra/indexer sponsor:fund 5      # move 5 SUI into the address balance
+ *   pnpm --filter @reef/indexer sponsor:fund        # print balances only
+ *   pnpm --filter @reef/indexer sponsor:fund 5      # move 5 SUI into the address balance
  *
  * Needs SPONSOR_SECRET_KEY. Top the key up first (testnet: https://faucet.sui.io).
  */
 import process from "node:process";
-import { createSuiClient, testnetConfig } from "@umbra/core";
+import { createSuiClient, testnetConfig } from "@reef/core";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Transaction } from "@mysten/sui/transactions";
 

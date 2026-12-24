@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
 import { useQueryClient } from "@tanstack/react-query";
 import { fromBase64, toBase64 } from "@mysten/sui/utils";
-import { apps, passkey } from "@umbra/core";
+import { apps, passkey } from "@reef/core";
 import { useAuth } from "@/lib/auth";
 import { walletConfig } from "@/lib/config";
 import { deliverScript, injectedScript, newBridgeToken, pageOrigin, parseRequest, readConnected, writeConnected, PROTOCOL } from "@/lib/dapp-browser";

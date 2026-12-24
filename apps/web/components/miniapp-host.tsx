@@ -24,7 +24,7 @@ import { useRouter } from "next/navigation";
 import { Transaction } from "@mysten/sui/transactions";
 import { fromBase64, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 import { useQueryClient } from "@tanstack/react-query";
-import { apps, createSuiClient, passkey, wallet } from "@umbra/core";
+import { apps, createSuiClient, passkey, wallet } from "@reef/core";
 import { WALLET_NETWORK } from "@/lib/config";
 import { MINIAPP_PROTOCOL, type MiniApp, type MiniAppNetwork } from "@/lib/miniapp";
 import { usePasskeyWallet, walletPasskeyProvider } from "@/lib/passkey-wallet";

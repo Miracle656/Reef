@@ -4,12 +4,12 @@
  * holds, to confirm the gasless path still applies (gas price 0, success).
  * It never signs or executes anything, so it is safe to point at any address.
  *
- *   pnpm --filter @umbra/indexer wallet:probe testnet 0xYOUR_ADDRESS
- *   pnpm --filter @umbra/indexer wallet:probe mainnet 0xYOUR_ADDRESS
+ *   pnpm --filter @reef/indexer wallet:probe testnet 0xYOUR_ADDRESS
+ *   pnpm --filter @reef/indexer wallet:probe mainnet 0xYOUR_ADDRESS
  */
 import process from "node:process";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
-import { createSuiClient, wallet } from "@umbra/core";
+import { createSuiClient, wallet } from "@reef/core";
 
 function usage(problem?: string): never {
   if (problem) console.error(problem);

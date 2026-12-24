@@ -41,7 +41,7 @@ import type {
   UploadResult,
 } from "./messaging";
 import { trpc } from "@/lib/trpc";
-import { walrus } from "@umbra/core";
+import { walrus } from "@reef/core";
 import { umbraConfig } from "@/lib/config";
 
 // ── message envelope (ReeF's rich model, E2EE inside the SDK `text`) ──────────

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { payRequest, wallet } from "@umbra/core";
+import { payRequest, wallet } from "@reef/core";
 import { walletConfig } from "@/lib/config";
 
 /**

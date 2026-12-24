@@ -1,4 +1,4 @@
-/** @umbra/core/server — SERVER-ONLY exports (hold the Enoki private key). */
+/** @reef/core/server — SERVER-ONLY exports (hold the Enoki private key). */
 export * from "./auth/enoki-server";
 export * from "./auth/self-sponsor";
 // SUI's dollar price from the on-chain order book (pulls in the DeepBook SDK; served by the web app's /api/prices)

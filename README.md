@@ -13,9 +13,9 @@
   <a href="CLAUDE.md">Architecture and decisions</a>
 </p>
 
-> ReeF was first called ATLANTIS (a dApp discovery project), and the codename in the code is
-> still **`umbra`**: the `@umbra/*` packages, env vars like `UMBRA_PACKAGE_ID`, and the mobile
-> bundle id. The rename isn't finished, so the commands below use the `umbra` names.
+> ReeF was first called ATLANTIS (a dApp discovery project), then codenamed `umbra` in code.
+> Packages are now `@reef/*`, env vars are `REEF_*` (the old `UMBRA_*` names are still read as a
+> fallback), and the mobile bundle id is `app.reef.mobile`.
 
 ## The problem
 
@@ -171,9 +171,9 @@ The sample app is one HTML file: [`apps/web/public/miniapp/hello.html`](apps/web
 These read from the live networks and move nothing:
 
 ```bash
-pnpm --filter @umbra/indexer wallet:probe mainnet <address>   # balances, and that a dollar send is gasless
-pnpm --filter @umbra/indexer passkey:probe mainnet            # a node accepts the app's passkey signatures
-pnpm --filter @umbra/indexer swap:probe <address> <amount>    # simulates the app's exact swap
+pnpm --filter @reef/indexer wallet:probe mainnet <address>   # balances, and that a dollar send is gasless
+pnpm --filter @reef/indexer passkey:probe mainnet            # a node accepts the app's passkey signatures
+pnpm --filter @reef/indexer swap:probe <address> <amount>    # simulates the app's exact swap
 ```
 
 ## What is and isn't proven
@@ -222,8 +222,8 @@ pnpm move:build
 pnpm move:test
 
 # tests and types
-pnpm --filter @umbra/core test
-pnpm --filter @umbra/indexer test
+pnpm --filter @reef/core test
+pnpm --filter @reef/indexer test
 pnpm typecheck
 
 # the web app, on :3000
@@ -239,7 +239,7 @@ Copy `.env.example` to `apps/web/.env.local` and fill it in. What matters most:
 |---|---|
 | `NEXT_PUBLIC_SUI_NETWORK` | `mainnet` or `testnet`: the network the wallet runs on. |
 | `NEXT_PUBLIC_PASSKEY_RP_ID` | The web address passkeys are tied to. Must be set on purpose on mainnet, because a passkey is tied to it for good. |
-| `NEXT_PUBLIC_UMBRA_PACKAGE_ID`, `NEXT_PUBLIC_UMBRA_REGISTRY_ID` | The feed's contracts on testnet. |
+| `NEXT_PUBLIC_REEF_PACKAGE_ID`, `NEXT_PUBLIC_REEF_REGISTRY_ID` | The feed's contracts on testnet. |
 | `DATABASE_URL` | Postgres, for the feed, reviews and cash-out orders. |
 | `ENOKI_PRIVATE_API_KEY` or `SPONSOR_SECRET_KEY` | The feed's gas sponsor. Server only. Without one the feed is read-only, and says so. |
 | `LINQ_API_KEY` | Cash-out. Server only. `CASHOUT_MODE=mock` runs a rehearsal without it. |

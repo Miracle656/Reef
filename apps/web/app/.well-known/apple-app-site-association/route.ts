@@ -2,7 +2,7 @@
  * GET /.well-known/apple-app-site-association: this web address vouching for
  * the ReeF iOS app, so iOS lets the app use the passkeys made here.
  *
- *   MOBILE_IOS_APP_ID   "<Apple Team ID>.<bundle id>", e.g. ABCDE12345.app.umbra.mobile
+ *   MOBILE_IOS_APP_ID   "<Apple Team ID>.<bundle id>", e.g. ABCDE12345.app.reef.mobile
  *                       (several, comma-separated). Not a secret.
  * With none set the list is empty and iOS refuses the app.
  */

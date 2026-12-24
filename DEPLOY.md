@@ -23,8 +23,8 @@ It's a pnpm-workspace package, so build/run from the **repo root**.
 | Var | Required | Notes |
 |---|---|---|
 | `DATABASE_URL` | ✅ | Postgres connection string |
-| `UMBRA_PACKAGE_ID` | ✅ | from `packages/move/deployments/testnet.json` |
-| `UMBRA_REGISTRY_ID` | ✅ | same file |
+| `REEF_PACKAGE_ID` | ✅ | from `packages/move/deployments/testnet.json` |
+| `REEF_REGISTRY_ID` | ✅ | same file |
 | `ENOKI_PRIVATE_API_KEY` | for gasless | **server-only** Enoki private key (sponsor). Omit → sponsor disabled |
 | `SUINS_PARENT_NAME` | optional | e.g. `umbra.sui`; omit → subname minting disabled |
 | `DUSDC_FAUCET_SECRET_KEY` | for Predict | **server-only** bech32 `suiprivkey…` of a key funded with **SUI (gas) + dUSDC**. Drips dUSDC to new zkLogin users so Predict mints don't abort. Omit → faucet returns 503 |
@@ -42,10 +42,10 @@ It's a pnpm-workspace package, so build/run from the **repo root**.
 # package.json is intentionally not committed, so the lockfile can be ahead of it.
 pnpm install --no-frozen-lockfile
 # generate client + apply schema to the DB (first deploy / migrations)
-pnpm --filter @umbra/indexer db:generate
-pnpm --filter @umbra/indexer exec prisma migrate deploy   # or: db:push for a fresh DB
+pnpm --filter @reef/indexer db:generate
+pnpm --filter @reef/indexer exec prisma migrate deploy   # or: db:push for a fresh DB
 # start (server + poller)
-pnpm --filter @umbra/indexer start
+pnpm --filter @reef/indexer start
 ```
 CORS is already open (`app.use("*", cors())`), so the Vercel origin can call it.
 
@@ -58,7 +58,7 @@ CORS is already open (`app.use("*", cors())`), so the Vercel origin can call it.
 3. **Environment Variables** (see `apps/web/.env.example` — all are `NEXT_PUBLIC_*`, safe to expose):
    - `NEXT_PUBLIC_SUI_NETWORK` = `testnet` (the full app, on test money) or `mainnet` (the wallet alone: feed, trade, predict, messages and the rest are hidden and their pages redirect to `/wallet`). On mainnet people sign in with a passkey, so no Enoki or Google setup is needed there.
    - `NEXT_PUBLIC_PASSKEY_RP_ID` = the web address wallets belong to, e.g. `reef.app`. **Required on mainnet**: until it is set, nobody can make a wallet ("Wallets open soon"). A passkey only ever works on this address and its subdomains, so every wallet is tied to it for good. If you plan to use your own domain, set that up first and use it here; a wallet made on the `vercel.app` address stays on the `vercel.app` address.
-   - `NEXT_PUBLIC_UMBRA_PACKAGE_ID`, `NEXT_PUBLIC_UMBRA_REGISTRY_ID`
+   - `NEXT_PUBLIC_REEF_PACKAGE_ID`, `NEXT_PUBLIC_REEF_REGISTRY_ID`
    - `NEXT_PUBLIC_ENOKI_PUBLIC_API_KEY`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`
    - `NEXT_PUBLIC_INDEXER_URL` = the indexer URL from step 1
    - `NEXT_PUBLIC_SPONSOR_API_URL` = `<indexer URL>/sponsor`
@@ -92,7 +92,7 @@ These variables are **server-side**: set them in Vercel **without** a `NEXT_PUBL
 3. Remove `CASHOUT_MODE` and the two `CASHOUT_MOCK_*` variables, set `LINQ_API_KEY` and `LINQ_WEBHOOK_SECRET`, redeploy.
 4. Do one small real cash-out yourself before telling anyone. In particular confirm Linq sees the deposit: the wallet pays with a gasless transfer, which lands in the deposit address's **address balance**, not as a separate coin object.
 
-Limits built in: every request is proven to come from the wallet that owns the order (the wallet signs once and that confirmation lasts 30 minutes); 3 new orders per 10 minutes and 20 per day per wallet (Linq allows our whole key 10 a minute); `$1` to `$500` per order by default. Check a deployment in rehearsal mode with `pnpm --filter @umbra/indexer cashout:smoke https://<your domain> <LINQ_WEBHOOK_SECRET>`; it refuses to run against a live one.
+Limits built in: every request is proven to come from the wallet that owns the order (the wallet signs once and that confirmation lasts 30 minutes); 3 new orders per 10 minutes and 20 per day per wallet (Linq allows our whole key 10 a minute); `$1` to `$500` per order by default. Check a deployment in rehearsal mode with `pnpm --filter @reef/indexer cashout:smoke https://<your domain> <LINQ_WEBHOOK_SECRET>`; it refuses to run against a live one.
 
 ### After deploy — whitelist the domain (testnet app: or Google sign-in fails)
 - **Enoki dev portal:** add the Vercel domain (and any preview domains) to the app's allowed origins.

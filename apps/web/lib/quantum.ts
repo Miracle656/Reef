@@ -2,7 +2,7 @@
 
 /**
  * The wallet's quantum-safe key, on this browser (the rules are `passkey` in
- * @umbra/core, packages/core/src/passkey/quantum.ts).
+ * @reef/core, packages/core/src/passkey/quantum.ts).
  *
  * Whether it is on is a fact on the chain: the wallet's alias list. This
  * browser only remembers which hybrid address its passkey makes, learned from
@@ -12,7 +12,7 @@
 import { useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
-import { passkey, readAliasState, type AliasState } from "@umbra/core";
+import { passkey, readAliasState, type AliasState } from "@reef/core";
 import { QuantumReefPasskeyProvider } from "./passkey";
 
 const KEY = (address: string) => `reef:wallet:quantum:${address}`;

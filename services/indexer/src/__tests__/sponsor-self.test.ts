@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Transaction } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
-import { testnetConfig } from "@umbra/core";
+import { testnetConfig } from "@reef/core";
 import type { IndexerEnv } from "../config";
 import { sponsorRoutes } from "../sponsor";
 

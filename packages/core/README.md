@@ -1,4 +1,4 @@
-# @umbra/core
+# @reef/core
 
 Shared, app-agnostic logic imported by **both** `apps/web` and `apps/mobile`.
 No business logic is duplicated across the apps — it lives here.

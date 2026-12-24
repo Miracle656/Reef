@@ -1,7 +1,7 @@
 /**
  * SERVER-ONLY (imported by route handlers under app/api/shop). Builds the shop
- * service. The rules live in `@umbra/core` (`shop`, and `createShopService` in
- * `@umbra/core/server`); this file supplies the real pieces: Postgres,
+ * service. The rules live in `@reef/core` (`shop`, and `createShopService` in
+ * `@reef/core/server`); this file supplies the real pieces: Postgres,
  * wallet-signature verification, and the chain.
  *
  * Environment: DATABASE_URL (the same Neon database as cash-out and reviews).
@@ -12,8 +12,8 @@ import { randomBytes } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
-import { activity, createSuiClient, wallet } from "@umbra/core";
-import { createMemoryShopStore, createShopService, createSqlShopStore, type ChainTransfer, type ShopService, type ShopStore } from "@umbra/core/server";
+import { activity, createSuiClient, wallet } from "@reef/core";
+import { createMemoryShopStore, createShopService, createSqlShopStore, type ChainTransfer, type ShopService, type ShopStore } from "@reef/core/server";
 import { walletConfig } from "@/lib/config";
 
 export type ShopRuntime = { ok: true; service: ShopService } | { ok: false; reason: string };

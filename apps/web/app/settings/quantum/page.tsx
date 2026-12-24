@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Transaction } from "@mysten/sui/transactions";
-import { buildAddAliasTx, buildEnableAliasesTx, buildRemoveAliasTx, passkey, wallet as walletLib } from "@umbra/core";
+import { buildAddAliasTx, buildEnableAliasesTx, buildRemoveAliasTx, passkey, wallet as walletLib } from "@reef/core";
 import { AppShell } from "@/components/app-shell";
 import { PasskeySignIn } from "@/components/passkey-sign-in";
 import { Button } from "@/components/ui";

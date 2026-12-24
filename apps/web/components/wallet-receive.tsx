@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { payRequest, shop, wallet } from "@umbra/core";
+import { payRequest, shop, wallet } from "@reef/core";
 import { useNewestActivity } from "@/lib/pay-request";
 import { createOrder, orderAction, useMyShop, useOrder } from "@/lib/shop";
 import { sendErrorMessage, walletClient } from "@/lib/wallet";

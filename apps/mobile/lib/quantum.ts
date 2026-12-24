@@ -1,6 +1,6 @@
 /**
  * The wallet's quantum-safe key, on this phone (the rules are `passkey` in
- * @umbra/core, packages/core/src/passkey/quantum.ts).
+ * @reef/core, packages/core/src/passkey/quantum.ts).
  *
  * Whether it is on is a fact on the chain: the wallet's list of keys (its
  * address aliases). This phone only remembers which two-key signer its passkey
@@ -10,7 +10,7 @@
 import { useSyncExternalStore } from "react";
 import * as SecureStore from "expo-secure-store";
 import { useQuery } from "@tanstack/react-query";
-import { passkey, readAliasState, type AliasState } from "@umbra/core";
+import { passkey, readAliasState, type AliasState } from "@reef/core";
 import { passkeyMessage, quantumPasskeyProvider, walletPasskeyProvider } from "./passkey";
 import { walletClient } from "./wallet-client";
 

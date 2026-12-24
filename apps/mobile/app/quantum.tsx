@@ -6,7 +6,7 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Transaction } from "@mysten/sui/transactions";
-import { buildAddAliasTx, buildEnableAliasesTx, buildRemoveAliasTx, passkey, wallet } from "@umbra/core";
+import { buildAddAliasTx, buildEnableAliasesTx, buildRemoveAliasTx, passkey, wallet } from "@reef/core";
 import { useAuth } from "@/lib/auth";
 import { walletConfig } from "@/lib/config";
 import { passkeyMessage, quantumPasskeyProvider, walletPasskeyProvider } from "@/lib/passkey";
@@ -152,7 +152,7 @@ function Fold({ t, title, open, onToggle, children }: { t: WalletTheme; title: s
  * "Quantum-safe signing", on the phone: a second key, made from the passkey
  * itself, that signs every transaction together with it. The same steps and the
  * same words as the web wallet's screen (/settings/quantum); the rules are
- * `passkey` in @umbra/core.
+ * `passkey` in @reef/core.
  */
 export default function Quantum() {
   const insets = useSafeAreaInsets();

@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { type DeepBookCompatibleClient, testnetCoins, testnetPools } from "@mysten/deepbook-v3";
-import { deepbook } from "@umbra/core";
+import { deepbook } from "@reef/core";
 import { useChainClient } from "@/lib/sui-client";
 import { useSocialAccount } from "./account";
 

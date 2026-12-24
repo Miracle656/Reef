@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { apps } from "@umbra/core";
+import { apps } from "@reef/core";
 import { useSignedInAddress } from "@/lib/account";
 import { useAppReviews, useSubmitReview } from "@/lib/apps";
 import { shortAddr, timeAgo } from "@/lib/utils";

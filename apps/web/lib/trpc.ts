@@ -1,5 +1,5 @@
 import { createTRPCClient, httpBatchLink, type TRPCClient } from "@trpc/client";
-import type { AppRouter } from "@umbra/indexer/router";
+import type { AppRouter } from "@reef/indexer/router";
 import { INDEXER_URL } from "./config";
 
 /** Typed tRPC client to the indexer feed/profile/graph API. */

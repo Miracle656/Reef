@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
-import { palette } from '@umbra/ui';
+import { palette } from '@reef/ui';
 
-// Light palette mirrors @umbra/ui palette.light — the same tokens NativeWind's
+// Light palette mirrors @reef/ui palette.light — the same tokens NativeWind's
 // bg-background etc. resolve to — so messages/notifications match every other route.
 export const LightColors = {
   ...palette.light,

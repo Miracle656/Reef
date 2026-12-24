@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { apps } from "@umbra/core";
+import { apps } from "@reef/core";
 import { AppShell } from "@/components/app-shell";
 import { RatingChip } from "@/components/app-reviews";
 import { MiniAppGrid, MiniAppIcon } from "@/components/miniapp-grid";

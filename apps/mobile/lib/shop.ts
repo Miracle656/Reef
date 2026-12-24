@@ -1,13 +1,13 @@
 /**
  * Shops and orders, from the phone: reading and saving a shop, making an order,
  * watching it get paid, and the sales list. The rules are on the web wallet's
- * server (`@umbra/core/server` `createShopService`); this talks to its API, the
+ * server (`@reef/core/server` `createShopService`); this talks to its API, the
  * same one the web wallet uses, so a shop is the same shop on both.
  */
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { passkey, shop } from "@umbra/core";
+import { passkey, shop } from "@reef/core";
 import { WALLET_API_URL } from "./config";
 import { passkeyMessage, walletPasskeyProvider } from "./passkey";
 

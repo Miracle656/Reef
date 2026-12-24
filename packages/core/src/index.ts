@@ -1,6 +1,6 @@
 /**
- * @umbra/core — client-safe entrypoint (browser + mobile + indexer).
- * Server-only Enoki sponsorship lives in `@umbra/core/server`.
+ * @reef/core — client-safe entrypoint (browser + mobile + indexer).
+ * Server-only Enoki sponsorship lives in `@reef/core/server`.
  */
 export * from "./config";
 export * from "./sui/client";
@@ -34,7 +34,7 @@ export * as swap from "./wallet/swap";
 export * as passkey from "./passkey/index";
 
 // naira cash-out: signed request shapes, banks, status + amount helpers
-// (the half that talks to Linq is server-only: `@umbra/core/server`)
+// (the half that talks to Linq is server-only: `@reef/core/server`)
 export * as cashout from "./cashout/index";
 export * as onramp from "./onramp/index";
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { passkey } from "@umbra/core";
+import { passkey } from "@reef/core";
 import { passkeyBlocker, passkeyRpId, type PasskeyBlocker } from "@/lib/passkey";
 import { passkeyWallet, walletPasskeyProvider } from "@/lib/passkey-wallet";
 import { walletClient } from "@/lib/wallet";

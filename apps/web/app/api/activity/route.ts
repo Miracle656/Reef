@@ -10,7 +10,7 @@
  * served from here so every device gets the same short-lived answer from the
  * CDN and the browser needs no second network to trust. Display only.
  */
-import { activity, wallet } from "@umbra/core";
+import { activity, wallet } from "@reef/core";
 import { walletConfig } from "@/lib/config";
 import { getCashout } from "@/lib/server/cashout";
 

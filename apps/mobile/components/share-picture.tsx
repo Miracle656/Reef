@@ -10,7 +10,7 @@ import { PixelRatio, Platform, Pressable, Text, useWindowDimensions, View } from
 import * as Sharing from "expo-sharing";
 import { captureRef } from "react-native-view-shot";
 import Svg, { Defs, Ellipse, G, Path, RadialGradient, Rect, Stop } from "react-native-svg";
-import { cashout } from "@umbra/core";
+import { cashout } from "@reef/core";
 import type { WalletTheme } from "@/lib/wallet-theme";
 import { MONO } from "./ui";
 import { Primary } from "./wallet-kit";

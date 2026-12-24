@@ -7,7 +7,7 @@
  */
 import { useMemo, useSyncExternalStore } from "react";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
-import { cashout } from "@umbra/core";
+import { cashout } from "@reef/core";
 
 const PREFIX = "reef:cashout:receipts:";
 const EVENT = "reef:receipts-change";

@@ -1,6 +1,6 @@
 /**
  * SERVER-ONLY (imported by route handlers under app/api). Builds the cash-out
- * service from environment variables. The rules live in `@umbra/core/server`;
+ * service from environment variables. The rules live in `@reef/core/server`;
  * this file only supplies the real pieces: Linq (or its stand-in), Postgres,
  * and wallet-signature verification on the wallet's network.
  *
@@ -18,7 +18,7 @@
 import { neon } from "@neondatabase/serverless";
 import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
-import { cashout, createSuiClient, wallet } from "@umbra/core";
+import { cashout, createSuiClient, wallet } from "@reef/core";
 import { WALLET_NETWORK } from "@/lib/config";
 import {
   createCashoutService,
@@ -30,7 +30,7 @@ import {
   type CashoutService,
   type CashoutStore,
   type LinqClient,
-} from "@umbra/core/server";
+} from "@reef/core/server";
 
 export interface CashoutInfo {
   mode: "live" | "mock";

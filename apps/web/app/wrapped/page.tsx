@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { wrapped } from "@umbra/core";
+import { wrapped } from "@reef/core";
 import { useSignedInAddress } from "@/lib/account";
 import { ReefMark } from "@/components/reef-mark";
 import { Creature, PERSONAS } from "./creatures";

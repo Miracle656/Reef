@@ -12,8 +12,8 @@
  *
  * Display only. Nothing that moves money is worked out from this number.
  */
-import { createSuiClient } from "@umbra/core";
-import { readSuiUsdPrice } from "@umbra/core/server";
+import { createSuiClient } from "@reef/core";
+import { readSuiUsdPrice } from "@reef/core/server";
 import { walletConfig } from "@/lib/config";
 
 export const runtime = "nodejs";

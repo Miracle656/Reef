@@ -9,7 +9,7 @@
  * most apps. The address comes from the directory, never from the caller, and
  * every hop of a redirect must be https on a public host name.
  */
-import { apps } from "@umbra/core";
+import { apps } from "@reef/core";
 import { readDirectory } from "@/lib/server/apps";
 
 export const runtime = "nodejs";

@@ -10,7 +10,7 @@
  */
 import { PasskeyKeypair, type PasskeyProvider } from "@mysten/sui/keypairs/passkey";
 import { toBase64 } from "@mysten/sui/utils";
-import { passkey } from "@umbra/core";
+import { passkey } from "@reef/core";
 import { NETWORK, PASSKEY_RP_ID } from "./config";
 
 export function passkeysSupported(): boolean {
@@ -85,7 +85,7 @@ export class ReefPasskeyProvider implements PasskeyProvider {
         timeout: PROMPT_TIMEOUT_MS,
         // Ask for the passkey to be able to give a secret later (`prf`). Nothing uses it yet; it is
         // what a quantum-safe key for this wallet would be made from (`passkey.signTransactionHybrid`
-        // in @umbra/core), and some passkey stores only give it when it was asked for at creation.
+        // in @reef/core), and some passkey stores only give it when it was asked for at creation.
         // A store that doesn't know the extension ignores it.
         extensions: { prf: {} },
       },
@@ -122,7 +122,7 @@ export class ReefPasskeyProvider implements PasskeyProvider {
 /**
  * The same passkey, also asked for its secret (the WebAuthn `prf` extension):
  * what the wallet's quantum-safe key is made from (`passkey.signTransactionHybrid`
- * in @umbra/core). Used only for a wallet that has it switched on, and for the
+ * in @reef/core). Used only for a wallet that has it switched on, and for the
  * check that asks whether a passkey can do it.
  */
 export class QuantumReefPasskeyProvider extends ReefPasskeyProvider implements passkey.QuantumPasskeyProvider {

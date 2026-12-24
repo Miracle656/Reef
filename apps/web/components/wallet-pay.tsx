@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
-import { payRequest, shop, wallet } from "@umbra/core";
+import { payRequest, shop, wallet } from "@reef/core";
 import { walletConfig } from "@/lib/config";
 import { paidBefore, rememberPaid } from "@/lib/pay-request";
 import { ShopApiError, orderAction, useOrder } from "@/lib/shop";

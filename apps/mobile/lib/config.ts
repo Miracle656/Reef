@@ -1,8 +1,8 @@
 import Constants from "expo-constants";
-import { parseSponsorMode, testnetConfig, wallet, type SuiNetwork, type UmbraConfig } from "@umbra/core";
+import { parseSponsorMode, testnetConfig, wallet, type SuiNetwork, type UmbraConfig } from "@reef/core";
 
-const PACKAGE_ID = process.env.EXPO_PUBLIC_UMBRA_PACKAGE_ID ?? "0x0";
-const REGISTRY_ID = process.env.EXPO_PUBLIC_UMBRA_REGISTRY_ID ?? "0x0";
+const PACKAGE_ID = process.env.EXPO_PUBLIC_REEF_PACKAGE_ID ?? process.env.EXPO_PUBLIC_UMBRA_PACKAGE_ID ?? "0x0";
+const REGISTRY_ID = process.env.EXPO_PUBLIC_REEF_REGISTRY_ID ?? process.env.EXPO_PUBLIC_UMBRA_REGISTRY_ID ?? "0x0";
 
 export const NETWORK: SuiNetwork = (process.env.EXPO_PUBLIC_SUI_NETWORK as SuiNetwork) ?? "testnet";
 /**

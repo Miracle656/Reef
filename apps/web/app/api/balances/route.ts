@@ -9,7 +9,7 @@
  * network's own protocol. Display only: a transfer is still checked by the
  * network when it is built.
  */
-import { createSuiClient, wallet } from "@umbra/core";
+import { createSuiClient, wallet } from "@reef/core";
 import { walletConfig } from "@/lib/config";
 
 export const runtime = "nodejs";

@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import type { Transaction } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
-import { canonicalReactionBytes, canonicalReactionSessionBytes, executeGasless, liveSponsorMode, passkey, REACTION_SESSION_MAX_MS, type ReactionMessage, type ReactionSession, type SignedReaction } from "@umbra/core";
+import { canonicalReactionBytes, canonicalReactionSessionBytes, executeGasless, liveSponsorMode, passkey, REACTION_SESSION_MAX_MS, type ReactionMessage, type ReactionSession, type SignedReaction } from "@reef/core";
 import { SOCIAL_API_URL, SPONSOR_API_URL, SPONSOR_MODE, umbraConfig } from "./config";
 import { usePasskeyWallet, walletPasskeyProvider } from "./passkey-wallet";
 import { socialClient } from "./social-client";

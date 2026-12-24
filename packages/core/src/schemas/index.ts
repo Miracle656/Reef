@@ -1,5 +1,5 @@
 /**
- * Zod schemas shared between `@umbra/core`, the indexer, and the apps.
+ * Zod schemas shared between `@reef/core`, the indexer, and the apps.
  *
  * Two layers:
  *  - `*EventSchema` — the raw `parsedJson` shape emitted on-chain (Move u64 ->

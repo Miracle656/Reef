@@ -7,7 +7,7 @@
 import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fromBase64 } from "@mysten/sui/utils";
-import { earn, wallet } from "@umbra/core";
+import { earn, wallet } from "@reef/core";
 import { walletConfig } from "./config";
 import { useWalletExecute, walletClient } from "./wallet";
 

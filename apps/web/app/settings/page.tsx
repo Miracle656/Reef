@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { wallet as walletLib } from "@umbra/core";
+import { wallet as walletLib } from "@reef/core";
 import { QRCodeSVG } from "qrcode.react";
 import { AppShell } from "@/components/app-shell";
 import { PasskeySignIn } from "@/components/passkey-sign-in";

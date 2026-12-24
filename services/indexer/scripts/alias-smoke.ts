@@ -2,7 +2,7 @@
  * Live testnet check for passkey recovery via `0x2::address_alias` (#10), run
  * through the self-run sponsor (#11) so no account needs SUI.
  *
- *   pnpm --filter @umbra/indexer alias:smoke      # needs SPONSOR_SECRET_KEY (funded address balance)
+ *   pnpm --filter @reef/indexer alias:smoke      # needs SPONSOR_SECRET_KEY (funded address balance)
  *
  * `main` is an Ed25519 key standing in for the zkLogin account (Google sign-in
  * can't run from a script); the passkeys use the software authenticator. Steps:
@@ -33,7 +33,7 @@ import {
   selfSponsorAndExecute,
   sponsorAndExecute,
   testnetConfig,
-} from "@umbra/core";
+} from "@reef/core";
 import type { IndexerEnv } from "../src/config";
 import { softwarePasskey } from "../src/dev/software-passkey";
 import { sponsorRoutes } from "../src/sponsor";
@@ -49,7 +49,7 @@ const deployment = JSON.parse(readFileSync(new URL("../../../packages/move/deplo
   packageId: string;
   registryId: string;
 };
-const base = testnetConfig(process.env.UMBRA_PACKAGE_ID ?? deployment.packageId, process.env.UMBRA_REGISTRY_ID ?? deployment.registryId);
+const base = testnetConfig(process.env.REEF_PACKAGE_ID ?? process.env.UMBRA_PACKAGE_ID ?? deployment.packageId, process.env.REEF_REGISTRY_ID ?? process.env.UMBRA_REGISTRY_ID ?? deployment.registryId);
 const umbra = process.env.SUI_GRPC_URL ? { ...base, fullnodeUrl: process.env.SUI_GRPC_URL } : base;
 const client = createSuiClient(umbra);
 const port = Number(process.env.SMOKE_PORT ?? 3998);

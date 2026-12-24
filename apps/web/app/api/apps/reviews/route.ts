@@ -9,8 +9,8 @@
  * signature over the review itself (`apps.canonicalReviewBytes`), so there is
  * no session and nothing to steal. The rules are `createAppReviewService`.
  */
-import { apps } from "@umbra/core";
-import { AppReviewError } from "@umbra/core/server";
+import { apps } from "@reef/core";
+import { AppReviewError } from "@reef/core/server";
 import { getAppReviews } from "@/lib/server/apps";
 
 export const runtime = "nodejs";

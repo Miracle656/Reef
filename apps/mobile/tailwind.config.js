@@ -1,5 +1,5 @@
-// NativeWind v4 (Tailwind v3). Palette mirrors @umbra/ui tokens (light theme).
-const { palette, radius } = require("@umbra/ui");
+// NativeWind v4 (Tailwind v3). Palette mirrors @reef/ui tokens (light theme).
+const { palette, radius } = require("@reef/ui");
 
 /** @type {import('tailwindcss').Config} */
 module.exports = {

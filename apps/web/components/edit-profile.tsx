@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { buildUpdateProfileTx, walrus, type Profile } from "@umbra/core";
+import { buildUpdateProfileTx, walrus, type Profile } from "@reef/core";
 import { umbraConfig } from "@/lib/config";
 import { useGasless } from "@/lib/gasless";
 import { useSocialAccount } from "@/lib/account";

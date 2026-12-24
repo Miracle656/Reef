@@ -3,7 +3,7 @@ import { Linking, Modal, Pressable, Text, View } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { payRequest, wallet } from "@umbra/core";
+import { payRequest, wallet } from "@reef/core";
 import { walletConfig } from "@/lib/config";
 
 /** A shop order's link (`…/wallet/pay?order=<id>`): the query to open the Pay screen with, or null. */

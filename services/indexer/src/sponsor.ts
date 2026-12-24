@@ -1,5 +1,5 @@
 /**
- * Sponsor endpoints, matching the fetch contract in `@umbra/core`'s
+ * Sponsor endpoints, matching the fetch contract in `@reef/core`'s
  * `sponsor-client`. Move-call targets are locked to an allowlist in both modes.
  *
  * - Enoki (`POST /sponsor`, `POST /sponsor/execute`): holds the private API key
@@ -25,8 +25,8 @@ import {
   sponsorTransaction,
   SponsorPolicyError,
   umbraAllowedTargets,
-} from "@umbra/core/server";
-import { createSuiClient, type SuiNetwork } from "@umbra/core";
+} from "@reef/core/server";
+import { createSuiClient, type SuiNetwork } from "@reef/core";
 import type { IndexerEnv } from "./config";
 
 /** Self-run sponsor rate limit: transactions per sender per window. */
@@ -97,7 +97,7 @@ export function sponsorRoutes(env: IndexerEnv): Hono {
   });
 
   // ---- self-run sponsor (#11): gas from our own key's SUI address balance ----
-  // The user signs first (see `selfSponsorAndExecute` in @umbra/core); we check
+  // The user signs first (see `selfSponsorAndExecute` in @reef/core); we check
   // the policy on the exact bytes, co-sign and execute. No Enoki involved, so
   // new move-call targets don't need an Enoki portal allowlist change.
   const selfKey = env.selfSponsorKey ? Ed25519Keypair.fromSecretKey(env.selfSponsorKey) : null;

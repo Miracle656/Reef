@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { cashout, wallet, type activity } from "@umbra/core";
+import { cashout, wallet, type activity } from "@reef/core";
 import { useReceiptSheet } from "./receipt-sheet";
 import { RowsSkeleton } from "./skeleton";
 import { Spinner } from "./ui";

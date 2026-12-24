@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { buildCreatePostTx, walrus, type Post } from "@umbra/core";
+import { buildCreatePostTx, walrus, type Post } from "@reef/core";
 import { umbraConfig } from "@/lib/config";
 import { useGasless } from "@/lib/gasless";
 import { trpc } from "@/lib/trpc";

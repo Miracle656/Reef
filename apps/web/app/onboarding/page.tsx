@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSocialAccount } from "@/lib/account";
-import { buildOnboardTx, walrus } from "@umbra/core";
+import { buildOnboardTx, walrus } from "@reef/core";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { FeedPreviewNote, useFeedReady } from "@/components/feed-home";

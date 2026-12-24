@@ -1,8 +1,8 @@
 {
   "expo": {
     "name": "ReeF",
-    "slug": "umbra",
-    "scheme": "umbra",
+    "slug": "reef",
+    "scheme": "reef",
     "version": "0.4.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -33,13 +33,13 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "app.umbra.mobile",
+      "bundleIdentifier": "app.reef.mobile",
       "associatedDomains": [
         "webcredentials:intodreef.xyz"
       ]
     },
     "android": {
-      "package": "app.umbra.mobile",
+      "package": "app.reef.mobile",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#18C2C2"

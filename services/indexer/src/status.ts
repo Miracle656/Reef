@@ -8,7 +8,7 @@ import {
   canonicalStatusDeleteBytes,
   type SignedStatus,
   type SignedStatusDelete,
-} from "@umbra/core";
+} from "@reef/core";
 import type { PrismaClient } from "@prisma/client";
 import { verifySignedBy } from "./signer";
 

@@ -31,7 +31,7 @@ Code:
 
 ## Verified on testnet
 
-`pnpm --filter @umbra/indexer alias:smoke` (2026-11-13, protocol 142, gas from
+`pnpm --filter @reef/indexer alias:smoke` (2026-11-13, protocol 142, gas from
 the self-run sponsor, so no account held SUI). `main` is an Ed25519 key standing
 in for the zkLogin account:
 
@@ -87,7 +87,7 @@ that is ML-DSA-65 (`MLDSA65Keypair`, in `@mysten/sui` since 2.36). On
 protocol 145, **mainnet** too. No audit of it has been published, so ReeF
 does not offer it to users yet.
 
-`pnpm --filter @umbra/indexer pq:rehearsal` runs the whole hand-over with
+`pnpm --filter @reef/indexer pq:rehearsal` runs the whole hand-over with
 throwaway keys. `account` is a software passkey standing in for a ReeF wallet,
 `hybrid` is a 2-of-2 multisig of that passkey and an ML-DSA-65 key, and a
 separate sponsor key pays the gas, so the account never holds SUI. Devnet,

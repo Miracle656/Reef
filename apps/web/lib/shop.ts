@@ -3,11 +3,11 @@
 /**
  * Shops and orders, from the browser: reading and saving a shop, making an
  * order, watching it get paid, and the sales list. The rules are on the server
- * (`@umbra/core/server` `createShopService`); see app/api/shop.
+ * (`@reef/core/server` `createShopService`); see app/api/shop.
  */
 import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { shop } from "@umbra/core";
+import { shop } from "@reef/core";
 import { useWalletSignMessage } from "./wallet";
 
 export class ShopApiError extends Error {

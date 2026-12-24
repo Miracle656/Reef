@@ -1,5 +1,5 @@
 import { ActivityIndicator, Platform, Pressable, Text, TextInput, View, type TextInputProps } from "react-native";
-import { palette } from "@umbra/ui";
+import { palette } from "@reef/ui";
 import { RemoteImage } from "./remote-image";
 
 /** Monospace accents (handles, timestamps, numbers) — the design uses Space

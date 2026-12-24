@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { apps } from "@umbra/core";
+import { apps } from "@reef/core";
 import { AppShell } from "@/components/app-shell";
 import { AppReviews } from "@/components/app-reviews";
 import { MiniAppIcon } from "@/components/miniapp-grid";

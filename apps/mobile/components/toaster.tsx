@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { palette } from "@umbra/ui";
+import { palette } from "@reef/ui";
 import { card } from "./ui";
 
 type Toast = { id: number; msg: string };

@@ -4,9 +4,9 @@
  * The picture a paid cash-out is shared as: one sentence in naira on a dark
  * ground with a blue glow rising from the bottom and the time it took, huge
  * and faint, cut off by the edge. Drawn on a canvas, so the preview is exactly
- * the file that gets shared. What it says is decided in `@umbra/core`.
+ * the file that gets shared. What it says is decided in `@reef/core`.
  */
-import type { cashout } from "@umbra/core";
+import type { cashout } from "@reef/core";
 
 export type PictureShape = "chat" | "status";
 

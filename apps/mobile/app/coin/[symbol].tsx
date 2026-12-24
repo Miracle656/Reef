@@ -6,7 +6,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { useQuery } from "@tanstack/react-query";
-import { wallet } from "@umbra/core";
+import { wallet } from "@reef/core";
 import { useAuth } from "@/lib/auth";
 import { WALLET_API_URL, walletConfig } from "@/lib/config";
 import { useBalances, usePrices } from "@/lib/wallet-data";

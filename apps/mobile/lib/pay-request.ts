@@ -1,7 +1,7 @@
 /** What the "request a payment" and "pay a request" screens read, and the phone's note of what it has paid. */
 import * as SecureStore from "expo-secure-store";
 import { useQuery } from "@tanstack/react-query";
-import type { activity } from "@umbra/core";
+import type { activity } from "@reef/core";
 import { WALLET_API_URL } from "./config";
 
 type Wire = Omit<activity.ActivityItem, "changes"> & { changes: { symbol: string; decimals: number; amount: string }[] };

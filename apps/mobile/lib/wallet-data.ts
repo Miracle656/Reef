@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { wallet, type activity } from "@umbra/core";
+import { wallet, type activity } from "@reef/core";
 import { WALLET_API_URL, walletConfig } from "./config";
 
 /**

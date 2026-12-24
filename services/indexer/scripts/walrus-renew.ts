@@ -1,10 +1,10 @@
 /**
  * Manual Walrus renewal run.
- *   pnpm --filter @umbra/indexer walrus:renew                 # uses WALRUS_RENEWER_SECRET_KEY
- *   pnpm --filter @umbra/indexer walrus:renew --dry-run [0xOwner]
+ *   pnpm --filter @reef/indexer walrus:renew                 # uses WALRUS_RENEWER_SECRET_KEY
+ *   pnpm --filter @reef/indexer walrus:renew --dry-run [0xOwner]
  */
 import process from "node:process";
-import { testnetConfig } from "@umbra/core";
+import { testnetConfig } from "@reef/core";
 import { renewWalrusBlobs } from "../src/walrus-renew";
 
 try {

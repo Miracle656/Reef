@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
-import { addressAliasesId, type AliasState } from "@umbra/core";
+import { addressAliasesId, type AliasState } from "@reef/core";
 import { softwarePasskey } from "../dev/software-passkey";
 import { makeVerifySignedBy } from "../signer";
 

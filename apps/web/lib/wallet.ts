@@ -12,7 +12,7 @@ import { isEnokiWallet } from "@mysten/enoki";
 import { Transaction } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createSuiClient, passkey, wallet } from "@umbra/core";
+import { createSuiClient, passkey, wallet } from "@reef/core";
 import { SIGN_IN, WALLET_NETWORK, walletConfig } from "./config";
 import { usePasskeyWallet, walletPasskeyProvider } from "./passkey-wallet";
 import { quantumPasskeyProvider, useQuantumStatus } from "./quantum";

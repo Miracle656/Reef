@@ -8,7 +8,7 @@ const EVENT = "reef:theme-change";
 
 /**
  * Light or dark, for the wallet. The class on <html> is the truth (the palette
- * in @umbra/ui hangs off `.dark`); this reads it and flips it. With nothing
+ * in @reef/ui hangs off `.dark`); this reads it and flips it. With nothing
  * remembered, the layout's script follows the device's own setting.
  */
 export function useTheme() {

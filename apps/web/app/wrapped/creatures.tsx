@@ -1,4 +1,4 @@
-import type { wrapped } from "@umbra/core";
+import type { wrapped } from "@reef/core";
 
 /**
  * Who you were on Sui this year, as a reef creature. The drawings are a few

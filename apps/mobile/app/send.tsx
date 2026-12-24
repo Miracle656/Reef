@@ -5,7 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
-import { passkey, wallet } from "@umbra/core";
+import { passkey, wallet } from "@reef/core";
 import { DoneMark } from "@/components/wallet-kit";
 import { useAuth } from "@/lib/auth";
 import { noteJustNow } from "@/lib/just-now";

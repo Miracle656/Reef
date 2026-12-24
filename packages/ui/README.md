@@ -1,4 +1,4 @@
-# @umbra/ui
+# @reef/ui
 
 ReeF's design system: **smooth, clean neobrutalism**. Near-monochrome paper/ink
 palette, 2px ink borders, hard (no-blur) offset shadows, softened corners, and a
@@ -12,5 +12,5 @@ single sparing teal accent. Confident, not loud.
 
 ```css
 @import "tailwindcss";
-@import "@umbra/ui/theme.css";
+@import "@reef/ui/theme.css";
 ```

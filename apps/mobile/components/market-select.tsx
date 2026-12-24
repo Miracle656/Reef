@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FlatList, Image, Modal, Pressable, Text, View } from "react-native";
-import { palette } from "@umbra/ui";
+import { palette } from "@reef/ui";
 import { PAIRS } from "@/lib/deepbook";
 
 const SUI_IMG = require("../assets/sui.png");

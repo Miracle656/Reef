@@ -3,7 +3,7 @@ import { Linking, ScrollView, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { cashout, wallet } from "@umbra/core";
+import { cashout, wallet } from "@reef/core";
 import { useAuth } from "@/lib/auth";
 import { WALLET_ONLY, walletConfig } from "@/lib/config";
 import { useKeptReceipts } from "@/lib/kept-receipts";

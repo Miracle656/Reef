@@ -7,7 +7,7 @@ const projectRoot = __dirname;
 const workspaceRoot = path.resolve(projectRoot, "../..");
 
 const config = getDefaultConfig(projectRoot);
-// Watch the whole monorepo so @umbra/* workspace packages resolve + hot-reload.
+// Watch the whole monorepo so @reef/* workspace packages resolve + hot-reload.
 config.watchFolders = [workspaceRoot];
 config.resolver.nodeModulesPaths = [
   path.resolve(projectRoot, "node_modules"),

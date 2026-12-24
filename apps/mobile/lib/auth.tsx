@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import * as AuthSession from "expo-auth-session";
 import * as WebBrowser from "expo-web-browser";
 import * as SecureStore from "expo-secure-store";
-import { passkey } from "@umbra/core";
+import { passkey } from "@reef/core";
 import { GOOGLE_CLIENT_ID, NETWORK, OAUTH_REDIRECT_URL, WALLET_ONLY, WALLET_PREVIEW, isAuthConfigured, walletConfig } from "./config";
 import { enokiFlow } from "./enoki";
 import { forgetReactionSession } from "./reaction-session";
@@ -35,8 +35,8 @@ type AuthState = {
 
 const AuthContext = createContext<AuthState | null>(null);
 
-// The app deep link the in-app browser waits for to close (umbra://auth).
-const appReturnUrl = AuthSession.makeRedirectUri({ scheme: "umbra", path: "auth" });
+// The app deep link the in-app browser waits for to close (reef://auth).
+const appReturnUrl = AuthSession.makeRedirectUri({ scheme: "reef", path: "auth" });
 // What Google/Enoki redirect to: the HTTPS bounce page if configured, else the
 // app deep link directly (only works in custom dev builds, not a Google Web
 // client). The bounce page forwards the token to appReturnUrl.

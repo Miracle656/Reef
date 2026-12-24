@@ -9,7 +9,7 @@
  * own list. The sales list says who bought what, so it is read only by a
  * device the owner let in (a key whose hash the owner signed into the shop).
  */
-import { shop, wallet } from "@umbra/core";
+import { shop, wallet } from "@reef/core";
 import { answer, readJson } from "@/lib/server/shop";
 
 export const runtime = "nodejs";

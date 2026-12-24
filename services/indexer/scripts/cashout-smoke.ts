@@ -12,7 +12,7 @@
  *     CASHOUT_MOCK_DEPOSIT_ADDRESS=0x<an address you control> \
  *     LINQ_WEBHOOK_SECRET=whsec_local_test pnpm exec next dev -p 3100
  *
- *   pnpm --filter @umbra/indexer cashout:smoke http://localhost:3100 whsec_local_test
+ *   pnpm --filter @reef/indexer cashout:smoke http://localhost:3100 whsec_local_test
  *
  * It refuses to run against a server that isn't in rehearsal mode.
  */
@@ -20,7 +20,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import process from "node:process";
 import type { Signer } from "@mysten/sui/cryptography";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
-import { cashout } from "@umbra/core";
+import { cashout } from "@reef/core";
 import { softwarePasskey } from "../src/dev/software-passkey";
 
 const base = (process.argv[2] ?? "http://localhost:3100").replace(/\/+$/, "");

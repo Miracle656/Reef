@@ -1,5 +1,5 @@
 import { Text, View } from "react-native";
-import { palette } from "@umbra/ui";
+import { palette } from "@reef/ui";
 
 interface Level {
   price: number;
