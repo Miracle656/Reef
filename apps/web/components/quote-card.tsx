@@ -14,6 +14,7 @@ import { trpc } from "@/lib/trpc";
 import { shortAddr, timeAgo } from "@/lib/utils";
 import { RichText } from "./rich-text";
 import { Avatar } from "./ui";
+import { MediaImage } from "./media-image";
 
 /** Strip any /p/<id> refs from the quoted text so embeds never chain. */
 function stripPostRefs(text: string): string {
@@ -61,8 +62,7 @@ export function QuoteCard({ id, linkable = true }: { id: string; linkable?: bool
         </p>
       ) : null}
       {p.media.length > 0 ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={walrus.urlFor(umbraConfig, p.media[0]!)} alt="" className="mt-2 max-h-56 w-full rounded-xl object-cover" />
+        <MediaImage src={walrus.urlFor(umbraConfig, p.media[0]!)} className="mt-2 max-h-56 w-full rounded-xl object-cover" />
       ) : null}
     </div>
   );

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -24,6 +25,25 @@ export default function Settings() {
     enabled: Boolean(address),
   });
   const p = profile.data;
+
+  // Old avatar blobs expire on Walrus (indexer proxy answers 410). Prompt a
+  // re-upload; saving happens in Edit profile on the web app (gasless
+  // update_profile) until mobile grows its own edit-profile screen.
+  const [avatarExpired, setAvatarExpired] = useState(false);
+  const avatarBlobId = p?.avatarBlobId;
+  useEffect(() => {
+    setAvatarExpired(false);
+    if (!avatarBlobId) return;
+    let live = true;
+    fetch(imgUrl(avatarBlobId), { method: "HEAD" })
+      .then((r) => {
+        if (live && (r.status === 410 || r.status === 404)) setAvatarExpired(true);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [avatarBlobId]);
 
   const linked = useQuery({
     queryKey: ["linked", address],
@@ -66,6 +86,16 @@ export default function Settings() {
             </View>
           </View>
         </View>
+
+        {avatarExpired ? (
+          <View className="rounded-3xl bg-surface-muted p-4">
+            <Text style={{ fontFamily: "Expose-Bold", fontSize: 15 }} className="text-ink">Your profile photo expired</Text>
+            <Text className="mt-1 text-sm leading-5 text-ink-soft">
+              The image stored for your avatar is no longer available. Re-upload it from Edit profile in the web app —
+              it is gasless, and your initials show in the meantime.
+            </Text>
+          </View>
+        ) : null}
 
         {/* bound external wallets (linking itself is done from the web app) */}
         <View className="rounded-3xl p-4" style={{ borderWidth: 1, borderColor: palette.light.border }}>

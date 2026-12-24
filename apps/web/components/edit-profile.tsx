@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { buildUpdateProfileTx, walrus, type Profile } from "@umbra/core";
 import { umbraConfig } from "@/lib/config";
@@ -13,9 +13,32 @@ import { Avatar, Button, Spinner } from "./ui";
 export function EditProfileButton({ profile }: { profile: Profile }) {
   const account = useSocialAccount();
   const [open, setOpen] = useState(false);
+  // Old avatar blobs expire on Walrus. If yours no longer loads, prompt a
+  // re-upload (saving goes through the gasless update_profile flow below).
+  const [avatarExpired, setAvatarExpired] = useState(false);
+  const avatarUrl = profile.avatarBlobId ? walrus.urlFor(umbraConfig, profile.avatarBlobId) : null;
+  useEffect(() => {
+    setAvatarExpired(false);
+    if (!avatarUrl) return;
+    const probe = new Image();
+    probe.onerror = () => setAvatarExpired(true);
+    probe.src = avatarUrl;
+    return () => {
+      probe.onerror = null;
+    };
+  }, [avatarUrl]);
   if (!account || account.address !== profile.owner) return null;
   return (
     <>
+      {avatarExpired ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="rounded-full border border-[color:var(--glass-border)] bg-surface-muted px-3 py-1.5 text-xs font-semibold text-ink"
+        >
+          Your profile photo expired — re-upload it
+        </button>
+      ) : null}
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
         Edit profile
       </Button>

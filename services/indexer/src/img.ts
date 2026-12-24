@@ -20,20 +20,41 @@ export function imgRoutes(env: IndexerEnv): Hono {
 
   app.get("/img/:blobId", async (c) => {
     const blobId = c.req.param("blobId");
+    // Distinguish "gone from Walrus" (every aggregator that answered said
+    // 404/410) from "couldn't reach Walrus" (network errors / 5xx), so
+    // clients can show a "media expired" placeholder only for the former
+    // and retry the latter.
+    let sawGone = false;
+    let sawUnavailable = false;
     for (const base of aggregators) {
       try {
         const r = await fetch(`${base.replace(/\/$/, "")}/${blobId}`);
-        if (!r.ok) continue;
+        if (r.status === 404 || r.status === 410) {
+          sawGone = true;
+          continue;
+        }
+        if (!r.ok) {
+          sawUnavailable = true;
+          continue;
+        }
         const buf = new Uint8Array(await r.arrayBuffer());
         return c.body(buf, 200, {
           "Content-Type": sniff(buf),
           "Cache-Control": "public, max-age=31536000, immutable",
         });
       } catch {
+        sawUnavailable = true;
         // try next aggregator
       }
     }
-    return c.text("blob not found", 404);
+    if (sawGone && !sawUnavailable) {
+      return c.json({ error: "media_expired", blobId }, 410, {
+        "Cache-Control": "public, max-age=86400",
+      });
+    }
+    return c.json({ error: "media_unavailable", blobId }, 502, {
+      "Cache-Control": "no-store",
+    });
   });
 
   return app;
