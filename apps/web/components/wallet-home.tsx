@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 
 /**
@@ -105,7 +106,9 @@ export function Sheet({ open, onClose, label, children }: { open: boolean; onClo
     };
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  // On the page itself, not where it is written: a card with a frosted or moving
+  // ancestor would otherwise trap it, and it would open inside that card.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center" role="dialog" aria-modal="true" aria-label={label}>
       <button type="button" aria-label="Close" onClick={onClose} className="reef-fade absolute inset-0 cursor-default bg-black/45 backdrop-blur-md" />
       <div className="reef-sheet relative max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-[32px] bg-background px-3 pb-8 pt-2 shadow-[0_-20px_60px_rgba(0,0,0,0.35)] md:rounded-[32px] md:pb-3">
@@ -119,6 +122,7 @@ export function Sheet({ open, onClose, label, children }: { open: boolean; onClo
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

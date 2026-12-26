@@ -473,7 +473,7 @@ function CardPicker({ look, onLook, amount }: { look: claimLink.LinkLook; onLook
           </button>
         ))}
       </div>
-      <div role="radiogroup" aria-label="Card" className="mt-3 flex gap-2 overflow-x-auto px-5 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div role="radiogroup" aria-label="Card" className="mt-3 flex gap-2 overflow-x-auto px-5 md:flex-wrap pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {claimLink.CARDS.map((c) => {
           const on = look.card === c.slug;
           return (
