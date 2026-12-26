@@ -30,18 +30,22 @@ export interface PayRequest {
 }
 
 /**
- * The "what for" line made safe to show: one line, no control or invisible
- * direction-changing characters, cut to {@link PAY_NOTE_MAX}. Null when nothing is left.
+ * A line someone typed, made safe to show to someone else: one line, no control
+ * or invisible direction-changing characters, cut to `max` characters. Null
+ * when nothing is left.
  */
-export function tidyNote(text: string | null | undefined): string | null {
+export function tidyLine(text: string | null | undefined, max: number): string | null {
   if (!text) return null;
   const clean = text
     // control characters, and the invisible ones that reorder or hide text
     .replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return clean ? Array.from(clean).slice(0, PAY_NOTE_MAX).join("").trim() : null;
+  return clean ? Array.from(clean).slice(0, max).join("").trim() : null;
 }
+
+/** The "what for" line made safe to show, cut to {@link PAY_NOTE_MAX}. */
+export const tidyNote = (text: string | null | undefined): string | null => tidyLine(text, PAY_NOTE_MAX);
 
 /** Check an amount someone wants to ask for. Throws a sentence for the form. */
 export function requestAmount(typed: string, coin: WalletCoin): bigint {

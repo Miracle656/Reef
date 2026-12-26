@@ -320,6 +320,62 @@ describe("what an app may never ask the wallet to sign", async () => {
       expect(apps.refusedAppCall(await viaJson(call(target))), target).toBeNull();
     }
   });
+  describe("when the app says someone else pays the fee", () => {
+    const coin = { objectId: `0x${"9".repeat(64)}`, version: "1", digest: "11111111111111111111111111111111" };
+    const sponsored = (build: (tx: InstanceType<typeof Transaction>) => void) => {
+      const tx = new Transaction();
+      build(tx);
+      tx.setSender(A);
+      tx.setGasOwner(B);
+      tx.setGasPayment([coin]);
+      tx.setGasBudget(1_000_000);
+      tx.setGasPrice(1000);
+      return tx;
+    };
+    const asked: [string, string, string][] = [];
+    const attempt = async (tx: InstanceType<typeof Transaction>, dealtWith: (n: string, from: string, to: string) => Promise<boolean> = async () => false) =>
+      apps.prepareAppTransaction({
+        transaction: await tx.toJSON(),
+        chain: "sui:mainnet",
+        networks: ["mainnet"],
+        address: A,
+        execute: false,
+        clientFor: () => {
+          throw new Error("reached the network");
+        },
+        explain: String,
+        dealtWith: (...q) => (asked.push(q), dealtWith(...q)),
+      });
+
+    it("won't let the app spend the payer's coin: it could be the wallet's own claim link", async () => {
+      const whole = sponsored((tx) => tx.transferObjects([tx.gas], tx.pure.address(A)));
+      await expect(attempt(whole)).rejects.toThrow(/spends the money that is meant to pay the fee/);
+      const some = sponsored((tx) => {
+        const [c] = tx.splitCoins(tx.gas, [5]);
+        tx.transferObjects([c], tx.pure.address(A));
+      });
+      await expect(attempt(some)).rejects.toThrow(/spends the money that is meant to pay the fee/);
+      const hidden = sponsored((tx) => tx.moveCall({ target: `${B}::x::y`, arguments: [tx.object("0x6"), tx.gas] }));
+      await expect(attempt(hidden)).rejects.toThrow(/spends the money that is meant to pay the fee/);
+    });
+
+    it("won't let the app take from the payer's balance", async () => {
+      const tx = sponsored((t) => t.moveCall({ target: "0x2::balance::redeem_funds", typeArguments: ["0x2::sui::SUI"], arguments: [t.withdrawal({ amount: 5, from: "sponsor" })] }));
+      await expect(attempt(tx)).rejects.toThrow(/takes money from whoever pays the fee/);
+      const own = sponsored((t) => t.moveCall({ target: "0x2::balance::redeem_funds", typeArguments: ["0x2::sui::SUI"], arguments: [t.withdrawal({ amount: 5 })] }));
+      await expect(attempt(own)).rejects.not.toThrow(/takes money/);
+    });
+
+    it("refuses a payer this wallet has sent money to, and one it can't check", async () => {
+      const tx = sponsored((t) => t.moveCall({ target: `${B}::game::play` }));
+      await expect(attempt(tx, async () => true)).rejects.toThrow(/an address your wallet has sent money to/);
+      await expect(attempt(tx, async () => Promise.reject(new Error("busy")))).rejects.toThrow(/couldn't check who pays/);
+      expect(asked.at(-1)).toEqual(["mainnet", A, B]);
+      // an honest sponsor gets as far as being tried out
+      await expect(attempt(tx)).rejects.toThrow(/reached the network/);
+    });
+  });
+
   it("is refused before anything is tried on the network", async () => {
     const reach = () => {
       throw new Error("the network was reached");

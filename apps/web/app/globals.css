@@ -382,3 +382,32 @@ select {
     animation: none !important;
   }
 }
+
+/* ---- a claim link's page: a poster that tears open (components/claim-page.tsx) ---- */
+.claim-slide { transition: transform 0.95s cubic-bezier(0.3, 1.22, 0.4, 1); will-change: transform; }
+.claim[data-open="false"] .claim-slide { transition: transform 0.5s cubic-bezier(0.6, 0, 0.25, 1); }
+.claim-inside { transition: opacity 0.4s ease 0.18s; }
+.claim[data-open="false"] .claim-inside { transition: opacity 0.12s ease; }
+.claim-strip { transition: opacity 0.2s ease; }
+@keyframes claim-tick { from { stroke-dashoffset: 1; } }
+.claim-tick path { stroke-dasharray: 1; animation: claim-tick 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.55s both; }
+@media (prefers-reduced-motion: reduce) {
+  .claim-slide, .claim-inside, .claim-strip { transition: none !important; }
+  .claim-tick path { animation: none; }
+}
+
+/* ---- Apps: the featured app's colour, in rings around its icon ---- */
+.apps-rings {
+  width: 270px;
+  height: 270px;
+  translate: -50% -50%;
+  border-radius: 80px;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 0 0 34px rgba(255, 255, 255, 0.13),
+    0 0 0 84px rgba(255, 255, 255, 0.1),
+    0 0 0 170px rgba(255, 255, 255, 0.07);
+}
+@keyframes apps-in { from { opacity: 0; transform: translateY(18px) scale(0.96); } }
+.apps-in { animation: apps-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@media (prefers-reduced-motion: reduce) { .apps-in { animation: none; } .apps-hero { transition: none !important; } }

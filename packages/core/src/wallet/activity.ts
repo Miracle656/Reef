@@ -7,6 +7,7 @@
  * line a person can read, and is what the tests cover.
  */
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
+import { LINK_FIELDS, linkRole, type LinkRole, type RawSent } from "../claim-link/history";
 import type { WalletCoin, WalletConfig } from "./index";
 
 export type ActivityKind = "in" | "out" | "swap" | "fee" | "cashout";
@@ -27,12 +28,12 @@ export interface ActivityItem {
   changes: ActivityChange[];
   /** who paid, or who was paid, when that is one clear address */
   counterparty: string | null;
+  /** set when a claim link was made, claimed or taken back; `counterparty` is then the link's own address */
+  link?: LinkRole;
 }
 
 /** One transaction as the GraphQL service returns it. */
-export interface RawActivity {
-  digest: string;
-  sender?: { address?: string | null } | null;
+export interface RawActivity extends Pick<RawSent, "digest" | "sender" | "signatures" | "kind"> {
   effects?: {
     status?: string | null;
     timestamp?: string | null;
@@ -87,7 +88,9 @@ export function activityFrom(raw: RawActivity, owner: string, coins: readonly Wa
   const cameIn = changes.some((c) => c.amount > 0n);
   const wentOut = changes.some((c) => c.amount < 0n);
   const only = changes.length === 1 ? changes[0]! : null;
-  const kind: ActivityKind = cameIn && wentOut ? "swap" : cameIn ? "in" : only && isFee(only) ? "fee" : "out";
+  const link = linkRole(raw, me);
+  // A claim link may hold as little SUI as a fee costs, and is still money that went out.
+  const kind: ActivityKind = cameIn && wentOut ? "swap" : cameIn ? "in" : only && isFee(only) && !link ? "fee" : "out";
 
   let counterparty: string | null = null;
   if (kind === "in" && !sentByMe && raw.sender?.address) counterparty = normalizeSuiAddress(raw.sender.address);
@@ -97,8 +100,10 @@ export function activityFrom(raw: RawActivity, owner: string, coins: readonly Wa
     if (gained.length === 1) counterparty = gained[0]!;
   }
 
+  if (link) counterparty = link.address;
+
   const at = effects.timestamp ? Date.parse(effects.timestamp) : NaN;
-  return { digest: raw.digest, at: Number.isFinite(at) ? at : null, kind, changes, counterparty };
+  return { digest: raw.digest, at: Number.isFinite(at) ? at : null, kind, changes, counterparty, ...(link ? { link } : {}) };
 }
 
 /**
@@ -114,7 +119,7 @@ export function markCashouts(items: ActivityItem[], depositAddresses: readonly s
 const QUERY = `query Activity($owner: SuiAddress!, $last: Int!, $before: String) {
   transactions(last: $last, before: $before, filter: { affectedAddress: $owner }) {
     pageInfo { startCursor hasPreviousPage }
-    nodes { digest sender { address } effects { status timestamp balanceChanges { nodes { owner { address } amount coinType { repr } } } } }
+    nodes { digest ${LINK_FIELDS} effects { status timestamp balanceChanges { nodes { owner { address } amount coinType { repr } } } } }
   }
 }`;
 
@@ -130,7 +135,7 @@ export interface ActivityPage {
  * page before it starts. Throws if the service can't be read.
  */
 export async function readActivityPage(
-  config: WalletConfig,
+  config: Pick<WalletConfig, "coins"> & { network: string },
   owner: string,
   options: { limit?: number; before?: string | null; signal?: AbortSignal; fetch?: typeof fetch } = {},
 ): Promise<ActivityPage> {
@@ -155,6 +160,25 @@ export async function readActivityPage(
     .filter((a): a is ActivityItem => a !== null)
     .reverse();
   return { items, older: page.pageInfo?.hasPreviousPage && page.pageInfo.startCursor ? page.pageInfo.startCursor : null };
+}
+
+const DEALT = `query Dealt($from: SuiAddress!, $with: SuiAddress!) {
+  transactions(last: 1, filter: { sentAddress: $from, affectedAddress: $with }) { nodes { digest } }
+}`;
+
+/** Whether `from` ever sent a transaction that touched the address `to`. Throws if the service can't be read. */
+export async function hasDealtWith(source: { network: string }, from: string, to: string, options: { signal?: AbortSignal; fetch?: typeof fetch } = {}): Promise<boolean> {
+  const res = await (options.fetch ?? fetch)(`https://graphql.${source.network}.sui.io/graphql`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query: DEALT, variables: { from: normalizeSuiAddress(from), with: normalizeSuiAddress(to) } }),
+    signal: options.signal,
+  });
+  if (!res.ok) throw new Error(`activity: the service answered ${res.status}`);
+  const body = (await res.json()) as { data?: { transactions?: { nodes?: unknown[] | null } | null } | null; errors?: { message?: string }[] };
+  const nodes = body.data?.transactions?.nodes;
+  if (!nodes) throw new Error(`activity: ${body.errors?.[0]?.message ?? "no answer"}`);
+  return nodes.length > 0;
 }
 
 /** The last few things that happened to `owner`'s coins, newest first. Throws if the service can't be read. */

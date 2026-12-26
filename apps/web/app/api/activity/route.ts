@@ -11,8 +11,9 @@
  * CDN and the browser needs no second network to trust. Display only.
  */
 import { activity, wallet } from "@umbra/core";
-import { walletConfig } from "@/lib/config";
+import { HISTORY_NETWORK, walletConfig } from "@/lib/config";
 import { getCashout } from "@/lib/server/cashout";
+import { settleReturned } from "@/lib/server/claim-link";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,13 +38,13 @@ export async function GET(request: Request) {
   }
   try {
     const [page, deposits] = await Promise.all([
-      activity.readActivityPage(walletConfig, owner, { before, signal: AbortSignal.timeout(READ_TIMEOUT_MS) }),
+      activity.readActivityPage({ ...walletConfig, network: HISTORY_NETWORK }, owner, { before, signal: AbortSignal.timeout(READ_TIMEOUT_MS) }),
       // Which sends were cash-outs. History still shows (as plain sends) if this can't be read.
       getCashout()
         .then((c) => (c.ok ? c.service.depositAddresses(owner) : []))
         .catch(() => [] as string[]),
     ]);
-    const items = activity.markCashouts(page.items, deposits);
+    const items = await settleReturned(activity.markCashouts(page.items, deposits), owner);
     const body = items.map((i) => ({ ...i, changes: i.changes.map((c) => ({ ...c, amount: c.amount.toString() })) }));
     return Response.json({ items: body, older: page.older }, { headers: KEEP });
   } catch (e) {

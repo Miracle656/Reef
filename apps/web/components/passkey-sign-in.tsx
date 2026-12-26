@@ -1,96 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { passkey } from "@umbra/core";
-import { passkeyBlocker, passkeyRpId, type PasskeyBlocker } from "@/lib/passkey";
-import { passkeyWallet, walletPasskeyProvider } from "@/lib/passkey-wallet";
-import { walletClient } from "@/lib/wallet";
+import { passkeyRpId } from "@/lib/passkey";
+import { usePasskeySignIn } from "@/lib/passkey-sign-in";
+import { OpenOutside } from "./open-outside";
 import { toast } from "./toaster";
 import { Button, Spinner, type ButtonProps } from "./ui";
 
-type Step =
-  | { name: "choose" }
-  /** The passkey exists on the device. It still has to prove it can sign.
-   *  `signature` is kept when only the network check has to be repeated. */
-  | { name: "made"; wallet: passkey.PasskeyWallet; signature?: string }
-  /** The first of the two prompts that find an existing wallet is done. */
-  | { name: "picked" };
-
-type Doing = "create" | "check" | "find" | "open";
-
 /**
  * Sign-in for the wallet-only app: make a wallet, or open the one a passkey on
- * this device already belongs to.
- *
- * Each passkey prompt gets its own tap. Browsers only allow a prompt straight
- * after one (Safari is strict about it), so the second prompt of a flow is
- * never fired automatically after the first.
+ * this device already belongs to. The steps are `usePasskeySignIn`; each
+ * passkey prompt gets its own tap.
  */
 export function PasskeySignIn({ size = "md" }: { size?: ButtonProps["size"] }) {
-  // Whether passkeys can work here depends on the browser and the page's address.
-  const [blocker, setBlocker] = useState<PasskeyBlocker | null | "unknown">("unknown");
-  useEffect(() => setBlocker(passkeyBlocker()), []);
-
-  const [step, setStep] = useState<Step>({ name: "choose" });
-  const [doing, setDoing] = useState<Doing | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const search = useRef<passkey.PasskeySearch | null>(null);
-
-  async function run(what: Doing, wording: passkey.PasskeyStep, work: () => Promise<void>) {
-    setError(null);
-    setDoing(what);
-    try {
-      await work();
-    } catch (e) {
-      setError(passkey.describePasskeyError(e, wording).message);
-    } finally {
-      setDoing(null);
-    }
-  }
-
-  const create = () =>
-    run("create", "create", async () => {
-      setStep({ name: "made", wallet: await passkey.createPasskey(walletPasskeyProvider()) });
-    });
-
-  const check = (made: Extract<Step, { name: "made" }>) =>
-    run("check", "check", async () => {
-      if (!walletClient) throw new passkey.PasskeyError("failed", "The wallet isn't switched on.");
-      // A signature we already hold can be checked again without another prompt.
-      const signature = made.signature ?? (await passkey.signPasskeyCheck(made.wallet, walletPasskeyProvider()));
-      try {
-        await passkey.confirmPasskey(walletClient, made.wallet, signature);
-      } catch (e) {
-        const networkOnly = e instanceof passkey.PasskeyError && e.code === "network";
-        setStep({ name: "made", wallet: made.wallet, signature: networkOnly ? signature : undefined });
-        throw e;
-      }
-      // Only now is the address safe to receive money at.
-      passkeyWallet.remember(made.wallet);
-      toast("Your wallet is ready ✓");
-    });
-
-  const find = () =>
-    run("find", "find", async () => {
-      const started = passkey.findPasskey(walletPasskeyProvider());
-      await started.first();
-      search.current = started;
-      setStep({ name: "picked" });
-    });
-
-  const open = () =>
-    run("open", "find", async () => {
-      if (!search.current) throw new passkey.PasskeyError("failed", "Start again.");
-      passkeyWallet.remember(await search.current.second());
-    });
-
-  function startOver() {
-    search.current = null;
-    setError(null);
-    setStep({ name: "choose" });
-  }
+  const { blocker, step, doing, error, create, check, find, open, startOver } = usePasskeySignIn(() => toast("Your wallet is ready ✓"));
 
   if (blocker === "unknown") return <div className="h-11" aria-hidden />;
+  if (blocker === "in-app") return <OpenOutside why="Your wallet opens with your fingerprint or face, and" />;
   if (blocker === "unsupported") {
     return (
       <p className="text-sm leading-relaxed text-ink-soft">
@@ -131,7 +56,7 @@ export function PasskeySignIn({ size = "md" }: { size?: ButtonProps["size"] }) {
         </p>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <div className="flex flex-wrap items-center gap-3">
-          <Button size={size} disabled={busy} onClick={() => check(step)}>
+          <Button size={size} disabled={busy} onClick={check}>
             {doing === "check" ? spinner : null}
             {doing === "check" ? "Checking…" : step.signature ? "Try the check again" : "Check my passkey"}
           </Button>

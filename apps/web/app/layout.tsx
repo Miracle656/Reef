@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { Space_Mono } from "next/font/google";
 import { Toaster } from "@/components/toaster";
+import { NETWORK } from "@/lib/mode";
 import { Providers } from "./providers";
 import "./globals.css";
 
@@ -29,8 +30,8 @@ const spaceMono = Space_Mono({
 });
 
 export const metadata: Metadata = {
-  // Absolute base for the link-preview image URLs (og/twitter file convention).
-  metadataBase: new URL("https://reef-web-one.vercel.app"),
+  // Absolute base for the link-preview image URLs (og/twitter file convention): the address people really use.
+  metadataBase: new URL(NETWORK === "mainnet" ? "https://intodreef.xyz" : "https://reef-web-one.vercel.app"),
   title: "ReeF",
   description: "A Sui-native decentralized social superapp.",
   openGraph: {

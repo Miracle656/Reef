@@ -18,14 +18,7 @@ import { usePasskeyWallet, walletPasskeyProvider } from "./passkey-wallet";
 import { quantumPasskeyProvider, useQuantumStatus } from "./quantum";
 
 /** gRPC client for the wallet's network, or null when the app has no wallet. */
-export const walletClient = walletConfig
-  ? createSuiClient(
-      // Development only: point the wallet at another node (a devnet, to try signing with test money).
-      process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_DEV_WALLET_NODE
-        ? { ...walletConfig, fullnodeUrl: process.env.NEXT_PUBLIC_DEV_WALLET_NODE }
-        : walletConfig,
-    )
-  : null;
+export const walletClient = walletConfig ? createSuiClient(walletConfig) : null;
 
 /**
  * Whose wallet is shown: the signed-in account (the passkey wallet, or the
@@ -197,12 +190,16 @@ export interface PreparedSend extends SendRequest {
 /** What WebAuthn calls its failures (a closed prompt, the wrong web address, …). */
 const PASSKEY_FAILURES = new Set(["NotAllowedError", "AbortError", "SecurityError", "NotSupportedError"]);
 
+/** What the network says of a free transfer that would leave crumbs: all of it must go, or at least 0.01 must stay. */
+const CRUMBS = /entire address balance|leave at least/i;
+
+/** The passkey prompt was closed or refused, so nothing was signed. */
+export const isPromptFailure = (e: unknown): boolean => e instanceof passkey.PasskeyError || PASSKEY_FAILURES.has((e as { name?: string } | null)?.name ?? "");
+
 /** Turn SDK/chain errors into something a person can act on. */
 export function sendErrorMessage(e: unknown): string {
   if (e instanceof wallet.WalletInputError) return e.message;
-  if (e instanceof passkey.PasskeyError || PASSKEY_FAILURES.has((e as { name?: string } | null)?.name ?? "")) {
-    return passkey.describePasskeyError(e, "send").message;
-  }
+  if (isPromptFailure(e)) return passkey.describePasskeyError(e, "send").message;
   const raw = e instanceof Error ? e.message : String(e);
   if (/popup closed/i.test(raw)) return "The Google window was closed before it finished. Nothing was sent.";
   if (/failed to open popup/i.test(raw)) return "Your browser blocked the Google window. Allow pop-ups for this site and try again.";
@@ -210,6 +207,7 @@ export function sendErrorMessage(e: unknown): string {
   if (/insufficient\s*gas|gas\s*balance|no valid gas|unable to (?:find|select)[^.]*gas/i.test(raw)) {
     return "This transfer needs a little SUI for the network fee, and this wallet doesn't have enough.";
   }
+  if (CRUMBS.test(raw)) return "That would leave less than 0.01 behind, which the network doesn't allow. Send all of it, or a little less.";
   if (/insufficient|not enough/i.test(raw)) return "You don't have enough for this transfer.";
   // Chain errors can be long and technical; keep the screen readable.
   return raw.length > 160 ? "The transfer couldn't be prepared. Nothing was sent." : raw;
@@ -270,8 +268,20 @@ export function useWalletSend() {
   const prepare = useCallback(
     async (sender: string, req: SendRequest): Promise<PreparedSend> => {
       if (!walletClient || !WALLET_NETWORK) throw new Error("The wallet isn't switched on");
-      const tx = wallet.buildSendTx({ sender, ...req });
-      const bytes = await tx.build({ client: walletClient });
+      let tx = wallet.buildSendTx({ sender, ...req });
+      let bytes: Uint8Array;
+      try {
+        bytes = await tx.build({ client: walletClient });
+      } catch (e) {
+        if (!CRUMBS.test(e instanceof Error ? e.message : String(e))) throw e;
+        // The network won't run a free transfer that leaves a fraction of a cent behind. The amount is exact
+        // (it may be a price), so pay the ordinary fee instead; with no SUI for one, the first reason stands.
+        tx = wallet.buildSendTx({ sender, ...req });
+        tx.setGasPrice((await walletClient.core.getReferenceGasPrice()).referenceGasPrice);
+        bytes = await tx.build({ client: walletClient }).catch(() => {
+          throw e;
+        });
+      }
       const gasless = wallet.isGaslessBuilt(tx);
       const sim = await walletClient.core.simulateTransaction({ transaction: bytes, include: { effects: true } });
       const effects = (sim.Transaction ?? sim.FailedTransaction)?.effects;

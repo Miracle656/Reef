@@ -12,6 +12,7 @@ import { PasskeyKeypair, type PasskeyProvider } from "@mysten/sui/keypairs/passk
 import { toBase64 } from "@mysten/sui/utils";
 import { passkey } from "@umbra/core";
 import { NETWORK, PASSKEY_RP_ID } from "./config";
+import { inAppBrowser } from "./in-app-browser";
 
 export function passkeysSupported(): boolean {
   return typeof window !== "undefined" && typeof window.PublicKeyCredential === "function";
@@ -31,6 +32,8 @@ export function onPasskeyHost(): boolean {
 }
 
 export type PasskeyBlocker =
+  /** the page is inside another app's browser (Instagram, TikTok, …), where passkeys don't work */
+  | "in-app"
   /** this browser has no passkeys */
   | "unsupported"
   /** real money, and nobody has said which web address wallets belong to */
@@ -40,6 +43,7 @@ export type PasskeyBlocker =
 
 /** Why a passkey can't be made or used on this page, or null when it can. */
 export function passkeyBlocker(): PasskeyBlocker | null {
+  if (inAppBrowser()) return "in-app";
   if (!passkeysSupported()) return "unsupported";
   // A passkey is tied to its web address for good. With real money that address
   // has to be chosen on purpose (NEXT_PUBLIC_PASSKEY_RP_ID), never whatever host
@@ -54,6 +58,25 @@ type Asserted = Awaited<ReturnType<PasskeyProvider["get"]>>;
 
 /** People set up a screen lock or reach for a second device mid-prompt: give them time. */
 const PROMPT_TIMEOUT_MS = 120_000;
+/** Nobody closes a prompt faster than this. */
+const REFUSED_MS = 300;
+
+/**
+ * Run a prompt, and tell "the person closed it" from "the browser never showed
+ * it": some browsers inside other apps say they have passkeys and then refuse
+ * at once, with the same error.
+ */
+async function prompted<T>(ask: () => Promise<T>): Promise<T> {
+  const asked = performance.now();
+  try {
+    return await ask();
+  } catch (e) {
+    if ((e as { name?: string } | null)?.name === "NotAllowedError" && performance.now() - asked < REFUSED_MS) {
+      throw new passkey.PasskeyError("unsupported", "This browser didn't show the passkey prompt. Open ReeF in Chrome or Safari and try again.");
+    }
+    throw e;
+  }
+}
 
 /**
  * The browser side of a ReeF passkey.
@@ -67,7 +90,7 @@ export class ReefPasskeyProvider implements PasskeyProvider {
   constructor(private readonly label: string) {}
 
   async create(): Promise<Created> {
-    const credential = await navigator.credentials.create({
+    const credential = await prompted(() => navigator.credentials.create({
       publicKey: {
         rp: { name: "ReeF", id: passkeyRpId() },
         user: { id: crypto.getRandomValues(new Uint8Array(16)), name: this.label, displayName: this.label },
@@ -89,7 +112,7 @@ export class ReefPasskeyProvider implements PasskeyProvider {
         // A store that doesn't know the extension ignores it.
         extensions: { prf: {} },
       },
-    });
+    }));
     if (!credential) throw new Error("No passkey was made");
     return credential as Created;
   }
@@ -103,7 +126,7 @@ export class ReefPasskeyProvider implements PasskeyProvider {
 
   async get(challenge: Uint8Array, credentialId?: Uint8Array): Promise<Asserted> {
     const extensions = this.extensions();
-    const credential = await navigator.credentials.get({
+    const credential = await prompted(() => navigator.credentials.get({
       publicKey: {
         rpId: passkeyRpId(),
         challenge: challenge as BufferSource,
@@ -112,7 +135,7 @@ export class ReefPasskeyProvider implements PasskeyProvider {
         ...(credentialId ? { allowCredentials: [{ type: "public-key" as const, id: credentialId as BufferSource }] } : {}),
         ...(extensions ? { extensions } : {}),
       },
-    });
+    }));
     if (!credential) throw new Error("No passkey answered");
     this.answered(credential as PublicKeyCredential);
     return credential as Asserted;

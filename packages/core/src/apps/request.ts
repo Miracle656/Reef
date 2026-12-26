@@ -7,6 +7,11 @@
  *  - A transaction naming another sender is refused.
  *  - Someone else may pay the fee (a sponsored transaction), but then it must
  *    arrive complete and can only be signed, never sent, by ReeF.
+ *  - The fee payer must really be someone else. A passkey's signature doesn't
+ *    say which address it is for, and the same passkey also opens the claim
+ *    links its wallet made (../claim-link): an app could name one of those as
+ *    the "sponsor" and have the wallet's signature spend it. See
+ *    {@link refusedSponsor}.
  *  - A transaction the network refuses when tried out is never offered.
  *  - A transaction that hands out standing power over the wallet (a spending
  *    allowance, another key that may sign as the account) is refused: it moves
@@ -15,6 +20,7 @@
 import { Transaction } from "@mysten/sui/transactions";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import type { createSuiClient } from "../sui/client";
+import { hasDealtWith } from "../wallet/activity";
 import { formatAmount, isGaslessBuilt, walletConfig, type WalletNetwork } from "../wallet/index";
 
 export class AppRequestError extends Error {
@@ -71,6 +77,8 @@ export interface PrepareAppTxInput {
   clientFor: (network: WalletNetwork) => ReturnType<typeof createSuiClient>;
   /** turn what building can throw into a sentence for the screen */
   explain: (e: unknown) => string;
+  /** whether `from` ever sent anything to `to` on `network`; the public history service by default */
+  dealtWith?: (network: WalletNetwork, from: string, to: string) => Promise<boolean>;
 }
 
 const FRAMEWORK = normalizeSuiAddress("0x2");
@@ -95,6 +103,25 @@ export function refusedAppCall(tx: Transaction): string | null {
     if (call.module === "allowance" && !ALLOWANCE_OK.has(call.function)) {
       return "Apps can't set up a spending allowance on your wallet. Nothing was signed.";
     }
+  }
+  return null;
+}
+
+/**
+ * Why ReeF won't sign a transaction whose fee someone else pays, or null.
+ *
+ * A sponsor lends its coin to pay the fee and nothing more. A transaction that
+ * spends that coin, or takes money out of the sponsor's balance, is taking from
+ * the sponsor, and trying it out shows nothing leaving the user's own wallet.
+ */
+export function refusedSponsor(tx: Transaction): string | null {
+  const { commands, inputs } = tx.getData();
+  const usesFeeCoin = (value: unknown): boolean =>
+    Array.isArray(value) ? value.some(usesFeeCoin) : typeof value === "object" && value !== null ? (value as { $kind?: unknown }).$kind === "GasCoin" || "GasCoin" in value || Object.values(value).some(usesFeeCoin) : false;
+  if (commands.some(usesFeeCoin)) return "This app's transaction spends the money that is meant to pay the fee. Nothing was signed.";
+  for (const input of inputs) {
+    const from = (input as { FundsWithdrawal?: { withdrawFrom?: { $kind?: string; Sender?: unknown } } }).FundsWithdrawal?.withdrawFrom;
+    if (from && !from.Sender) return "This app's transaction takes money from whoever pays the fee. Nothing was signed.";
   }
   return null;
 }
@@ -126,6 +153,13 @@ export async function prepareAppTransaction(input: PrepareAppTxInput): Promise<P
     if (!data.gasData.payment?.length || !data.gasData.budget || !data.gasData.price) {
       throw new AppRequestError("invalid_request", "A sponsored transaction must arrive with its gas already set.");
     }
+    const takes = refusedSponsor(tx);
+    if (takes) throw new AppRequestError("invalid_request", takes);
+    // An address this wallet has paid could be a claim link of its own, which this very signature would open.
+    const dealtWith = input.dealtWith ?? ((on: WalletNetwork, from: string, to: string) => hasDealtWith({ network: on }, from, to));
+    const known = await dealtWith(network, address, data.gasData.owner!).catch(() => null);
+    if (known === null) throw new AppRequestError("invalid_request", "ReeF couldn't check who pays this app's fee, so nothing was signed. Try again in a moment.");
+    if (known) throw new AppRequestError("invalid_request", "This app says the fee is paid by an address your wallet has sent money to. Nothing was signed.");
   }
   tx.setSender(address);
 

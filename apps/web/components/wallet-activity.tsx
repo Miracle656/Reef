@@ -45,6 +45,22 @@ const PATH: Record<activity.ActivityKind, string> = {
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
+/** A claim link's lines say so, instead of "Sent to 0x…" for an address nobody recognises. */
+const LINK_TITLE: Record<NonNullable<activity.ActivityItem["link"]>["role"], string> = { made: "Sent with a link", claimed: "Claimed from a link", returned: "Taken back from a link" };
+const LINK_PATH = "M10 13.5a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700l-1.200 1.200M14 10.500a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700l1.200-1.200";
+
+const titleOf = (item: activity.ActivityItem) => (item.link ? LINK_TITLE[item.link.role] : TITLE[item.kind]);
+const chipOf = (item: activity.ActivityItem) => (item.link ? "bg-mint text-[#04240f]" : CHIP[item.kind]);
+const pathOf = (item: activity.ActivityItem) => (item.link ? LINK_PATH : PATH[item.kind]);
+
+/** Who was on the other side, in a few words; "" when there is nobody to name. */
+function whoOf(item: activity.ActivityItem): string {
+  if (item.kind === "cashout") return "To your bank";
+  // The address on the other side is the link's own, which nobody would recognise. Nor is the wallet a link names proof of who sent it.
+  if (item.link) return "";
+  return item.counterparty ? `${item.kind === "in" ? "From" : "To"} ${short(item.counterparty)}` : "";
+}
+
 /** The day a payment belongs under: Today, Yesterday, or its date. */
 function dayOf(at: number | null): string {
   if (at === null) return "Earlier";
@@ -140,15 +156,15 @@ export function WalletActivity({ address, config, hidden, preview }: { address: 
               onOpen={receipts.opens(item) ? () => receipts.show(item) : undefined}
               className="flex items-center gap-3 rounded-[20px] px-3 py-3 transition-colors hover:bg-[color:color-mix(in_srgb,var(--ink)_5%,transparent)]"
             >
-              <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${CHIP[item.kind]}`}>
+              <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${chipOf(item)}`}>
                 <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d={PATH[item.kind]} />
+                  <path d={pathOf(item)} />
                 </svg>
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[16px] font-bold leading-tight">{paid ? paid.title : TITLE[item.kind]}</span>
+                <span className="block truncate text-[16px] font-bold leading-tight">{paid ? paid.title : titleOf(item)}</span>
                 <span className="block truncate text-xs text-ink-faint">
-                  {paid ? `${paid.sub} · ` : item.kind === "cashout" ? "To your bank · " : item.counterparty ? `${item.kind === "in" ? "From" : "To"} ${short(item.counterparty)} · ` : ""}
+                  {paid ? `${paid.sub} · ` : whoOf(item) ? `${whoOf(item)} · ` : ""}
                   {day === "Today" ? when(item.at) : timeOf(item.at)}
                 </span>
               </span>
@@ -282,11 +298,11 @@ export function ActivityHistory({ address, config, hidden }: { address: string; 
               </h2>
               {group.items.map((item) => {
                 const [first, second] = item.changes;
-                const who = item.kind === "cashout" ? "To your bank" : item.counterparty ? `${item.kind === "in" ? "From" : "To"} ${short(item.counterparty)}` : item.kind === "swap" ? "Inside your wallet" : "";
+                const who = item.kind === "swap" ? "Inside your wallet" : whoOf(item);
                 const time = group.day === "Today" ? when(item.at) : timeOf(item.at);
                 const receipt = receipts.receiptFor(item);
                 const paid = receipt ? cashout.receiptRow(receipt) : null;
-                const title = paid ? paid.title : TITLE[item.kind];
+                const title = paid ? paid.title : titleOf(item);
                 const spoken = paid ? hide(paid.naira, hidden) : first ? amountText(first, hidden) : "";
                 return (
                   <Line
@@ -296,9 +312,9 @@ export function ActivityHistory({ address, config, hidden }: { address: string; 
                     label={`${title}${spoken ? " " + spoken : ""}. Open the receipt`}
                     className="group/row flex items-center gap-3 rounded-[20px] px-3 py-2.5 transition-colors hover:bg-[color:color-mix(in_srgb,var(--ink)_5%,transparent)]"
                   >
-                    <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${CHIP[item.kind]}`}>
+                    <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${chipOf(item)}`}>
                       <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                        <path d={PATH[item.kind]} />
+                        <path d={pathOf(item)} />
                       </svg>
                     </span>
                     <span className="min-w-0 flex-1">

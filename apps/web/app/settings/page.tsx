@@ -9,6 +9,7 @@ import { AppShell } from "@/components/app-shell";
 import { PasskeySignIn } from "@/components/passkey-sign-in";
 import { Button, Card } from "@/components/ui";
 import { forgetCashoutSessions } from "@/lib/cashout";
+import { forgetLinks, openKeptLinks } from "@/lib/claim-link";
 import { forgetOnrampSessions } from "@/lib/onramp";
 import { FEED, walletConfig } from "@/lib/config";
 import { forgetReactionSessions } from "@/lib/gasless";
@@ -78,6 +79,7 @@ const icon = { className: "h-5 w-5", viewBox: "0 0 24 24", fill: "none", stroke:
 /** The profile of the wallet-only app: the account is a passkey, so this is its address and how to keep it. */
 function WalletSettings({ mounted }: { mounted: boolean }) {
   const wallet = usePasskeyWallet();
+  const [leaving, setLeaving] = useState(false);
   const router = useRouter();
   const [passkeyOpen, setPasskeyOpen] = useState(false);
   const theme = useTheme();
@@ -252,9 +254,13 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
                 tone="bg-[color:color-mix(in_srgb,var(--danger,#e5484d)_14%,transparent)] text-danger"
                 end="none"
                 onClick={() => {
+                  // A link this browser made can only be sent again from here: say so before it is forgotten.
+                  const open = wallet ? openKeptLinks(wallet.address).length : 0;
+                  if (open > 0 && !leaving) return setLeaving(true);
                   passkeyWallet.forget();
                   forgetCashoutSessions();
                   forgetOnrampSessions();
+                  forgetLinks();
                   forgetReactionSessions();
                   router.replace("/");
                 }}
@@ -265,6 +271,12 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
                 </svg>
               </Row>
             </div>
+            {leaving ? (
+              <p role="status" className="mt-2 rounded-2xl bg-surface-muted p-3.5 text-[13.5px] leading-relaxed text-ink">
+                <b>Links are still waiting to be opened.</b> Signing out makes this browser forget them, so you couldn&apos;t send them again from here. They still work, and you can take
+                the money back after signing in again. Tap Sign out once more to go on.
+              </p>
+            ) : null}
             <p className="px-1.5 pt-2 text-xs leading-relaxed text-ink-faint">&ldquo;I already have a wallet&rdquo; opens it again after signing out.</p>
           </div>
         </div>

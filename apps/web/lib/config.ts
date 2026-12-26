@@ -26,7 +26,23 @@ export const umbraConfig: UmbraConfig = testnetConfig(PACKAGE_ID, REGISTRY_ID, {
 
 /** The wallet (balances, sending, cash-out) runs on the app's own network, in every build. */
 export const WALLET_NETWORK: wallet.WalletNetwork | null = NETWORK;
-export const walletConfig = WALLET_NETWORK ? wallet.walletConfig(WALLET_NETWORK) : null;
+export const walletConfig = WALLET_NETWORK ? devWallet(wallet.walletConfig(WALLET_NETWORK)) : null;
+
+/**
+ * Development only, and gone from a production build: run the wallet against
+ * another node (NEXT_PUBLIC_DEV_WALLET_NODE, e.g. devnet's) and count another
+ * coin as its dollar (NEXT_PUBLIC_DEV_DOLLAR, a coin type), so the money
+ * screens can be tried with real signatures and pretend money.
+ */
+function devWallet(config: wallet.WalletConfig): wallet.WalletConfig {
+  if (process.env.NODE_ENV === "production" || config.network === "mainnet") return config;
+  const node = process.env.NEXT_PUBLIC_DEV_WALLET_NODE;
+  const dollar = process.env.NEXT_PUBLIC_DEV_DOLLAR;
+  return { ...config, fullnodeUrl: node || config.fullnodeUrl, coins: dollar ? config.coins.map((c) => (c.symbol === "USDC" ? { ...c, type: dollar } : c)) : config.coins };
+}
+
+/** Which of Sui's public history services goes with the wallet's node: the network's own, or devnet's when development points there. */
+export const HISTORY_NETWORK: string = process.env.NODE_ENV !== "production" && NETWORK !== "mainnet" && process.env.NEXT_PUBLIC_DEV_WALLET_NODE?.includes("devnet") ? "devnet" : NETWORK;
 
 /**
  * The feed's server: the feed and profiles, likes, the sponsor that pays gas for

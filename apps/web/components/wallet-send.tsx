@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { wallet } from "@umbra/core";
 import { sendErrorMessage, useWalletSend, walletClient, type PreparedSend } from "@/lib/wallet";
@@ -381,6 +382,16 @@ export function WalletSend({
           )}
         </p>
       ) : null}
+
+      <Link href={`/wallet/link${viewOnly ? window.location.search : ""}`} className="mt-3 flex min-h-12 items-center gap-3 rounded-2xl bg-surface-muted px-3.5 py-2.5 transition-transform active:scale-[0.985]">
+        <svg className="h-5 w-5 shrink-0 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M10 13.5a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700l-1.200 1.200M14 10.500a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700l1.200-1.200" />
+        </svg>
+        <span className="min-w-0 flex-1 text-[13.5px] font-bold leading-snug">They have no wallet? Send a link instead</span>
+        <svg className="h-4 w-4 shrink-0 text-ink-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="m9 6 6 6-6 6" />
+        </svg>
+      </Link>
 
       {coin.gasless ? (
         <p className="mt-3 text-[13px] text-ink-soft">No network fee for {coin.symbol}. You don&apos;t need any SUI to send it.</p>

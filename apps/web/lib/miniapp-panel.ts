@@ -77,5 +77,41 @@ const closed: PanelState = { origin: null, minimized: false };
 export const useMiniAppPanel = () => useSyncExternalStore(subscribe, () => state, () => closed);
 
 const none: string[] = [];
+
+// ---- listed apps opened from here -----------------------------------------------------
+
+const VISITED_KEY = "reef:apps:visited";
+let visitedCache: { raw: string; list: string[] } = { raw: "", list: [] };
+function visited(): string[] {
+  let raw = "[]";
+  try {
+    raw = localStorage.getItem(VISITED_KEY) ?? "[]";
+  } catch {
+    /* storage is blocked: nothing is remembered */
+  }
+  if (raw !== visitedCache.raw) {
+    let list: string[] = [];
+    try {
+      const v = JSON.parse(raw) as unknown;
+      if (Array.isArray(v)) list = v.filter((x): x is string => typeof x === "string");
+    } catch {
+      /* junk in it */
+    }
+    visitedCache = { raw, list };
+  }
+  return visitedCache.list;
+}
+/** Remember that this person opened a listed app (`llama:<slug>`). Kept in this browser only. */
+export function noteVisit(id: string) {
+  try {
+    localStorage.setItem(VISITED_KEY, JSON.stringify([id, ...visited().filter((x) => x !== id)].slice(0, MAX_RECENT)));
+  } catch {
+    /* not remembered */
+  }
+  for (const fn of listeners) fn();
+}
+/** The listed apps opened before, newest first. */
+export const useVisited = () => useSyncExternalStore(subscribe, visited, () => none);
+
 /** The apps to show in "Your apps". Only the listed ones while the page renders on the server. */
 export const useYourApps = () => useSyncExternalStore(subscribe, yourApps, () => (listedMiniApps.length ? listedMiniApps : none));

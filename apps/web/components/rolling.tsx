@@ -39,7 +39,7 @@ export function RollingText({ text, from, className }: { text: string; from?: st
           if (cell < 0) {
             return (
               <span key={`s${key}`} className="reef-roll-cell">
-                {ch}
+                {ch === " " ? "\u00a0" : ch}
               </span>
             );
           }

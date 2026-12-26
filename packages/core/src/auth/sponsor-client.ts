@@ -5,8 +5,8 @@
  * leaves the server (see `../server.ts`).
  */
 import type { ClientWithCoreApi } from "@mysten/sui/client";
-import type { Transaction } from "@mysten/sui/transactions";
-import { toBase64 } from "@mysten/sui/utils";
+import { Transaction } from "@mysten/sui/transactions";
+import { fromBase64, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 import type { SuiNetwork } from "../config";
 
 export interface SponsorRequest {
@@ -216,6 +216,26 @@ export async function selfSponsorAndExecute(p: Omit<SponsorAndExecuteParams, "ne
   return withRetry(() => submitSelfSponsored(p.sponsorUrl, { txBytes, signature }));
 }
 
+/** What a transaction does, step by step, without who pays for it. */
+const stepsOf = (tx: Transaction): string[] =>
+  tx.getData().commands.map((c) => (c.$kind === "MoveCall" ? `${normalizeSuiAddress(c.MoveCall.package)}::${c.MoveCall.module}::${c.MoveCall.function}` : c.$kind));
+
+/**
+ * The sponsor only fills in who pays. The account's signature is good for
+ * whatever these bytes say, so they must be the account's own transaction,
+ * with the same steps in the same order and somebody else's money for the fee.
+ */
+export function checkSponsored(sponsored: string, kindBytes: string, sender: string): void {
+  const got = Transaction.from(fromBase64(sponsored));
+  const asked = Transaction.fromKind(fromBase64(kindBytes));
+  const { sender: from, gasData } = got.getData();
+  const me = normalizeSuiAddress(sender);
+  const same = stepsOf(got).join("|") === stepsOf(asked).join("|");
+  if (!same || !from || normalizeSuiAddress(from) !== me || !gasData.owner || normalizeSuiAddress(gasData.owner) === me) {
+    throw new Error("The feed's server sent back a different transaction than the one you asked for, so nothing was signed.");
+  }
+}
+
 /** Full client orchestration: build -> sponsor -> sign -> execute.
  *
  * Each step retries transient failures (Enoki prover/API blips, 5xx, network),
@@ -228,6 +248,7 @@ export async function sponsorAndExecute(p: SponsorAndExecuteParams): Promise<Exe
   const sponsored = await withRetry(() =>
     requestSponsorship(p.sponsorUrl, { transactionKindBytes, sender: p.sender, network: p.network }),
   );
+  checkSponsored(sponsored.bytes, transactionKindBytes, p.sender);
   // Signing hits Enoki's zkLogin prover client-side; it's the most flake-prone
   // step, and re-signing the same bytes is deterministic — always retry it.
   const { signature } = await withRetry(() => p.sign(sponsored.bytes), 2, 500);

@@ -27,6 +27,8 @@ export * as earn from "./earn/index";
 export * as activity from "./wallet/activity";
 // asking to be paid: a link and QR code with the amount in it, and knowing when it was paid
 export * as payRequest from "./wallet/request";
+// claim links: money packed into a web address, for someone who may not have a wallet yet
+export * as claimLink from "./claim-link/index";
 // swap SUI for USDC on DeepBook (pulls in the DeepBook SDK: load it lazily in apps)
 export * as swap from "./wallet/swap";
 

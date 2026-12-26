@@ -1,6 +1,33 @@
 import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
 
+/**
+ * A claim link's page holds the key to someone's money in its address, so it
+ * may talk to this site and to Sui's nodes and to nobody else: a script that
+ * found its way in would have nowhere to send the key. No other site may frame
+ * it, or be told where a visitor came from.
+ *
+ * These rules last as long as the document does, so that page leaves by full
+ * page loads (plain links), never through the router. Development needs eval
+ * and a live socket, so there only the framing rule applies.
+ */
+const CLAIM_PAGE_RULES =
+  process.env.NODE_ENV === "production"
+    ? [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob:",
+        "font-src 'self'",
+        "connect-src 'self' https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io",
+        "object-src 'none'",
+        "frame-src 'none'",
+        "base-uri 'none'",
+        "form-action 'none'",
+        "frame-ancestors 'none'",
+      ].join("; ")
+    : "frame-ancestors 'none'";
+
 const nextConfig: NextConfig = {
   // Monorepo root (silences the multi-lockfile workspace-root warning).
   outputFileTracingRoot: fileURLToPath(new URL("../..", import.meta.url)),
@@ -16,9 +43,19 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_BUILD_ID: process.env.VERCEL_GIT_COMMIT_SHA ?? "dev",
     NEXT_PUBLIC_BUILD_TIME: new Date().toISOString(),
   },
-  // Mini apps on other sites load the SDK from here (docs/miniapps.md).
   async headers() {
     return [
+      // Nobody else's page may show ReeF in a frame and trick a tap out of someone. The sample mini apps are meant to be framed.
+      { source: "/((?!miniapp/|c/).*)", headers: [{ key: "content-security-policy", value: "frame-ancestors 'self'" }] },
+      {
+        source: "/c/:path*",
+        headers: [
+          { key: "referrer-policy", value: "no-referrer" },
+          { key: "content-security-policy", value: CLAIM_PAGE_RULES },
+          { key: "x-frame-options", value: "DENY" },
+        ],
+      },
+      // Mini apps on other sites load the SDK from here (docs/miniapps.md).
       {
         source: "/miniapp/sdk.:ext",
         headers: [

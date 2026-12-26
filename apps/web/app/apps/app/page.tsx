@@ -11,7 +11,7 @@ import { PageSkeleton } from "@/components/skeleton";
 import { Button } from "@/components/ui";
 import { useDirectory } from "@/lib/apps";
 import { fetchMiniApp } from "@/lib/miniapp";
-import { openMiniApp, openSite } from "@/lib/miniapp-panel";
+import { noteVisit, openMiniApp, openSite } from "@/lib/miniapp-panel";
 
 const label = "font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint";
 const card = "rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-5";
@@ -103,11 +103,17 @@ export default function AppPage() {
                   <>
                     <div className="flex flex-wrap items-center gap-2">
                     {frame.data ? (
-                      <Button size="lg" onClick={() => openSite({ id: id!, name: shown!.name, iconUrl: shown!.iconFor.iconUrl, url: frame.data! })}>
+                      <Button
+                        size="lg"
+                        onClick={() => {
+                          noteVisit(id!);
+                          openSite({ id: id!, name: shown!.name, iconUrl: shown!.iconFor.iconUrl, url: frame.data! });
+                        }}
+                      >
                         Open here
                       </Button>
                     ) : null}
-                    <a href={shown.open.site} target="_blank" rel="noreferrer noopener" className={`inline-flex h-14 items-center justify-center gap-2 rounded-full px-7 text-base font-semibold ${frame.data ? "border border-[color:var(--glass-border)] text-ink" : "bg-ink text-background"}`}>
+                    <a href={shown.open.site} onClick={() => noteVisit(id!)} target="_blank" rel="noreferrer noopener" className={`inline-flex h-14 items-center justify-center gap-2 rounded-full px-7 text-base font-semibold ${frame.data ? "border border-[color:var(--glass-border)] text-ink" : "bg-ink text-background"}`}>
                       Open site
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                         <path d="M8 16 16 8M9 8h7v7" />

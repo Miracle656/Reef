@@ -28,7 +28,8 @@ export default function NativeAuthRedirect() {
     // The app passes its deep link in `state` (dynamic in Expo Go, e.g.
     // exp://10.0.0.5:8081/--/auth); fall back to the custom scheme for dev builds.
     const ret = new URLSearchParams(frag).get("state");
-    const base = ret || APP_SCHEME;
+    // Only ever back into the app. The address is written by whoever made the link, and this page says "You're signed in".
+    const base = ret && /^(umbra|exp|exps):\/\//.test(ret) ? ret : APP_SCHEME;
     // Forward as a query (?), not a fragment (#): query params survive the
     // native deep link into expo-router; fragments are often dropped.
     const t = frag ? `${base}?${frag}` : base;

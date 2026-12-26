@@ -424,6 +424,22 @@ export default function WalletPage() {
           </Link>
         ) : null}
 
+        {/* ---- claim links: money for someone who may have no wallet ---- */}
+        <Link
+          href={`/wallet/link${viewOnly ? window.location.search : ""}`}
+          className="reef-rise wtile lift flex items-center justify-between gap-4 rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-4"
+          style={rise(3)}
+        >
+          <span className="block">
+            <span className="block font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">Money links</span>
+            <span className="mt-1.5 block text-[20px] font-black leading-tight tracking-tight">Send money to anyone, in a chat</span>
+            <span className="mt-1 block text-xs text-ink-soft">They don&apos;t need a wallet. They open the link and it&apos;s theirs.</span>
+          </span>
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-mint text-[#15151a]">
+            <ArrowRight />
+          </span>
+        </Link>
+
         {/* ---- shop: get paid like a business ---- */}
         <Link
           href={`/wallet/shop${viewOnly ? window.location.search : ""}`}

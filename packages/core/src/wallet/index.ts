@@ -198,6 +198,21 @@ export function minSendAmount(coin: WalletCoin): bigint {
   return coin.gasless ? 10n ** BigInt(Math.max(coin.decimals - 2, 0)) : 1n;
 }
 
+/**
+ * What a free transfer of `amount` would leave behind that the network won't
+ * accept: more than nothing and less than the minimum. 0 when it is fine.
+ *
+ * It isn't the whole balance that counts but the part the transfer draws on:
+ * the address balance alone when that is enough, else the coin objects, else
+ * both. Crumbs are common: bots send fractions of a cent to people who pay.
+ */
+export function crumbsLeft(balance: WalletBalance, amount: bigint): bigint {
+  if (!balance.coin.gasless || amount > balance.total) return 0n;
+  const { inAddressBalance, inCoins } = balance;
+  const left = inAddressBalance >= amount ? inAddressBalance - amount : inCoins >= amount ? inCoins - amount : balance.total - amount;
+  return left > 0n && left < minSendAmount(balance.coin) ? left : 0n;
+}
+
 export class WalletInputError extends Error {
   constructor(message: string) {
     super(message);
