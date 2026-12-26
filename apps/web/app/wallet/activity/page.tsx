@@ -1,10 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AppShell } from "@/components/app-shell";
-import { PageSkeleton } from "@/components/skeleton";
+import { JobPage, JobSkeleton } from "@/components/job";
 import { ActivityHistory } from "@/components/wallet-activity";
 import { walletConfig } from "@/lib/config";
 import { useWalletOwner } from "@/lib/wallet";
@@ -32,27 +30,9 @@ export default function ActivityPage() {
     if (mounted && (!walletConfig || !address)) router.replace("/wallet");
   }, [mounted, address, router]);
 
-  if (!mounted || !walletConfig || !address) {
-    return (
-      <AppShell bare>
-        <PageSkeleton />
-      </AppShell>
-    );
-  }
-
   return (
-    <AppShell bare>
-      <div className="mx-auto max-w-xl space-y-4 pb-4 lg:max-w-4xl">
-        <div className="relative flex h-11 items-center justify-center lg:justify-start lg:pl-14">
-          <Link href="/wallet" aria-label="Back to wallet" className="absolute left-0 grid h-11 w-11 place-items-center rounded-full border border-[color:var(--glass-border)] bg-surface text-ink">
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 12H5M11 18l-6-6 6-6" />
-            </svg>
-          </Link>
-          <h1 className="text-[17px] font-bold lg:text-[22px]">Activity</h1>
-        </div>
-        <ActivityHistory address={address} config={walletConfig} hidden={hidden} />
-      </div>
-    </AppShell>
+    <JobPage>
+      {!mounted || !walletConfig || !address ? <JobSkeleton tone="activity" title="Activity" /> : <ActivityHistory address={address} config={walletConfig} hidden={hidden} />}
+    </JobPage>
   );
 }

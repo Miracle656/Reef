@@ -5,14 +5,14 @@
  * fetched from the server with one passkey confirmation.
  */
 import { useCallback, useState } from "react";
-import { createPortal } from "react-dom";
 import { cashout, wallet, type activity } from "@umbra/core";
 import { useCashoutApi } from "@/lib/cashout";
 import { useKeptReceipts } from "@/lib/kept-receipts";
 import { useWalletExecute } from "@/lib/wallet";
 import { CashoutReceipt } from "./cashout-receipt";
-import { RowsSkeleton } from "./skeleton";
-import { Sheet } from "./wallet-home";
+import { Job } from "./job";
+import { Sheet } from "./sheet";
+import { Bone } from "./skeleton";
 import { Button, Spinner } from "./ui";
 
 type Open = { key: string; digest: string };
@@ -66,40 +66,50 @@ export function useReceiptSheet(address: string, network: wallet.WalletNetwork) 
   const order = open ? receipts[open.key] : undefined;
   const unfinished = order !== undefined && !cashout.isTerminal(order.status);
 
-  // Onto the page itself: the history cards are animated, and a sheet inside one would be stuck inside it.
-  const sheet = open === null ? null : createPortal(
-    <Sheet open onClose={close} label="Receipt">
-      {order ? (
-        <div className="pb-1">
-          <CashoutReceipt key={order.id} order={order} network={network} />
-          {unfinished && canSign ? (
-            <div className="mt-2 text-center">
-              <Button size="sm" variant="outline" disabled={load === "loading"} onClick={() => void fetchReceipt(order)}>
-                {load === "loading" ? <Spinner /> : null} Check again
-              </Button>
-            </div>
-          ) : null}
-          {typeof load === "object" ? <p className="mt-2 text-center text-sm text-danger">{load.error}</p> : null}
-        </div>
-      ) : load === "loading" ? (
-        <RowsSkeleton rows={4} />
-      ) : (
-        <div className="space-y-3 p-4 text-center">
-          <p className="text-sm text-ink-soft">{typeof load === "object" ? load.error : "This cash-out's receipt couldn't be found."}</p>
-          {canSign ? (
-            <Button size="sm" onClick={() => void fetchReceipt(undefined)}>
-              Try again
-            </Button>
-          ) : null}
-          <p>
-            <a href={wallet.explorerTxUrl(network, open.digest)} target="_blank" rel="noreferrer" className="text-[13px] font-bold text-ink-faint hover:underline">
-              View the transfer on Sui
-            </a>
-          </p>
-        </div>
+  const sheet = (
+    <Sheet open={open !== null} onClose={close} label="Receipt">
+      {open === null ? null : (
+        <Job
+          tone="cashout"
+          title="Receipt"
+          step={order ? "slip" : load === "loading" ? "loading" : "none"}
+          top={
+            order ? (
+              <>
+                <CashoutReceipt key={order.id} order={order} network={network} />
+                {unfinished && canSign ? (
+                  <div className="mt-2 text-center">
+                    <Button variant="outline" disabled={load === "loading"} onClick={() => void fetchReceipt(order)}>
+                      {load === "loading" ? <Spinner /> : null} Check again
+                    </Button>
+                  </div>
+                ) : null}
+                {typeof load === "object" ? <p className="mt-2 text-center text-[15px] font-bold text-danger">{load.error}</p> : null}
+              </>
+            ) : load === "loading" ? (
+              <div role="status" aria-label="Loading" className="mx-auto w-full max-w-[390px]">
+                <Bone className="h-[420px] w-full rounded-[26px]" />
+                <Bone className="mt-4 h-14 w-full rounded-full" />
+              </div>
+            ) : (
+              <div className="mt-auto">
+                <p className="text-[34px] font-black leading-[1.02] tracking-[-0.04em] [text-wrap:balance]">{typeof load === "object" ? load.error : "This cash-out's receipt couldn't be found."}</p>
+                <div className="mt-6 space-y-3">
+                  {canSign ? (
+                    <Button size="lg" className="w-full" onClick={() => void fetchReceipt(undefined)}>
+                      Try again
+                    </Button>
+                  ) : null}
+                  <a href={wallet.explorerTxUrl(network, open.digest)} target="_blank" rel="noreferrer" className="flex h-14 items-center justify-center rounded-full bg-black/10 text-base font-bold">
+                    View the transfer on Sui
+                  </a>
+                </div>
+              </div>
+            )
+          }
+        />
       )}
-    </Sheet>,
-    document.body,
+    </Sheet>
   );
 
   return { receiptFor, opens, show, sheet };

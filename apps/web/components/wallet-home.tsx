@@ -73,8 +73,8 @@ export function useSuiDay(on: boolean) {
   });
 }
 
-/** A small price line with nothing around it. */
-export function Spark({ points, className = "" }: { points: [number, number][]; className?: string }) {
+/** A small price line with nothing around it; `area` shades what is under it. */
+export function Spark({ points, className = "", area = false }: { points: [number, number][]; className?: string; area?: boolean }) {
   if (points.length < 2) return null;
   const prices = points.map((p) => p[1]);
   const lo = Math.min(...prices);
@@ -82,7 +82,8 @@ export function Spark({ points, className = "" }: { points: [number, number][]; 
   const d = points.map((p, i) => `${i === 0 ? "M" : "L"}${((i / (points.length - 1)) * 100).toFixed(1)} ${(3 + (1 - (p[1] - lo) / span) * 30).toFixed(1)}`).join(" ");
   return (
     <svg aria-hidden viewBox="0 0 100 36" preserveAspectRatio="none" className={className}>
-      <path d={d} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      {area ? <path d={`${d} V36 H0 Z`} fill="currentColor" opacity="0.13" /> : null}
+      <path d={d} fill="none" stroke="currentColor" strokeWidth={area ? 3.5 : 2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

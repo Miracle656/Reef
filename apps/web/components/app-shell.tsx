@@ -52,7 +52,10 @@ export function AppShell({
       <SideRail />
       <section
         className={`flex min-w-0 flex-1 flex-col overflow-hidden md:rounded-[22px] md:border md:border-[color:var(--glass-border)] md:bg-surface-glass md:backdrop-blur-md ${
-          bare ? "" : "rounded-[22px] border border-[color:var(--glass-border)] bg-surface-glass backdrop-blur-md"
+          // On the frame's own light ground, fields and panels are a shade darker than it.
+          bare
+            ? "md:[--field:#e8e5dc] dark:md:[--field:#1c1c20]"
+            : "rounded-[22px] border border-[color:var(--glass-border)] bg-surface-glass backdrop-blur-md [--field:#e8e5dc] dark:[--field:#1c1c20]"
         }`}
       >
         {title !== undefined ? (

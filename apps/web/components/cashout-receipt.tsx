@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cashout, wallet } from "@umbra/core";
 import { canvasBlob, downloadPicture, drawSharePicture, pictureName, type PictureShape } from "@/lib/share-picture";
+import { Pill, Tight } from "./job";
 import { ReefMark } from "./reef-mark";
 import { toast } from "./toaster";
 import { Button } from "./ui";
@@ -15,10 +16,10 @@ import { Button } from "./ui";
 function Row({ label, value, sub, mono }: { label: string; value: string; sub?: string; mono?: boolean }) {
   return (
     <div className="flex items-start justify-between gap-4 py-2">
-      <dt className="shrink-0 text-sm text-ink-faint">{label}</dt>
-      <dd className={`min-w-0 break-words text-right text-sm font-bold ${mono ? "font-mono" : ""}`}>
+      <dt className="shrink-0 text-[15px] text-ink-faint">{label}</dt>
+      <dd className={`min-w-0 break-words text-right text-[15px] font-bold ${mono ? "font-mono" : ""}`}>
         {value}
-        {sub ? <span className="block text-[12.5px] font-normal text-ink-faint">{sub}</span> : null}
+        {sub ? <span className="block text-[13.5px] font-normal text-ink-faint">{sub}</span> : null}
       </dd>
     </div>
   );
@@ -35,7 +36,7 @@ function Slip({ order }: { order: cashout.CashoutOrderView }) {
       <div className="relative rounded-t-[26px] bg-[color:var(--slip)] px-[22px] pb-2 pt-6">
         {r.took ? (
           <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-t-[26px]">
-            <span className="reef-slip-mark absolute -bottom-[34px] -left-2.5 text-[190px] font-black leading-none tracking-tighter">{r.took.short}</span>
+            <span className="reef-slip-mark absolute -bottom-[34px] left-1.5 text-[190px] font-black leading-none tracking-tighter">{r.took.short}</span>
           </div>
         ) : null}
         <div className="relative flex items-center justify-between gap-3">
@@ -43,14 +44,14 @@ function Slip({ order }: { order: cashout.CashoutOrderView }) {
             <ReefMark size={18} />
             ReeF
           </span>
-          <span className="text-[12.5px] text-ink-faint">{r.date}</span>
+          <span className="text-[13.5px] text-ink-faint">{r.date}</span>
         </div>
         <div className="relative mt-7 text-center">
-          <p className="text-[44px] font-black leading-none tracking-tight">
-            {r.nairaWhole}
+          <p className="text-[52px] font-black leading-none tracking-[-0.045em]">
+            <Tight text={r.nairaWhole} />
             <span className="text-[0.5em] tracking-normal text-ink-faint">{r.nairaKobo}</span>
           </p>
-          {r.note ? <p className="mt-2.5 text-[13px] text-ink-soft">{r.note}</p> : null}
+          {r.note ? <p className="mt-2.5 text-[15px] leading-snug text-ink-soft">{r.note}</p> : null}
         </div>
         <Dash />
         <dl className="relative">
@@ -80,7 +81,7 @@ function Slip({ order }: { order: cashout.CashoutOrderView }) {
           {r.stamp}
         </span>
       </div>
-      <div aria-hidden className="reef-slip-tear h-[18px]" />
+      <div aria-hidden className="reef-slip-tear" />
     </div>
   );
 }
@@ -134,11 +135,11 @@ function SharePanel({ order, onBack }: { order: cashout.CashoutOrderView; onBack
 
   return (
     <div className="mx-auto w-full max-w-[390px] space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <button type="button" onClick={onBack} className="text-sm font-bold text-accent hover:underline">
+      <div className="flex items-center justify-between gap-2">
+        <Pill onClick={onBack} className="px-4">
           Back to receipt
-        </button>
-        <div role="radiogroup" aria-label="Picture size" className="flex gap-1 rounded-full bg-surface-muted p-1">
+        </Pill>
+        <div role="radiogroup" aria-label="Picture size" className="flex rounded-full bg-surface-muted p-1">
           {(["chat", "status"] as const).map((s) => (
             <button
               key={s}
@@ -146,19 +147,19 @@ function SharePanel({ order, onBack }: { order: cashout.CashoutOrderView; onBack
               role="radio"
               aria-checked={shape === s}
               onClick={() => setShape(s)}
-              className={`rounded-full px-3 py-1 text-xs font-bold ${shape === s ? "bg-ink text-on-ink" : "text-ink-soft"}`}
+              className={`h-9 rounded-full px-3 text-[14px] font-bold transition-colors ${shape === s ? "bg-ink text-on-ink" : ""}`}
             >
               {s === "chat" ? "For a chat" : "For a status"}
             </button>
           ))}
         </div>
       </div>
-      <canvas ref={canvas} role="img" aria-label={card.words.map((w) => w.text).join(" ")} className={`mx-auto block h-auto rounded-[18px] ${shape === "chat" ? "w-full" : "w-[72%]"}`} />
-      <label className="flex items-center gap-2 text-[13px] font-bold">
-        <input type="checkbox" checked={hideMoney} onChange={(e) => setHideMoney(e.target.checked)} />
+      <canvas ref={canvas} role="img" aria-label={card.words.map((w) => w.text).join(" ")} className={`mx-auto block h-auto rounded-[22px] ${shape === "chat" ? "w-full" : "w-[72%]"}`} />
+      <label className="flex min-h-11 items-center gap-3 text-[16px] font-bold">
+        <input type="checkbox" className="h-6 w-6 accent-[color:var(--ink)]" checked={hideMoney} onChange={(e) => setHideMoney(e.target.checked)} />
         Hide my dollars and rate
       </label>
-      <Button className="w-full" disabled={!picture} onClick={share}>
+      <Button size="lg" className="w-full" disabled={!picture} onClick={share}>
         Share picture
       </Button>
     </div>
@@ -188,18 +189,18 @@ export function CashoutReceipt({ order, network }: { order: cashout.CashoutOrder
       <Slip order={order} />
       <div className="mx-auto mt-3 w-full max-w-[390px] space-y-3">
         {r.canShare ? (
-          <div className="flex gap-2">
-            <Button className="h-12 flex-1" onClick={() => setSharing(true)}>
+          <div className="flex gap-3">
+            <Button size="lg" className="flex-1" onClick={() => setSharing(true)}>
               Share
             </Button>
-            <Button variant="outline" className="h-12" onClick={save}>
+            <Button size="lg" variant="outline" className="flex-1" onClick={save}>
               Save
             </Button>
           </div>
         ) : null}
         {order.depositDigest ? (
           <p className="text-center">
-            <a href={wallet.explorerTxUrl(network, order.depositDigest)} target="_blank" rel="noreferrer" className="text-[13px] font-bold text-ink-faint hover:underline">
+            <a href={wallet.explorerTxUrl(network, order.depositDigest)} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center text-[15px] font-bold underline underline-offset-4">
               View the transfer on Sui
             </a>
           </p>

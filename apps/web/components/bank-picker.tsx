@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { cashout } from "@umbra/core";
+import { Pill } from "./job";
 
 /** The banks most people here are paid into: one tap, no searching. */
 const POPULAR = ["100004", "100033", "090405", "090267", "058", "044"];
@@ -11,7 +12,7 @@ const POPULAR = ["100004", "100033", "090405", "090267", "058", "044"];
  * nigerianbanks.xyz, saved here so the page asks no other site for them).
  * A bank added to the list without a logo file shows its initials instead.
  */
-function BankBadge({ bank, size = 36 }: { bank: cashout.Bank; size?: number }) {
+export function BankBadge({ bank, size = 36 }: { bank: cashout.Bank; size?: number }) {
   const [missing, setMissing] = useState(false);
   const box = { width: size, height: size };
   if (missing) {
@@ -29,7 +30,7 @@ function BankBadge({ bank, size = 36 }: { bank: cashout.Bank; size?: number }) {
     );
   }
   return (
-    <span aria-hidden className="block shrink-0 overflow-hidden rounded-full border border-[color:var(--glass-border)] bg-white" style={box}>
+    <span aria-hidden className="block shrink-0 overflow-hidden rounded-full bg-white shadow-[0_0_0_1px_rgba(21,21,26,0.1)]" style={box}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={`/banks/${bank.code}.png`} alt="" loading="lazy" className="h-full w-full object-cover" onError={() => setMissing(true)} />
     </span>
@@ -49,7 +50,7 @@ function Marked({ name, query }: { name: string; query: string }) {
   );
 }
 
-const icon = { fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+const icon = { fill: "none", stroke: "currentColor", strokeWidth: 2.4, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
 /**
  * "Which bank": type to search, or tap one of the popular ones. Replaces the
@@ -61,19 +62,18 @@ export function BankPicker({ value, onChange }: { value: string; onChange: (code
 
   if (chosen) {
     return (
-      <div className="flex items-center gap-3 rounded-2xl border border-[color:var(--glass-border)] bg-surface-glass px-3 py-2.5">
-        <BankBadge bank={chosen} />
-        <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{chosen.name}</span>
-        <button
-          type="button"
+      <div className="flex items-center gap-3.5 rounded-[22px] bg-[color:var(--field)] py-3 pl-3 pr-3">
+        <BankBadge bank={chosen} size={48} />
+        <span className="min-w-0 flex-1 truncate text-[20px] font-black tracking-[-0.025em]">{chosen.name}</span>
+        <Pill
           onClick={() => {
             setQuery("");
             onChange("");
           }}
-          className="rounded-full px-3 py-1.5 text-sm font-semibold text-accent hover:bg-surface-muted"
+          className="px-4"
         >
           Change
-        </button>
+        </Pill>
       </div>
     );
   }
@@ -84,8 +84,8 @@ export function BankPicker({ value, onChange }: { value: string; onChange: (code
 
   return (
     <div>
-      <div className="flex items-center gap-2.5 rounded-2xl border border-[color:var(--glass-border)] bg-surface-glass px-4 focus-within:ring-2 focus-within:ring-[color:color-mix(in_srgb,var(--accent)_45%,transparent)]">
-        <svg className="h-[18px] w-[18px] shrink-0 text-ink-faint" viewBox="0 0 24 24" {...icon} aria-hidden>
+      <div className="flex h-14 items-center gap-3 rounded-[20px] border-2 border-transparent bg-[color:var(--field)] pl-4 pr-2 transition-[border-color] focus-within:border-ink">
+        <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" {...icon} aria-hidden>
           <circle cx="11" cy="11" r="7" />
           <path d="m21 21-4.3-4.3" />
         </svg>
@@ -95,11 +95,11 @@ export function BankPicker({ value, onChange }: { value: string; onChange: (code
           autoComplete="off"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="h-11 min-w-0 flex-1 bg-transparent text-[15px] placeholder:text-ink-faint focus:outline-none"
+          className="h-full min-w-0 flex-1 bg-transparent text-[17px] font-medium placeholder:text-ink-soft placeholder:opacity-75 focus:outline-none"
         />
         {query ? (
-          <button type="button" aria-label="Clear" onClick={() => setQuery("")} className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-surface-muted text-ink-soft">
-            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" {...icon} aria-hidden>
+          <button type="button" aria-label="Clear" onClick={() => setQuery("")} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-muted">
+            <svg className="h-4 w-4" viewBox="0 0 24 24" {...icon} aria-hidden>
               <path d="M6 6l12 12M18 6 6 18" />
             </svg>
           </button>
@@ -107,18 +107,18 @@ export function BankPicker({ value, onChange }: { value: string; onChange: (code
       </div>
 
       {q ? (
-        <div className="mt-2 overflow-hidden rounded-2xl border border-[color:var(--glass-border)] bg-surface p-1.5 shadow-[var(--glass-shadow)]">
+        <div className="mt-2 overflow-hidden rounded-[22px] bg-[color:var(--field)] p-1.5">
           {matches.length === 0 ? (
-            <p className="px-3 py-3 text-sm text-ink-soft">No bank by that name here yet.</p>
+            <p className="px-3 py-3.5 text-[16px] text-ink-soft">No bank by that name here yet.</p>
           ) : (
             matches.map((b) => (
               <button
                 key={b.code}
                 type="button"
                 onClick={() => onChange(b.code)}
-                className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left text-[15px] text-ink-soft hover:bg-surface-muted"
+                className="flex w-full items-center gap-3 rounded-[16px] px-2.5 py-2.5 text-left text-[17px] text-ink-soft hover:bg-surface-muted"
               >
-                <BankBadge bank={b} />
+                <BankBadge bank={b} size={40} />
                 <span className="min-w-0 flex-1 truncate">
                   <Marked name={b.name} query={q} />
                 </span>
@@ -127,22 +127,19 @@ export function BankPicker({ value, onChange }: { value: string; onChange: (code
           )}
         </div>
       ) : (
-        <>
-          <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-faint">Popular</p>
-          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {popular.map((b) => (
-              <button
-                key={b.code}
-                type="button"
-                onClick={() => onChange(b.code)}
-                className="flex items-center gap-2 rounded-full border border-[color:var(--glass-border)] bg-surface py-1.5 pl-1.5 pr-3 text-left text-sm font-semibold hover:bg-surface-muted"
-              >
-                <BankBadge bank={b} size={28} />
-                <span className="truncate">{b.name}</span>
-              </button>
-            ))}
-          </div>
-        </>
+        <div role="group" aria-label="Popular" className="mt-2 grid grid-cols-3 gap-2">
+          {popular.map((b) => (
+            <button
+              key={b.code}
+              type="button"
+              onClick={() => onChange(b.code)}
+              className="flex min-w-0 flex-col items-center gap-2.5 rounded-[22px] bg-[color:var(--field)] px-2 pb-3 pt-3.5 text-[15px] font-bold transition-transform active:scale-95"
+            >
+              <BankBadge bank={b} size={52} />
+              <span className="w-full truncate text-center">{b.name}</span>
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );

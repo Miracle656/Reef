@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { glyph } from "@/lib/big-type";
 
 const CELLS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "•"];
+/** Every place is as wide as the digit on it, so the number is set as evenly as plain type. */
+const wide = (ch: string) => ({ width: `${glyph(ch).toFixed(3)}em` });
 
 /**
  * A number whose digits roll to their new value, like a counter, instead of
@@ -38,13 +41,13 @@ export function RollingText({ text, from, className }: { text: string; from?: st
           const cell = CELLS.indexOf(ch);
           if (cell < 0) {
             return (
-              <span key={`s${key}`} className="reef-roll-cell">
+              <span key={`s${key}`} className="reef-roll-cell" style={wide(ch)}>
                 {ch === " " ? "\u00a0" : ch}
               </span>
             );
           }
           return (
-            <span key={`d${key}`} className="reef-roll-cell">
+            <span key={`d${key}`} className="reef-roll-cell" style={wide(ch)}>
               <span className="reef-roll-wheel" style={{ transform: `translateY(${(-cell * 100) / CELLS.length}%)` }}>
                 {CELLS.map((c) => (
                   <span key={c}>{c}</span>

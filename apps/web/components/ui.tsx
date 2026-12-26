@@ -7,13 +7,13 @@ type ButtonVariant = "primary" | "accent" | "outline" | "tint" | "ghost" | "dang
 type ButtonSize = "sm" | "md" | "lg";
 
 const variants: Record<ButtonVariant, string> = {
-  primary: "lift bg-ink text-on-ink shadow-[var(--shadow-glass)]",
-  accent: "lift bg-accent text-on-accent shadow-[var(--shadow-glass)]",
-  outline: "lift bg-surface-glass backdrop-blur-xl border border-[color:var(--glass-border)] text-ink shadow-[var(--shadow-glass)]",
-  danger: "lift bg-danger text-white shadow-[var(--shadow-glass)]",
-  /** the quieter button on a job's colour: a shade of that colour */
-  tint: "bg-black/10 text-ink transition-transform active:scale-[0.97]",
-  ghost: "text-ink hover:bg-surface-muted transition-colors",
+  primary: "bg-ink text-on-ink",
+  accent: "bg-accent text-on-accent",
+  /** the quieter button: a shade of whatever it is on */
+  outline: "bg-surface-muted text-ink",
+  tint: "bg-surface-muted text-ink",
+  danger: "bg-danger text-white",
+  ghost: "text-ink hover:bg-surface-muted",
 };
 
 const sizes: Record<ButtonSize, string> = {
@@ -32,7 +32,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     <button
       ref={ref}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-full font-semibold select-none disabled:opacity-50 disabled:pointer-events-none",
+        "inline-flex items-center justify-center gap-2 rounded-full font-bold select-none transition-[transform,background-color,opacity] active:scale-[0.97] disabled:opacity-45 disabled:pointer-events-none",
         variants[variant],
         sizes[size],
         className,
@@ -46,22 +46,23 @@ Button.displayName = "Button";
 // ---- Card (frosted glass) --------------------------------------------------
 
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("glass", className)} {...props} />;
+  return <div className={cn("glass [--field:#e8e5dc] dark:[--field:#1c1c20]", className)} {...props} />;
 }
 
 // ---- Input / Textarea ------------------------------------------------------
 
+// 17px: under 16 an iPhone zooms the page in on the field.
 const fieldBase =
-  "w-full rounded-2xl bg-surface-glass backdrop-blur-xl border border-[color:var(--glass-border)] px-4 text-[15px] " +
-  "placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--accent)_45%,transparent)] transition";
+  "w-full rounded-[20px] border-2 border-transparent bg-[color:var(--field)] px-4 text-[17px] font-medium text-ink " +
+  "placeholder:text-ink-soft placeholder:opacity-75 focus:outline-none focus:border-ink transition-[border-color]";
 
 export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
-  ({ className, ...props }, ref) => <input ref={ref} className={cn("h-11", fieldBase, className)} {...props} />,
+  ({ className, ...props }, ref) => <input ref={ref} className={cn("h-14", fieldBase, className)} {...props} />,
 );
 Input.displayName = "Input";
 
 export const Textarea = forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(
-  ({ className, ...props }, ref) => <textarea ref={ref} className={cn("py-3 resize-none", fieldBase, className)} {...props} />,
+  ({ className, ...props }, ref) => <textarea ref={ref} className={cn("py-3.5 resize-none leading-snug", fieldBase, className)} {...props} />,
 );
 Textarea.displayName = "Textarea";
 
@@ -99,7 +100,7 @@ export function Badge({ className, ...props }: React.HTMLAttributes<HTMLSpanElem
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full bg-surface-glass backdrop-blur-xl border border-[color:var(--glass-border)] px-3 py-1 text-xs font-medium",
+        "inline-flex items-center rounded-full bg-surface-muted px-3 py-1.5 text-[13px] font-bold",
         className,
       )}
       {...props}

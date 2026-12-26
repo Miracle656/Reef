@@ -301,14 +301,22 @@ select {
   from { opacity: 0; transform: translateY(14px); }
 }
 .reef-rise { animation: reef-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
-@keyframes reef-sheet-in {
-  from { transform: translateY(40px); opacity: 0; }
+/* A pop-up (components/sheet.tsx): up from the bottom of a phone, in the middle of a wider screen.
+   Its way in isn't held once it is done: a box still "animating" traps anything fixed inside it. */
+@keyframes reef-sheet-up { from { transform: translateY(100%); } }
+@keyframes reef-sheet-down { to { transform: translateY(100%); } }
+@keyframes reef-sheet-in { from { transform: translateY(28px) scale(0.97); opacity: 0; } }
+@keyframes reef-sheet-out { to { transform: translateY(16px) scale(0.98); opacity: 0; } }
+@keyframes reef-fade-in { from { opacity: 0; } }
+@keyframes reef-fade-out { to { opacity: 0; } }
+.reef-sheet { animation: reef-sheet-up 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.reef-fade { animation: reef-fade-in 0.25s ease backwards; }
+.reef-leaving .reef-sheet { animation: reef-sheet-down 0.24s cubic-bezier(0.5, 0, 0.8, 0.4) forwards; }
+.reef-leaving .reef-fade { animation: reef-fade-out 0.24s ease forwards; }
+@media (min-width: 768px) {
+  .reef-sheet { animation: reef-sheet-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .reef-leaving .reef-sheet { animation: reef-sheet-out 0.2s ease-in forwards; }
 }
-.reef-sheet { animation: reef-sheet-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; }
-@keyframes reef-fade-in {
-  from { opacity: 0; }
-}
-.reef-fade { animation: reef-fade-in 0.25s ease both; }
 
 /* A number whose digits roll (components/rolling.tsx): each place is a wheel of 0-9 and a dot. */
 .reef-roll { font-variant-numeric: tabular-nums; }
@@ -316,12 +324,15 @@ select {
   display: inline-block;
   height: 1.1em;
   line-height: 1.1em;
-  overflow: hidden;
-  text-align: center;
+  letter-spacing: 0;
+  /* as wide as its own digit (set in rolling.tsx); only the rest of the wheel is hidden, above and below */
+  overflow: visible clip;
+  transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .reef-roll-wheel {
   display: flex;
   flex-direction: column;
+  align-items: center;
   transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
@@ -342,8 +353,10 @@ select {
 /* ---- a cash-out's receipt: a paper slip with a torn foot and a stamp across the corner ---- */
 .reef-slip { --slip: #fffdf8; }
 .dark .reef-slip { --slip: #1b1b20; }
+/* each tile runs on below the strip, or a browser blends its top row into the cut */
 .reef-slip-tear {
-  background: radial-gradient(circle at 9px 9px, transparent 8px, var(--slip) 8.5px) 0 -9px / 18px 18px repeat-x;
+  height: 10px;
+  background: radial-gradient(circle at 50% 10px, transparent 7px, var(--slip) 7.5px) 0 0 / 18px 20px round no-repeat;
 }
 .reef-slip-mark { color: rgba(10, 114, 232, 0.09); }
 .dark .reef-slip-mark { color: rgba(77, 162, 255, 0.13); }
@@ -363,9 +376,13 @@ select {
   letter-spacing: 0.14em;
 }
 .dark .reef-stamp { color: var(--stamp-dark); }
+/* on a colour the slip is paper in the dark too */
+.dark .on-tint .reef-slip { --slip: #fffdf8; }
+.dark .on-tint .reef-slip-mark { color: rgba(10, 114, 232, 0.09); }
+.dark .on-tint .reef-stamp { color: var(--stamp-light); }
 
 @media (prefers-reduced-motion: reduce) {
-  .reef-roll-wheel { transition: none; }
+  .reef-roll-wheel, .reef-roll-cell { transition: none; }
   .reef-tick,
   .reef-tick path { animation: none !important; stroke-dashoffset: 0; }
   .reef-tide,
@@ -431,6 +448,24 @@ select {
   --shadow-glass: none;
   --shadow-glass-lg: none;
   color: var(--ink);
+}
+
+/* what a field is made of: paper, or a lift of the black in dark */
+:root, .on-tint { --field: #f6f5f1; }
+.dark { --field: #1c1c20; }
+.dark .on-tint { --field: #f6f5f1; }
+
+/* ---- a job (components/job.tsx): each step comes in, and the end has a tick with rings going out from it ---- */
+@keyframes job-in { from { opacity: 0; transform: translateY(16px); } }
+.job-in { animation: job-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.job-tick > :last-child { animation: reef-tick-pop 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.job-tick path { stroke-dasharray: 1; animation: reef-tick-draw 0.4s ease-out 0.3s both; }
+@keyframes job-ring { from { transform: scale(0.8); opacity: 1; } to { transform: scale(2.5); opacity: 0; } }
+.job-ring { animation: job-ring 1.2s cubic-bezier(0.2, 0.6, 0.3, 1) 0.2s both; }
+@media (prefers-reduced-motion: reduce) {
+  .job-in, .job-tick > :last-child, .job-tick path { animation: none; }
+  .job-tick path { stroke-dashoffset: 0; }
+  .job-ring { display: none; }
 }
 
 /* ---- the landing page ---- */

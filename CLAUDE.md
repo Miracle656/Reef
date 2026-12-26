@@ -399,6 +399,9 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
   - **Flat colour, very large type, plain sentences.** No gradients, grain, frosted cards, small mono labels or numbered sections. The one thing a screen is about (an amount, a word, a code) is as large as it goes.
   - **Words set as solid blocks** are drawn from the money-link poster's letters (`blockWord` in `lib/claim-art/poster.ts`), so they always fill the same box.
   - **The landing page** (`components/landing.tsx`) opens four posters as it is scrolled (`components/tear.tsx`): the same paper and tear as the page a money link opens on. What is under the paper is in the page from the start, the paper is only drawn near the screen, a keyboard opens it, and with reduced motion there is none.
+  - **A screen that does one thing with money is a `Job`** (`components/job.tsx`): its colour on top (or on the left where there is room) with the one large thing on it, and the rest on the page's ground. `Big`, `BigInput` and `BigBalance` set a number as large as its space allows from the measured letters in `lib/big-type.ts`, so nothing is measured on the page and nothing wraps.
+  - **Every pop-up is the `Sheet` in `components/sheet.tsx`.** It is drawn on `document.body`: one written inside a frosted or moving card is trapped in that card, which is how the QR scanner came to open in a small box. `useLayer` (`lib/layers.ts`) gives each one Escape, a Tab that stays inside, and the focus back afterwards. The same `Job` fills a page and a pop-up.
+  - **Fields and panels are made of `var(--field)`**, a shade off whatever they sit on (paper on the sand of a phone, darker on a card or in the desktop frame).
   - The nav bar stays as it is: the owner turned down a new one.
 
 ## TODO

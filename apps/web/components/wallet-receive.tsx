@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -8,10 +8,81 @@ import { payRequest, shop, wallet } from "@umbra/core";
 import { useNewestActivity } from "@/lib/pay-request";
 import { createOrder, orderAction, useMyShop, useOrder } from "@/lib/shop";
 import { sendErrorMessage, walletClient } from "@/lib/wallet";
-import { CopyButton } from "./copy-button";
-import { Button, Card, Input, Spinner } from "./ui";
+import { CoinIcon } from "./coin-icon";
+import { Big, BigInput, BigTick, Choice, GLYPH, Glyph, Job, JobEnd, Name, ToneLink, Wrong, bigCoin } from "./job";
+import { ReefMark } from "./reef-mark";
+import { Button, Input, Spinner } from "./ui";
 
 type Mode = "address" | "request";
+
+/** Which of the two it shows, on the colour. */
+function Modes({ mode, onMode, hold }: { mode: Mode; onMode: (m: Mode) => void; /** just switched: the keyboard stays on the choice, though what holds it is new */ hold: boolean }) {
+  const chosen = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (hold) chosen.current?.focus({ preventScroll: true });
+    // only as it appears
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div className="flex rounded-full bg-black/10 p-1" role="tablist" aria-label="How to get paid">
+      {(
+        [
+          ["address", "My address"],
+          ["request", "Request an amount"],
+        ] as const
+      ).map(([key, name]) => (
+        <button
+          key={key}
+          ref={mode === key ? chosen : undefined}
+          type="button"
+          role="tab"
+          aria-selected={mode === key}
+          onClick={() => mode !== key && onMode(key)}
+          className={`h-11 flex-1 rounded-full px-3 text-[15px] font-bold transition-colors ${mode === key ? "bg-ink text-on-ink" : ""}`}
+        >
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A code as large as the colour allows. Always dark on white, whatever the theme, so every scanner reads it. */
+function Code({ value, label, small = false }: { value: string; label: string; /** leaves more of a phone's screen for what is under it */ small?: boolean }) {
+  return (
+    <div className={`relative mx-auto w-full rounded-[32px] bg-white p-5 md:p-6 ${small ? "max-w-[296px] @3xl:max-w-[380px]" : "max-w-[380px]"}`}>
+      <QRCodeSVG value={value} size={320} bgColor="#ffffff" fgColor="#15151a" level="Q" aria-label={label} className="block h-auto w-full" />
+      {/* Small enough that the code's own spare parts stand in for what it covers. */}
+      <span aria-hidden className="absolute left-1/2 top-1/2 grid w-[19%] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-[26%] bg-white p-[2.2%] text-[#15151a]">
+        <ReefMark tone="current" size={100} className="h-auto w-full" />
+      </span>
+    </div>
+  );
+}
+
+/** Copies a text, and says so on the button for a moment. */
+function CopyWide({ value, children, variant }: { value: string; children: ReactNode; variant?: "outline" }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button
+      size="lg"
+      variant={variant}
+      className="flex-1"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(value);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        } catch {
+          /* clipboard blocked */
+        }
+      }}
+    >
+      {copied ? <Glyph d={GLYPH.check} width={3} /> : null}
+      {copied ? "Copied" : children}
+    </Button>
+  );
+}
 
 /**
  * "Receive": the account's address as text and as a QR code, or a request for
@@ -19,62 +90,59 @@ type Mode = "address" | "request";
  */
 export function WalletReceive({ address, config }: { address: string; config: wallet.WalletConfig }) {
   const [mode, setMode] = useState<Mode>("address");
-  return (
-    <Card className="p-5">
-      <div className="flex rounded-full bg-surface-muted p-1" role="tablist" aria-label="How to get paid">
-        {(
-          [
-            ["address", "My address"],
-            ["request", "Request an amount"],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={mode === key}
-            onClick={() => setMode(key)}
-            className={`flex-1 rounded-full px-3 py-2 text-sm font-bold transition-colors ${mode === key ? "bg-ink text-on-ink" : "text-ink-soft hover:text-ink"}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {mode === "address" ? <AddressPanel address={address} config={config} /> : <RequestPanel address={address} config={config} />}
-    </Card>
-  );
+  const [switched, setSwitched] = useState(false);
+  const pick = (m: Mode) => {
+    setSwitched(true);
+    setMode(m);
+  };
+  const modes = <Modes mode={mode} onMode={pick} hold={switched} />;
+  return mode === "address" ? <AddressPanel address={address} config={config} modes={modes} /> : <RequestPanel address={address} config={config} modes={modes} />;
 }
 
-function AddressPanel({ address, config }: { address: string; config: wallet.WalletConfig }) {
+function AddressPanel({ address, config, modes }: { address: string; config: wallet.WalletConfig; modes: ReactNode }) {
   const symbols = config.coins.map((c) => c.symbol);
   const coins = symbols.length > 1 ? `${symbols.slice(0, -1).join(", ")} or ${symbols[symbols.length - 1]}` : symbols[0];
   const test = config.network === "testnet";
+  // Four at a time, the way anyone reads out a long number. Copying it gives the plain address.
+  const [first = "", ...rest] = address.slice(2).match(/.{1,4}/g) ?? [];
+  const parts = [`0x${first}`, ...rest];
   return (
-    <>
-      <p className="mt-4 text-sm text-ink-soft">
+    <Job
+      tone="receive"
+      title="Receive"
+      step="address"
+      top={
+        <>
+          {modes}
+          <div className="mt-4">
+            <Code small value={address} label="Your wallet address as a QR code" />
+          </div>
+          <div className="mt-4 flex">
+            <CopyWide value={address}>Copy my address</CopyWide>
+          </div>
+        </>
+      }
+    >
+      <p className="text-[19px] font-black leading-[1.15] tracking-[-0.025em]">
         Share this address to get paid in {coins}
         {test ? " on Sui testnet" : " on Sui"}.
       </p>
-
-      <div className="mt-4 flex flex-col items-center gap-4 sm:flex-row sm:items-start">
-        {/* Always dark-on-white, whatever the theme, so every scanner reads it. */}
-        <div className="shrink-0 rounded-2xl border border-[color:var(--glass-border)] bg-white p-3">
-          <QRCodeSVG value={address} size={156} bgColor="#ffffff" fgColor="#0b0b0f" level="M" aria-label="Your wallet address as a QR code" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint">Your address</p>
-          <div className="mt-1.5 flex items-start gap-2 rounded-2xl border border-[color:var(--glass-border)] bg-surface-muted px-3 py-2.5">
-            <code className="min-w-0 flex-1 break-all font-mono text-[13px] leading-relaxed text-ink">{address}</code>
-            <CopyButton value={address} className="mt-0.5 shrink-0" />
-          </div>
-          <p className="mt-3 text-[13px] leading-relaxed text-ink-soft">
-            {test
-              ? "This is test money. Send only Sui testnet coins here."
-              : "Use the Sui network only. Money sent to this address on another network (Ethereum, Base, BNB, Solana) can't be recovered."}
-          </p>
-        </div>
+      <p className="mt-2 text-[16px] leading-snug text-ink-soft">
+        {test
+          ? "This is test money. Send only Sui testnet coins here."
+          : "Use the Sui network only. Money sent to this address on another network (Ethereum, Base, BNB, Solana) can't be recovered."}
+      </p>
+      <div className="mt-7">
+        <Name>Your address</Name>
       </div>
-    </>
+      <p aria-label={address} className="flex flex-wrap gap-x-2.5 gap-y-1 font-mono text-[17px] font-bold leading-snug">
+        {parts.map((part, i) => (
+          <span key={i} aria-hidden className={i === 0 || i === parts.length - 1 ? "" : "opacity-60"}>
+            {part}
+          </span>
+        ))}
+      </p>
+    </Job>
   );
 }
 
@@ -95,7 +163,7 @@ const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
  * when the money lands. The code is a link to ReeF's pay page with the amount
  * filled in; the customer still checks and approves it on their own phone.
  */
-function RequestPanel({ address, config }: { address: string; config: wallet.WalletConfig }) {
+function RequestPanel({ address, config, modes }: { address: string; config: wallet.WalletConfig; modes: ReactNode }) {
   const qc = useQueryClient();
   const myShop = useMyShop(address);
   // Dollars first: that is what a price is in.
@@ -106,7 +174,6 @@ function RequestPanel({ address, config }: { address: string; config: wallet.Wal
   const [step, setStep] = useState<Step>({ name: "form" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const coin = coins.find((c) => c.symbol === symbol) ?? coins[0];
   const waiting = step.name === "waiting" ? step : null;
@@ -218,9 +285,9 @@ function RequestPanel({ address, config }: { address: string; config: wallet.Wal
 
   const takingsLine =
     today && today.count > 0 ? (
-      <Link href="/wallet/activity" className="mt-4 flex items-center justify-between rounded-2xl bg-surface-muted px-4 py-3 text-left text-sm">
-        <span className="text-ink-soft">Received today</span>
-        <span className="font-bold text-ink">
+      <Link href="/wallet/activity" className="flex min-h-14 items-center justify-between gap-3 rounded-[20px] bg-surface-muted px-4 py-3 text-left text-[15px]">
+        <span className="font-medium text-ink-soft">Received today</span>
+        <span className="font-black text-ink">
           ${wallet.formatAmount(today.total, 6)}
           {todayPartial ? "+" : ""}{" "}
           <span className="font-medium text-ink-soft">
@@ -230,44 +297,52 @@ function RequestPanel({ address, config }: { address: string; config: wallet.Wal
         </span>
       </Link>
     ) : null;
+  const big = (c: wallet.WalletCoin, v: bigint) => bigCoin(c.stable, c.symbol, wallet.formatAmount(v, c.decimals, c.decimals));
 
   if (paid) {
     const got = payRequest.requestAmountText(paid.req.coin, paid.req.amount);
     return (
-      <div className="mt-5 text-center" aria-live="polite">
-        <span className="reef-tick mx-auto grid h-16 w-16 place-items-center rounded-full bg-[#16c784] text-white">
-          <svg className="h-8 w-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M20 6 9 17l-5-5" pathLength={1} />
-          </svg>
-        </span>
-        <h2 className="reef-rise mt-4 text-[22px] font-black leading-tight tracking-tight" style={{ animationDelay: "180ms" }}>
-          Paid {got}
-        </h2>
-        <p className="reef-rise mt-1 text-sm text-ink-soft" style={{ animationDelay: "240ms" }}>
-          {paid.req.note ? `${paid.req.note} · ` : ""}
-          {paid.req.coin.stable ? `${paid.req.coin.symbol} is in your wallet.` : "It is in your wallet."}
-        </p>
-        <p className="reef-rise mt-2 min-h-5 text-[13px] text-ink-soft" style={{ animationDelay: "300ms" }}>
-          {found ? (
-            <>
-              {found.from ? <span className="font-mono">From {short(found.from)} · </span> : null}
-              <a href={wallet.explorerTxUrl(config.network, found.digest)} target="_blank" rel="noreferrer" className="font-semibold text-accent underline-offset-4 hover:underline">
-                View receipt
-              </a>
-            </>
-          ) : Date.now() - paid.at < 90_000 ? (
-            "Finding the receipt…"
-          ) : (
-            <Link href="/wallet/activity" className="font-semibold text-accent underline-offset-4 hover:underline">
-              See it in your activity
-            </Link>
-          )}
-        </p>
-        <Button size="lg" className="reef-rise mt-5 w-full" style={{ animationDelay: "340ms" }} onClick={again}>
-          New request
-        </Button>
-        {takingsLine}
-      </div>
+      <Job
+        tone="receive"
+        title={`Paid ${got}`}
+        quiet
+        step="paid"
+        top={
+          <>
+            <div className="my-auto py-6" aria-live="polite">
+              <BigTick />
+              <p className="mt-6 text-[34px] font-black leading-none tracking-[-0.04em] md:text-[48px]">Paid</p>
+              <Big {...big(paid.req.coin, paid.req.amount)} max={210} className="mt-1" />
+              <p className="mt-4 text-[17px] font-medium leading-snug">
+                {paid.req.note ? `${paid.req.note} · ` : ""}
+                {paid.req.coin.stable ? `${paid.req.coin.symbol} is in your wallet.` : "It is in your wallet."}
+              </p>
+              <p className="mt-2 min-h-6 text-[15px] font-medium">
+                {found ? (
+                  <>
+                    {found.from ? <span className="font-mono text-[14px]">From {short(found.from)} · </span> : null}
+                    <a href={wallet.explorerTxUrl(config.network, found.digest)} target="_blank" rel="noreferrer" className="font-bold underline underline-offset-4">
+                      View receipt
+                    </a>
+                  </>
+                ) : Date.now() - paid.at < 90_000 ? (
+                  "Finding the receipt…"
+                ) : (
+                  <Link href="/wallet/activity" className="font-bold underline underline-offset-4">
+                    See it in your activity
+                  </Link>
+                )}
+              </p>
+            </div>
+            <div className="space-y-3 md:max-w-[460px]">
+              {takingsLine}
+              <Button size="lg" className="w-full" onClick={again}>
+                New request
+              </Button>
+            </div>
+          </>
+        }
+      />
     );
   }
 
@@ -276,57 +351,55 @@ function RequestPanel({ address, config }: { address: string; config: wallet.Wal
     const asks = payRequest.requestAmountText(waiting.req.coin, waiting.req.amount);
     const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
     return (
-      <div className="mt-5 text-center">
-        <p className="text-[34px] font-black leading-none tracking-tight">{asks}</p>
-        <p className="mt-1.5 text-sm text-ink-soft">
-          {waiting.req.coin.stable ? `in ${waiting.req.coin.symbol}` : "on Sui"}
-          {waiting.req.note ? ` · ${waiting.req.note}` : ""}
-        </p>
-        {/* Always dark-on-white, whatever the theme, so every scanner reads it. */}
-        <div className="mx-auto mt-4 w-fit rounded-2xl border border-[color:var(--glass-border)] bg-white p-3">
-          <QRCodeSVG value={url} size={208} bgColor="#ffffff" fgColor="#0b0b0f" level="M" aria-label={`A code to pay ${asks}`} />
-        </div>
-        <p role="status" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-ink">
-          <span className="relative grid h-2.5 w-2.5 place-items-center">
-            <span className="absolute h-2.5 w-2.5 animate-ping rounded-full bg-[#16c784] opacity-60 motion-reduce:hidden" />
-            <span className="h-2 w-2 rounded-full bg-[#16c784]" />
+      <Job
+        tone="receive"
+        title="Show this code"
+        step="waiting"
+        top={
+          <>
+            <Big {...big(waiting.req.coin, waiting.req.amount)} max={150} />
+            <p className="mt-1 text-[16px] font-bold">
+              {waiting.req.coin.stable ? `in ${waiting.req.coin.symbol}` : "on Sui"}
+              {waiting.req.note ? ` · ${waiting.req.note}` : ""}
+            </p>
+            <div className="mt-4">
+              <Code value={url} label={`A code to pay ${asks}`} />
+            </div>
+          </>
+        }
+      >
+        <p role="status" className="flex items-center gap-3 text-[22px] font-black leading-tight tracking-[-0.03em]">
+          <span className="relative grid h-4 w-4 shrink-0 place-items-center">
+            <span className="absolute h-4 w-4 animate-ping rounded-full bg-[#16c784] opacity-60 motion-reduce:hidden" />
+            <span className="h-3.5 w-3.5 rounded-full bg-[#16c784]" />
           </span>
           {landed ? "Money received. Confirming the payment…" : "Waiting for payment"}
         </p>
-        <p className="mx-auto mt-1 max-w-xs text-[13px] leading-relaxed text-ink-soft">
+        <p className="mt-2 text-[15px] leading-snug text-ink-soft">
           The customer scans this with their phone camera or their ReeF wallet. This screen changes when the money lands.
         </p>
-        <div className="mt-4 flex gap-2">
-          {canShare ? (
-            <Button
-              className="flex-1"
-              onClick={() => {
-                void navigator.share({ title: `Pay ${asks}`, text: `Pay ${asks}${waiting.req.note ? ` for ${waiting.req.note}` : ""} with ReeF`, url }).catch(() => {});
-              }}
-            >
-              Share link
-            </Button>
-          ) : null}
-          <Button
-            variant="outline"
-            className="flex-1"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(url);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              } catch {
-                /* clipboard blocked */
-              }
-            }}
-          >
-            {copied ? "Copied" : "Copy link"}
+        <JobEnd>
+          <div className="flex gap-3">
+            {canShare ? (
+              <Button
+                size="lg"
+                className="flex-1"
+                onClick={() => {
+                  void navigator.share({ title: `Pay ${asks}`, text: `Pay ${asks}${waiting.req.note ? ` for ${waiting.req.note}` : ""} with ReeF`, url }).catch(() => {});
+                }}
+              >
+                Share link
+              </Button>
+            ) : null}
+            <CopyWide value={url} variant={canShare ? "outline" : undefined}>
+              Copy link
+            </CopyWide>
+          </div>
+          <Button size="lg" variant="ghost" className="w-full" onClick={again}>
+            Cancel this request
           </Button>
-        </div>
-        <button type="button" className="mt-4 text-sm font-semibold text-ink-soft underline-offset-4 hover:underline" onClick={again}>
-          Cancel this request
-        </button>
-      </div>
+        </JobEnd>
+      </Job>
     );
   }
 
@@ -338,69 +411,67 @@ function RequestPanel({ address, config }: { address: string; config: wallet.Wal
   }
 
   return (
-    <>
-      <p className="mt-4 text-sm text-ink-soft">Type what you are owed. The customer scans the code, checks it and pays, with no network fee on dollars.</p>
-
-      <div className="mt-4 flex flex-wrap gap-2" role="radiogroup" aria-label="Coin">
-        {coins.map((c) => {
-          const on = c.symbol === coin.symbol;
-          return (
-            <button
-              key={c.symbol}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => {
-                setSymbol(c.symbol);
+    <Job
+      tone="receive"
+      title="Receive"
+      step="request"
+      top={
+        <>
+          {modes}
+          <div className="mt-6">
+            <BigInput
+              label={coin.stable ? "Amount in dollars" : `Amount in ${coin.symbol}`}
+              prefix={coin.stable ? "$" : ""}
+              suffix={coin.stable ? "" : coin.symbol}
+              max={190}
+              value={amount}
+              onValue={(v) => {
+                setAmount(v);
                 setError(null);
               }}
-              className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors ${on ? "bg-ink text-on-ink" : "border border-[color:var(--glass-border)] text-ink-soft hover:text-ink"}`}
-            >
-              {c.symbol}
-            </button>
-          );
-        })}
+            />
+          </div>
+          <Choice
+            label="Coin"
+            className="mt-4"
+            value={coin.symbol}
+            options={coins.map((c) => ({
+              value: c.symbol,
+              show: (
+                <>
+                  <span className="-ml-2">
+                    <CoinIcon symbol={c.symbol} size={26} />
+                  </span>
+                  {c.symbol}
+                </>
+              ),
+            }))}
+            onChange={(v) => {
+              setSymbol(v);
+              setError(null);
+            }}
+          />
+        </>
+      }
+    >
+      <label className="block">
+        <Name aside="Optional">What is it for?</Name>
+        <Input autoComplete="off" placeholder="Blue dress, size M" maxLength={payRequest.PAY_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      <div className="mt-4 space-y-3">
+        {error ? <Wrong>{error}</Wrong> : null}
+        <Button size="lg" className="w-full" disabled={busy || asking === null} onClick={create}>
+          {busy ? <Spinner className="border-on-ink" /> : null}
+          {asking !== null ? `Request ${payRequest.requestAmountText(coin, asking)}` : "Request"}
+        </Button>
       </div>
-
-      <label className="mt-4 block">
-        <span className="text-xs font-semibold uppercase tracking-wide text-ink-faint">Amount{coin.stable ? " in dollars" : ""}</span>
-        <Input
-          inputMode="decimal"
-          autoComplete="off"
-          placeholder="0.00"
-          value={amount}
-          onChange={(e) => {
-            setAmount(e.target.value);
-            setError(null);
-          }}
-          className="mt-1.5 font-mono"
-        />
-      </label>
-
-      <label className="mt-4 block">
-        <span className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-ink-faint">
-          <span>What is it for?</span>
-          <span className="normal-case tracking-normal">Optional</span>
-        </span>
-        <Input autoComplete="off" placeholder="Blue dress, size M" maxLength={payRequest.PAY_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} className="mt-1.5" />
-      </label>
-
-      {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
-
-      <Button size="lg" className="mt-5 w-full transition-opacity duration-300" disabled={busy || asking === null} onClick={create}>
-        {busy ? <Spinner className="border-on-ink" /> : null}
-        {asking !== null ? `Request ${payRequest.requestAmountText(coin, asking)}` : "Request"}
-      </Button>
-      {takingsLine}
-      <Link href="/wallet/shop" className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[color:var(--glass-border)] px-4 py-3 text-left">
-        <span>
-          <span className="block text-sm font-bold text-ink">{myShop.data ? myShop.data.name : "Open a shop"}</span>
-          <span className="block text-[13px] text-ink-soft">{myShop.data ? "Your price list, your sales and refunds." : "A page with your prices that customers pay from, and a list of every sale."}</span>
-        </span>
-        <svg className="h-5 w-5 shrink-0 text-ink-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M5 12h14M13 6l6 6-6 6" />
-        </svg>
-      </Link>
-    </>
+      <p className="mt-4 text-[15px] leading-snug text-ink-soft">Type what you are owed. The customer scans the code, checks it and pays, with no network fee on dollars.</p>
+      <div className="mt-6 space-y-3">
+        {takingsLine}
+        <ToneLink tone="shop" icon="shop" href="/wallet/shop" line={myShop.data ? "Your price list, your sales and refunds." : "A page with your prices that customers pay from, and a list of every sale."}>
+          {myShop.data ? myShop.data.name : "Open a shop"}
+        </ToneLink>
+      </div>
+    </Job>
   );
 }

@@ -1,28 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { payRequest, shop, wallet } from "@umbra/core";
 import { walletConfig } from "@/lib/config";
 import { paidBefore, rememberPaid } from "@/lib/pay-request";
 import { ShopApiError, orderAction, useOrder } from "@/lib/shop";
 import { sendErrorMessage, useWalletBalances, useWalletOwner, useWalletSend, type PreparedSend } from "@/lib/wallet";
-import { AppShell } from "./app-shell";
+import { CoinIcon } from "./coin-icon";
 import { CopyButton } from "./copy-button";
+import { Big, Fact, GoLink, Job, JobEnd, JobPage, JobSkeleton, JobStuck, Name, Notice, Wrong, bigCoin } from "./job";
 import { PasskeySignIn } from "./passkey-sign-in";
-import { FormSkeleton } from "./skeleton";
-import { Button, Card, Spinner } from "./ui";
+import { Bone } from "./skeleton";
+import { Button, Spinner } from "./ui";
 import { WalletDone } from "./wallet-done";
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-start justify-between gap-4 py-2.5">
-      <span className="shrink-0 text-sm text-ink-soft">{label}</span>
-      <span className="min-w-0 text-right text-sm font-semibold text-ink">{children}</span>
-    </div>
-  );
-}
 
 /**
  * /wallet/pay?to=…&coin=…&amount=…&for=…: someone asked to be paid, by link or
@@ -50,54 +41,33 @@ export function WalletPay() {
   const keep = viewOnly && query ? `?as=${new URLSearchParams(query).get("as") ?? ""}` : "";
 
   return (
-    <AppShell bare>
-      <div className="mx-auto max-w-xl space-y-4 pb-4">
-        <div className="relative flex h-11 items-center justify-center">
-          <Link href={`/wallet${keep}`} aria-label="Back to wallet" className="absolute left-0 grid h-11 w-11 place-items-center rounded-full border border-[color:var(--glass-border)] bg-surface text-ink">
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 12H5M11 18l-6-6 6-6" />
-            </svg>
-          </Link>
-          <h1 className="text-[17px] font-bold">Pay</h1>
-        </div>
-        <div className="reef-rise">
-          {!walletConfig ? (
-            <Card className="p-5">
-              <p className="text-sm text-ink-soft">The wallet isn&apos;t switched on here.</p>
-            </Card>
-          ) : !read ? (
-            <FormSkeleton />
-          ) : "problem" in read ? (
-            <Card className="p-5">
-              <h2 className="text-lg font-bold">This link can&apos;t be paid</h2>
-              <p className="mt-1 text-sm text-ink-soft">{read.problem} Ask whoever sent it for a new one.</p>
-              <Link href="/wallet" className="mt-4 inline-block text-sm font-semibold text-accent underline-offset-4 hover:underline">
-                Go to your wallet
-              </Link>
-            </Card>
-          ) : "order" in read ? (
-            <OrderPay id={read.order} address={address} viewOnly={viewOnly} config={walletConfig} keep={keep} />
-          ) : (
-            <PayBody ask={{ ...read.req, lines: [], shopName: null, orderId: null }} address={address} viewOnly={viewOnly} config={walletConfig} keep={keep} />
-          )}
-        </div>
-      </div>
-    </AppShell>
+    <JobPage href={`/wallet${keep}`}>
+      {!walletConfig ? (
+        <JobStuck tone="send" title="Pay">
+          The wallet isn&apos;t switched on here.
+        </JobStuck>
+      ) : !read ? (
+        <JobSkeleton tone="send" title="Pay" />
+      ) : "problem" in read ? (
+        <Told title="This link can't be paid">{read.problem} Ask whoever sent it for a new one.</Told>
+      ) : "order" in read ? (
+        <OrderPay id={read.order} address={address} viewOnly={viewOnly} config={walletConfig} keep={keep} />
+      ) : (
+        <PayBody ask={{ ...read.req, lines: [], shopName: null, orderId: null }} address={address} viewOnly={viewOnly} config={walletConfig} keep={keep} />
+      )}
+    </JobPage>
   );
 }
 
 /** What is being asked for, whether it came as a link or as an order kept on ReeF's server. */
 type Ask = payRequest.PayRequest & { lines: shop.OrderLine[]; shopName: string | null; orderId: string | null };
 
-function Notice({ title, children }: { title: string; children: React.ReactNode }) {
+/** Nothing to pay here, and why. */
+function Told({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Card className="p-5">
-      <h2 className="text-lg font-bold">{title}</h2>
-      <div className="mt-1 text-sm text-ink-soft">{children}</div>
-      <Link href="/wallet" className="mt-4 inline-block text-sm font-semibold text-accent underline-offset-4 hover:underline">
-        Go to your wallet
-      </Link>
-    </Card>
+    <JobStuck tone="send" title="Pay" body={children} action={<GoLink href="/wallet">Go to your wallet</GoLink>}>
+      {title}
+    </JobStuck>
   );
 }
 
@@ -107,41 +77,36 @@ function OrderPay({ id, address, viewOnly, config, keep }: { id: string; address
   const order = useOrder(/^[0-9a-f]{32}$/.test(id) ? id : null, paidHere ? false : 6_000);
   const o = order.data;
   if (!/^[0-9a-f]{32}$/.test(id) || (order.isError && order.error instanceof ShopApiError && order.error.status === 404)) {
-    return <Notice title="This order isn't here">The link may be cut short. Ask whoever sent it for a new one.</Notice>;
+    return <Told title="This order isn't here">The link may be cut short. Ask whoever sent it for a new one.</Told>;
   }
   if (order.isError && !o) {
     return (
-      <Card className="p-5">
-        <p className="text-sm text-ink-soft">
-          Couldn&apos;t load this order.{" "}
-          <button type="button" className="font-semibold underline" onClick={() => order.refetch()}>
-            Try again
-          </button>
-        </p>
-      </Card>
+      <JobStuck tone="send" title="Pay" onRetry={() => void order.refetch()}>
+        Couldn&apos;t load this order.
+      </JobStuck>
     );
   }
-  if (!o) return <FormSkeleton />;
+  if (!o) return <JobSkeleton tone="send" title="Pay" />;
   const coin = config.coins.find((c) => c.symbol === o.coin && c.type === o.coinType);
   const asks = coin ? payRequest.requestAmountText(coin, o.amount) : "";
-  if (!coin || o.network !== config.network) return <Notice title="This order can't be paid here">It was made for a different network or coin than this wallet uses.</Notice>;
+  if (!coin || o.network !== config.network) return <Told title="This order can't be paid here">It was made for a different network or coin than this wallet uses.</Told>;
   if (!paidHere) {
     if (o.status === "paid" || o.status === "refunded") {
       return (
-        <Notice title={o.status === "paid" ? `This order is paid` : "This order was refunded"}>
+        <Told title={o.status === "paid" ? `This order is paid` : "This order was refunded"}>
           {asks}
           {o.shopName ? ` to ${o.shopName}` : ""}
           {o.note ? ` for ${o.note}` : ""}. Nothing more is owed.{" "}
           {o.payDigest ? (
-            <a href={wallet.explorerTxUrl(config.network, o.status === "refunded" && o.refundDigest ? o.refundDigest : o.payDigest)} target="_blank" rel="noreferrer" className="font-semibold text-accent underline-offset-4 hover:underline">
+            <a href={wallet.explorerTxUrl(config.network, o.status === "refunded" && o.refundDigest ? o.refundDigest : o.payDigest)} target="_blank" rel="noreferrer" className="font-bold underline underline-offset-4">
               View receipt
             </a>
           ) : null}
-        </Notice>
+        </Told>
       );
     }
-    if (o.status === "cancelled") return <Notice title="This order was cancelled">Don&apos;t pay it. Ask the shop for a new one.</Notice>;
-    if (!shop.orderPayable(o, Date.now())) return <Notice title="This order has run out">It wasn&apos;t paid in time. Ask the shop for a new one.</Notice>;
+    if (o.status === "cancelled") return <Told title="This order was cancelled">Don&apos;t pay it. Ask the shop for a new one.</Told>;
+    if (!shop.orderPayable(o, Date.now())) return <Told title="This order has run out">It wasn&apos;t paid in time. Ask the shop for a new one.</Told>;
   }
   return <PayBody ask={{ to: o.owner, coin, amount: o.amount, note: o.note, lines: o.lines, shopName: o.shopName, orderId: o.id }} address={address} viewOnly={viewOnly} config={config} keep={keep} onPaid={() => setPaidHere(true)} />;
 }
@@ -152,6 +117,7 @@ function PayBody({ ask: req, address, viewOnly, config, keep, onPaid }: { ask: A
   const key = req.orderId ? `order=${req.orderId}` : payRequest.payRequestQuery(req);
   const asks = payRequest.requestAmountText(req.coin, req.amount);
   const exact = `${wallet.formatUnits(req.amount, req.coin.decimals)} ${req.coin.symbol}`;
+  const big = bigCoin(req.coin.stable, req.coin.symbol, wallet.formatAmount(req.amount, req.coin.decimals, req.coin.decimals));
 
   const [prepared, setPrepared] = useState<PreparedSend | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -234,11 +200,14 @@ function PayBody({ ask: req, address, viewOnly, config, keep, onPaid }: { ask: A
   if (digest) {
     return (
       <WalletDone
+        tone="send"
+        word="Paid"
+        amount={big}
         title={`Paid ${asks}`}
         detail={
           <>
-            {req.shopName || req.note ? <span className="block">{[req.shopName, req.note].filter(Boolean).join(" · ")}</span> : null}
-            <span className="font-mono text-xs">
+            {req.shopName || req.note ? <b className="block font-black">{[req.shopName, req.note].filter(Boolean).join(" · ")}</b> : null}
+            <span className="font-mono text-[14px]">
               to {req.to.slice(0, 10)}…{req.to.slice(-6)}
             </span>
           </>
@@ -250,99 +219,106 @@ function PayBody({ ask: req, address, viewOnly, config, keep, onPaid }: { ask: A
   }
 
   return (
-    <Card className="p-5">
-      <p className="text-center text-xs font-semibold uppercase tracking-wide text-ink-faint">Payment request</p>
-      <p className="mt-2 text-center text-[40px] font-black leading-none tracking-tight">{asks}</p>
-      <p className="mt-2 text-center text-sm text-ink-soft">{req.coin.stable ? `${exact} on Sui` : "on Sui"}</p>
-
-      <div className="mt-4 divide-y divide-[color:var(--glass-border)]">
+    <Job
+      tone="send"
+      title="Pay"
+      step="ask"
+      top={
+        <>
+          <p className="text-[17px] font-bold">Payment request</p>
+          <Big {...big} max={210} className="mt-1" />
+          <p className="mt-3 flex items-center gap-2 text-[17px] font-bold">
+            <CoinIcon symbol={req.coin.symbol} size={26} /> {req.coin.stable ? `${exact} on Sui` : "on Sui"}
+          </p>
+        </>
+      }
+    >
+      <Name>Pay to</Name>
+      <div className="rounded-[22px] bg-[color:var(--field)] p-4">
+        {req.shopName ? (
+          <>
+            <p className="break-words text-[26px] font-black leading-[1.05] tracking-[-0.035em]">{req.shopName}</p>
+            <p className="mb-3 mt-1 text-[14px] leading-snug text-ink-soft">A name chosen by the owner of this address</p>
+          </>
+        ) : null}
+        <div className="flex items-start gap-1">
+          <code className="min-w-0 flex-1 break-all font-mono text-[14px] font-medium leading-relaxed">{req.to}</code>
+          <CopyButton value={req.to} className="-mr-2 -mt-2 grid h-11 w-11 shrink-0 place-items-center" />
+        </div>
+      </div>
+      <dl className="mt-3">
         {req.lines.map((l, i) => (
-          <Row key={i} label={`${l.qty} × ${l.name}`}>
+          <Fact key={i} label={`${l.qty} × ${l.name}`}>
             {payRequest.requestAmountText(req.coin, l.price * BigInt(l.qty))}
-          </Row>
+          </Fact>
         ))}
         {req.note ? (
-          <Row label="For">
+          <Fact label="For" note="Written by whoever is asking">
             <span className="break-words">{req.note}</span>
-            <span className="mt-0.5 block text-xs font-normal text-ink-faint">Written by whoever is asking</span>
-          </Row>
+          </Fact>
         ) : null}
-        <Row label="Pay to">
-          {req.shopName ? (
-            <>
-              <span className="block text-[15px] font-bold">{req.shopName}</span>
-              <span className="mb-1 block text-xs font-normal text-ink-faint">A name chosen by the owner of this address</span>
-            </>
-          ) : null}
-          <span className="flex items-start justify-end gap-2">
-            <code className="break-all font-mono text-[12.5px] font-medium leading-relaxed">{req.to}</code>
-            <CopyButton value={req.to} className="mt-0.5 shrink-0" />
-          </span>
-        </Row>
-        {address && !own ? <Row label="Network fee">{prepared ? (prepared.fee === 0n ? "None" : `${wallet.formatAmount(prepared.fee, 9, 6)} SUI`) : req.coin.gasless ? "None" : "A little SUI"}</Row> : null}
-        {address && !own && held !== undefined ? <Row label="You have">{`${wallet.formatAmount(held, req.coin.decimals, req.coin.stable ? 2 : 4)} ${req.coin.symbol}`}</Row> : null}
-      </div>
+        {address && !own ? <Fact label="Network fee">{prepared ? (prepared.fee === 0n ? "None" : `${wallet.formatAmount(prepared.fee, 9, 6)} SUI`) : req.coin.gasless ? "None" : "A little SUI"}</Fact> : null}
+        {address && !own && held !== undefined ? <Fact label="You have">{`${wallet.formatAmount(held, req.coin.decimals, req.coin.stable ? 2 : 4)} ${req.coin.symbol}`}</Fact> : null}
+      </dl>
 
       {!address ? (
-        <>
-          <p className="mt-4 text-sm text-ink-soft">Open your ReeF wallet to pay this, or create one in a few seconds. It works with your fingerprint, face or screen lock.</p>
-          <div className="mt-3">
-            <PasskeySignIn />
-          </div>
-          <p className="mt-4 text-[13px] leading-relaxed text-ink-soft">
-            Paying from another wallet? Send exactly <b className="font-bold text-ink">{exact}</b> to the address above, on the Sui network only.
+        <JobEnd>
+          <p className="text-[16px] leading-snug">Open your ReeF wallet to pay this, or create one in a few seconds. It works with your fingerprint, face or screen lock.</p>
+          <PasskeySignIn size="lg" />
+          <p className="pt-2 text-[15px] leading-snug text-ink-soft">
+            Paying from another wallet? Send exactly <b className="font-black text-ink">{exact}</b> to the address above, on the Sui network only.
           </p>
-        </>
+        </JobEnd>
       ) : own ? (
-        <p className="mt-4 text-sm text-ink-soft">This is your own request. Send the link to whoever is paying you; you can&apos;t pay yourself.</p>
+        <JobEnd>
+          <Notice>This is your own request. Send the link to whoever is paying you; you can&apos;t pay yourself.</Notice>
+        </JobEnd>
       ) : balances.isError ? (
-        <p className="mt-4 text-sm text-ink-soft">
-          Couldn&apos;t load your wallet.{" "}
-          <button type="button" className="font-semibold underline" onClick={() => balances.refetch()}>
+        <JobEnd>
+          <Wrong>Couldn&apos;t load your wallet.</Wrong>
+          <Button size="lg" className="w-full" onClick={() => balances.refetch()}>
             Try again
-          </button>
-        </p>
+          </Button>
+        </JobEnd>
       ) : held === undefined ? (
-        <div className="mt-4">
-          <FormSkeleton />
-        </div>
+        <JobEnd>
+          <Bone className="h-14 w-full rounded-full" />
+        </JobEnd>
       ) : !enough ? (
-        <>
-          <p className="mt-4 text-sm text-danger">
+        <JobEnd>
+          <Wrong>
             You don&apos;t have enough {req.coin.symbol} for this: it needs {exact}.
-          </p>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <Link href={`/wallet/receive${keep}`} className="inline-flex h-11 items-center rounded-full bg-ink px-5 text-sm font-semibold text-on-ink">
-              Add money
-            </Link>
-            {config.network === wallet.SWAP_NETWORK ? (
-              <Link href={`/wallet/swap${keep}`} className="inline-flex h-11 items-center rounded-full border border-[color:var(--glass-border)] px-5 text-sm font-semibold text-ink">
-                Swap to {req.coin.symbol}
-              </Link>
-            ) : null}
-          </div>
-        </>
+          </Wrong>
+          <GoLink href={`/wallet/receive${keep}`} className="w-full">
+            Add money
+          </GoLink>
+          {config.network === wallet.SWAP_NETWORK ? (
+            <GoLink href={`/wallet/swap${keep}`} quiet className="w-full">
+              Swap to {req.coin.symbol}
+            </GoLink>
+          ) : null}
+        </JobEnd>
       ) : (
-        <>
+        <JobEnd>
           {before && !req.orderId ? (
-            <p className="mt-4 rounded-2xl bg-surface-muted px-4 py-3 text-[13px] leading-relaxed text-ink">
+            <Notice tone="shop">
               You already paid this request from this device on {new Date(before.at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}.{" "}
-              <a href={wallet.explorerTxUrl(config.network, before.digest)} target="_blank" rel="noreferrer" className="font-semibold text-accent underline-offset-4 hover:underline">
+              <a href={wallet.explorerTxUrl(config.network, before.digest)} target="_blank" rel="noreferrer" className="underline underline-offset-2">
                 See that receipt
               </a>
               . Paying again sends the money a second time.
-            </p>
+            </Notice>
           ) : null}
-          <p className="mt-4 text-[13px] leading-relaxed text-ink-soft">Only pay people and shops you know. A payment can&apos;t be undone.</p>
-          {viewOnly ? <p className="mt-3 text-sm font-medium text-ink-soft">Preview only: sign in on the live site to pay.</p> : null}
-          {problem ? <p className="mt-3 text-sm text-danger">{problem}</p> : null}
-          {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
-          <Button variant="accent" size="lg" className="mt-4 w-full" disabled={busy || viewOnly || !canSign || !prepared} onClick={() => prepared && pay(prepared)}>
-            {busy || (!prepared && !problem) ? <Spinner className="border-on-accent" /> : null}
+          <p className="text-[15px] leading-snug text-ink-soft">Only pay people and shops you know. A payment can&apos;t be undone.</p>
+          {viewOnly ? <p className="text-[15px] font-bold">Preview only: sign in on the live site to pay.</p> : null}
+          {problem ? <Wrong>{problem}</Wrong> : null}
+          {error ? <Wrong>{error}</Wrong> : null}
+          <Button size="lg" className="w-full" disabled={busy || viewOnly || !canSign || !prepared} onClick={() => prepared && pay(prepared)}>
+            {busy || (!prepared && !problem) ? <Spinner className="border-on-ink" /> : null}
             {busy ? "Paying…" : !prepared && !problem ? "Getting ready…" : `Pay ${asks}${before && !req.orderId ? " again" : ""}`}
           </Button>
-        </>
+        </JobEnd>
       )}
-    </Card>
+    </Job>
   );
 }

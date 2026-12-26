@@ -26,9 +26,8 @@ export function PasskeySignIn({
   const { blocker, step, doing, error, create, check, find, open, startOver } = usePasskeySignIn(() => toast("Your wallet is ready ✓"));
   useEffect(() => onStep?.(step.name), [onStep, step.name]);
   const onColour = look === "open";
-  const title = onColour ? "sr-only" : "text-[15px] font-bold";
-  const words = onColour ? "text-[16px] font-medium leading-[1.45] text-ink md:text-[17px]" : "text-sm leading-relaxed text-ink-soft";
-  const go = onColour ? "max-sm:w-full" : "";
+  const title = onColour ? "sr-only" : "text-[19px] font-black tracking-[-0.025em]";
+  const words = onColour ? "text-[16px] font-medium leading-[1.45] text-ink md:text-[17px]" : "text-[15px] leading-relaxed text-ink-soft";
 
   if (blocker === "unknown") return <div className="h-11" aria-hidden />;
   if (blocker === "in-app") return <OpenOutside why="Your wallet opens with your fingerprint or face, and" />;
@@ -72,11 +71,11 @@ export function PasskeySignIn({
         </p>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <div className="flex flex-wrap items-center gap-3">
-          <Button size={size} className={go} disabled={busy} onClick={check}>
+          <Button size={size} className="max-sm:w-full" disabled={busy} onClick={check}>
             {doing === "check" ? spinner : null}
             {doing === "check" ? "Checking…" : step.signature ? "Try the check again" : "Check my passkey"}
           </Button>
-          <button type="button" disabled={busy} onClick={startOver} className={`text-sm font-medium text-ink-soft hover:text-ink disabled:opacity-50 ${onColour ? "h-11 px-2 max-sm:w-full" : ""}`}>
+          <button type="button" disabled={busy} onClick={startOver} className="h-11 px-2 text-[15px] font-bold text-ink-soft hover:text-ink disabled:opacity-50 max-sm:w-full">
             Start over
           </button>
         </div>
@@ -94,11 +93,11 @@ export function PasskeySignIn({
         </p>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <div className="flex flex-wrap items-center gap-3">
-          <Button size={size} className={go} disabled={busy} onClick={open}>
+          <Button size={size} className="max-sm:w-full" disabled={busy} onClick={open}>
             {doing === "open" ? spinner : null}
             {doing === "open" ? "Opening…" : "Open my wallet"}
           </Button>
-          <button type="button" disabled={busy} onClick={startOver} className={`text-sm font-medium text-ink-soft hover:text-ink disabled:opacity-50 ${onColour ? "h-11 px-2 max-sm:w-full" : ""}`}>
+          <button type="button" disabled={busy} onClick={startOver} className="h-11 px-2 text-[15px] font-bold text-ink-soft hover:text-ink disabled:opacity-50 max-sm:w-full">
             Start over
           </button>
         </div>
@@ -108,18 +107,20 @@ export function PasskeySignIn({
 
   return (
     <div className="space-y-3">
-      <div className={onColour ? "grid gap-2.5 sm:grid-cols-2" : "flex flex-wrap gap-3"}>
-        <Button size={size} disabled={busy} onClick={create}>
-          {doing === "create" ? spinner : null}
-          Create my wallet
-        </Button>
-        <Button size={size} variant={onColour ? "tint" : "outline"} disabled={busy} onClick={find}>
-          {doing === "find" ? <Spinner /> : null}
-          I already have a wallet
-        </Button>
+      <div className="@container">
+        <div className="grid gap-2.5 @md:grid-cols-2">
+          <Button size={size} disabled={busy} onClick={create}>
+            {doing === "create" ? spinner : null}
+            Create my wallet
+          </Button>
+          <Button size={size} variant="tint" disabled={busy} onClick={find}>
+            {doing === "find" ? <Spinner /> : null}
+            I already have a wallet
+          </Button>
+        </div>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
-      <p className="text-[13px] leading-relaxed text-ink-faint">
+      <p className="text-[13px] leading-relaxed text-ink-soft">
         Your wallet opens with a passkey: your fingerprint, face or screen lock. No password, and no seed phrase to write down.
       </p>
       <p className="text-[13px] leading-relaxed text-ink-soft">

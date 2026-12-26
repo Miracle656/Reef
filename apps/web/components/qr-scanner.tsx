@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { payRequest, wallet } from "@umbra/core";
 import { walletConfig } from "@/lib/config";
+import { useLayer } from "@/lib/layers";
+import { Button } from "./ui";
 
 /**
  * The camera, looking for a wallet's QR code. It hands back an address or a
@@ -82,56 +85,50 @@ export function QrScanner({ onClose, onFound, onRequest }: { onClose: () => void
     };
   }, []);
 
-  // Escape closes it, as it would a dialog.
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [onClose]);
+  const box = useRef<HTMLDivElement>(null);
+  useLayer(true, box, onClose);
 
-  return (
-    <div role="dialog" aria-modal="true" aria-label="Scan a QR code" className="fixed inset-0 z-[80] bg-black text-white">
+  // On the page itself: written inside a pop-up or a moving card, it would open inside that box instead of over the screen.
+  return createPortal(
+    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Scan a QR code" className="fixed inset-0 z-[80] overflow-hidden bg-[#15151a] text-[#f6f5f1] outline-none">
       <video ref={video} playsInline muted className={`h-full w-full object-cover ${state === "scanning" ? "" : "invisible"}`} />
 
-      {state === "scanning" ? (
-        <div className="pointer-events-none absolute inset-0 grid place-items-center">
-          <div className="flex flex-col items-center px-8">
-            <div className="h-60 w-60 rounded-[30px] border-[3px] border-white shadow-[0_0_0_100vmax_rgba(0,0,0,0.45)]" />
-            <p aria-live="polite" className="relative mt-6 text-center text-[15px] font-bold">
-              {refused ?? "Point the camera at a wallet's QR code"}
-            </p>
-          </div>
+      {state === "blocked" || state === "none" ? (
+        <div className="on-tint absolute inset-0 flex flex-col justify-end px-5 pb-10 md:items-center md:justify-center md:text-center" style={{ background: "#93abff" }}>
+          <p className="max-w-[620px] text-[44px] font-black leading-[0.98] tracking-[-0.045em] md:text-[64px]">{state === "blocked" ? "The camera is blocked for this site" : "No camera was found"}</p>
+          <p className="mt-4 max-w-[520px] text-[17px] font-medium leading-snug">
+            {state === "blocked"
+              ? "Allow the camera for intodreef.xyz in your browser's site settings, then try again. It is only used while this screen is open."
+              : "This device has no camera the browser can use. Paste or type the address instead."}
+          </p>
+          <Button size="lg" className="mt-7 md:min-w-[260px]" onClick={onClose}>
+            Go back
+          </Button>
         </div>
       ) : (
-        <div className="absolute inset-0 grid place-items-center px-8">
-          <div className="max-w-sm text-center">
-            {state === "starting" ? (
-              <p className="animate-pulse text-[15px] font-bold">Starting the camera…</p>
-            ) : (
-              <>
-                <p className="text-[22px] font-black leading-tight">{state === "blocked" ? "The camera is blocked for this site" : "No camera was found"}</p>
-                <p className="mt-2 text-sm leading-relaxed text-white/75">
-                  {state === "blocked"
-                    ? "Allow the camera for intodreef.xyz in your browser's site settings, then try again. It is only used while this screen is open."
-                    : "This device has no camera the browser can use. Paste or type the address instead."}
-                </p>
-                <button type="button" onClick={onClose} className="mt-5 h-12 rounded-full bg-white px-6 text-[15px] font-black text-[#0b0b0f]">
-                  Go back
-                </button>
-              </>
-            )}
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6">
+          <div className="relative aspect-square w-full max-w-[320px]">
+            <div className={`absolute inset-0 rounded-[44px] ${state === "scanning" ? "shadow-[0_0_0_100vmax_rgba(21,21,26,0.62)]" : ""}`} />
+            {/* four corners, in the colour of sending */}
+            <svg viewBox="0 0 100 100" className={`absolute inset-0 h-full w-full text-[#93abff] ${state === "starting" ? "animate-pulse" : ""}`} fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" aria-hidden>
+              <path d="M2 26V16A14 14 0 0 1 16 2h10M74 2h10a14 14 0 0 1 14 14v10M98 74v10a14 14 0 0 1-14 14H74M26 98H16A14 14 0 0 1 2 84V74" />
+            </svg>
           </div>
+          <p aria-live="polite" className="relative mt-8 max-w-[360px] text-center text-[22px] font-black leading-[1.08] tracking-[-0.03em]">
+            {state === "starting" ? "Starting the camera…" : (refused ?? "Point the camera at a wallet's QR code")}
+          </p>
         </div>
       )}
 
-      <div className="absolute inset-x-4 top-[max(1rem,env(safe-area-inset-top))] flex h-11 items-center justify-center">
-        <button type="button" aria-label="Close" onClick={onClose} className="absolute left-0 grid h-11 w-11 place-items-center rounded-full bg-black/55">
-          <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+      <div className={`absolute inset-x-4 top-[max(1rem,env(safe-area-inset-top))] flex min-h-11 items-center justify-between gap-3 ${state === "blocked" || state === "none" ? "text-[#15151a]" : ""}`}>
+        <p className="text-[24px] font-black tracking-[-0.035em]">Scan a code</p>
+        <button type="button" aria-label="Close" onClick={onClose} className="grid h-11 w-11 place-items-center rounded-full bg-[#f6f5f1] text-[#15151a] transition-transform active:scale-90">
+          <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden>
             <path d="M6 6l12 12M18 6 6 18" />
           </svg>
         </button>
-        <p className="text-[17px] font-bold drop-shadow">Scan a code</p>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

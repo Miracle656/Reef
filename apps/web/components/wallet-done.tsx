@@ -1,8 +1,10 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Card } from "./ui";
+import type { Tone } from "@/lib/tones";
+import { Big, BigTick, Job } from "./job";
+import { Button } from "./ui";
 
 const JUST_KEY = "reef:wallet:just-now";
 
@@ -35,11 +37,15 @@ export function takeJustNow(): string | null {
 export const WalletDoneContext = createContext<((justNow: string) => void) | null>(null);
 
 /**
- * The end of a money action: a tick that draws itself, what happened in one
- * line, and the way back. "Done" returns to the wallet home, where the balance
- * is seen moving to its new value with `justNow` beside it.
+ * The end of a money action: the job's colour fills the place, a tick draws
+ * itself, and the amount is as large as it goes. "Done" returns to the wallet
+ * home, where the balance is seen moving to its new value with `justNow`
+ * beside it.
  */
 export function WalletDone({
+  tone,
+  word,
+  amount,
   title,
   detail,
   justNow,
@@ -47,8 +53,14 @@ export function WalletDone({
   again,
   onAgain,
 }: {
+  tone: Tone;
+  /** what happened, in a word: "Sent" */
+  word: string;
+  /** the amount it happened to, for `Big` */
+  amount: { text: string; small?: string };
+  /** both in one line, for a screen reader: "Sent 20 USDC" */
   title: string;
-  detail?: React.ReactNode;
+  detail?: ReactNode;
   /** the line the home shows under the balance */
   justNow: string;
   receiptUrl: string;
@@ -58,44 +70,44 @@ export function WalletDone({
 }) {
   const router = useRouter();
   const inSheet = useContext(WalletDoneContext);
+  const done = () => {
+    if (inSheet) return inSheet(justNow);
+    noteJustNow(justNow);
+    router.push(`/wallet${window.location.search}`);
+  };
   return (
-    <Card className="p-6 text-center">
-      <span className="reef-tick mx-auto grid h-16 w-16 place-items-center rounded-full bg-[#16c784] text-white">
-        <svg className="h-8 w-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M20 6 9 17l-5-5" pathLength={1} />
-        </svg>
-      </span>
-      <h2 className="reef-rise mt-4 text-[22px] font-black leading-tight tracking-tight" style={{ animationDelay: "180ms" }}>
-        {title}
-      </h2>
-      {detail ? (
-        <p className="reef-rise mt-1 text-sm text-ink-soft" style={{ animationDelay: "240ms" }}>
-          {detail}
-        </p>
-      ) : null}
-      <div className="reef-rise mt-6 space-y-2" style={{ animationDelay: "320ms" }}>
-        <Button
-          size="lg"
-          className="w-full"
-          onClick={() => {
-            if (inSheet) return inSheet(justNow);
-            noteJustNow(justNow);
-            router.push(`/wallet${window.location.search}`);
-          }}
-        >
-          Done
-        </Button>
-        <div className="flex items-center justify-center gap-5 pt-1 text-sm font-semibold">
-          {again && onAgain ? (
-            <button type="button" className="underline-offset-4 hover:underline" onClick={onAgain}>
-              {again}
-            </button>
-          ) : null}
-          <a href={receiptUrl} target="_blank" rel="noreferrer" className="text-accent underline-offset-4 hover:underline">
-            View receipt
-          </a>
-        </div>
-      </div>
-    </Card>
+    <Job
+      tone={tone}
+      title={title}
+      quiet
+      step="done"
+      top={
+        <>
+          <div className="my-auto py-6">
+            <BigTick />
+            <p aria-hidden className="mt-6 text-[34px] font-black leading-none tracking-[-0.04em] md:text-[48px]">
+              {word}
+            </p>
+            <Big {...amount} max={210} className="mt-1" />
+            {detail ? <p className="mt-4 text-[17px] font-medium leading-snug">{detail}</p> : null}
+          </div>
+          <div className="space-y-3 md:max-w-[460px]">
+            <Button size="lg" className="w-full" onClick={done}>
+              Done
+            </Button>
+            <div className="flex gap-3">
+              {again && onAgain ? (
+                <Button size="lg" variant="outline" className="flex-1 px-3" onClick={onAgain}>
+                  {again}
+                </Button>
+              ) : null}
+              <a href={receiptUrl} target="_blank" rel="noreferrer" className="inline-flex h-14 flex-1 items-center justify-center rounded-full bg-black/10 px-3 text-base font-bold transition-transform active:scale-[0.97]">
+                View receipt
+              </a>
+            </div>
+          </div>
+        </>
+      }
+    />
   );
 }

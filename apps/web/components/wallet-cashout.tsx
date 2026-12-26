@@ -4,12 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { cashout, wallet } from "@umbra/core";
 import { activeOrder, CashoutApiError, CashoutLockedError, formatNgn, useCashoutApi, type CashoutInfo } from "@/lib/cashout";
+import { TONE } from "@/lib/tones";
 import { sendErrorMessage, useWalletSend, type PreparedSend } from "@/lib/wallet";
 import { toast } from "./toaster";
-import { BankPicker } from "./bank-picker";
+import { BankBadge, BankPicker } from "./bank-picker";
 import { CashoutReceipt } from "./cashout-receipt";
+import { CoinIcon } from "./coin-icon";
+import { Big, BigInput, BigTick, Choice, Fact, GLYPH, Glyph, Job, JobEnd, JobStuck, Name, Notice, Pill, Wrong } from "./job";
 import { Bone } from "./skeleton";
-import { Badge, Button, Card, Input, Spinner } from "./ui";
+import { Button, Input, Spinner } from "./ui";
 
 type LiveInfo = Extract<CashoutInfo, { available: true }>;
 type Order = cashout.CashoutOrderView;
@@ -28,13 +31,11 @@ const POLL_MS = 5_000;
 const errorText = (e: unknown) => (e instanceof CashoutApiError ? e.message : sendErrorMessage(e));
 const dollars = (cents: bigint) => `$${cashout.fromHundredths(cents)}`;
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-start justify-between gap-4 py-2.5">
-      <span className="shrink-0 text-sm text-ink-soft">{label}</span>
-      <span className="min-w-0 text-right text-sm font-semibold text-ink">{children}</span>
-    </div>
-  );
+/** Naira split for `Big`: the kobo small. */
+function bigNaira(amount: string): { text: string; small: string } {
+  const text = formatNgn(amount);
+  const dot = text.lastIndexOf(".");
+  return { text: text.slice(0, dot), small: text.slice(dot) };
 }
 
 function clock(ms: number): string {
@@ -165,10 +166,9 @@ export function WalletCashout({
   const selected = sellable.find((b) => b.coin.symbol === symbol) ?? sellable[0];
   if (!selected) {
     return (
-      <Card className="p-5">
-        <h2 className="text-lg font-bold">Cash out</h2>
-        <p className="mt-1 text-sm text-ink-soft">You need USDC or USDSUI in this wallet to cash out to naira.</p>
-      </Card>
+      <JobStuck tone="cashout" title="Cash out">
+        You need USDC or USDSUI in this wallet to cash out to naira.
+      </JobStuck>
     );
   }
   const coin = selected.coin;
@@ -203,7 +203,8 @@ export function WalletCashout({
 
   // Both sides of the amount are shown; whichever was typed last is the one the order is made from.
   const sendValue = kind === "stable" ? amount : cents !== null ? cashout.fromHundredths(cents) : "";
-  const getValue = kind === "ngn" ? amount : kobo !== null ? cashout.fromHundredths(kobo) : "";
+  // Worked out rather than typed, so it can have its commas; typing over it takes them back out.
+  const getValue = kind === "ngn" ? amount : kobo !== null ? formatNgn(cashout.fromHundredths(kobo)).slice(1) : "";
   // What still stands in the way of Continue, in the order a person would fix it.
   const todo =
     typed === null || typed <= 0n
@@ -328,13 +329,20 @@ export function WalletCashout({
     pendingOrderId.current = null;
   }
 
-  const rehearsal = info.mode === "mock" ? (
-    <p className="mt-3 rounded-2xl border border-[color:var(--glass-border)] bg-surface-muted px-3 py-2 text-[13px] font-medium text-ink-soft">
-      {config.network === "mainnet"
-        ? "Rehearsal mode: no bank is paid and no naira moves. The dollars you send are real and go to ReeF's test address."
-        : "Rehearsal mode: no bank is paid and no naira moves. Test money only."}
-    </p>
-  ) : null;
+  /** Drops an order nothing was sent for. It simply runs out on its own. */
+  function cancel() {
+    activeOrder.set(address, null);
+    startOver();
+  }
+
+  const rehearsal =
+    info.mode === "mock" ? (
+      <Notice>
+        {config.network === "mainnet"
+          ? "Rehearsal mode: no bank is paid and no naira moves. The dollars you send are real and go to ReeF's test address."
+          : "Rehearsal mode: no bank is paid and no naira moves. Test money only."}
+      </Notice>
+    ) : null;
 
   // ---- status ----------------------------------------------------------------
   if (step.name === "status") {
@@ -342,29 +350,43 @@ export function WalletCashout({
     const s = STATUS_TEXT[o.status];
     const done = cashout.isTerminal(o.status);
     return (
-      <div>
-        <h2 className="sr-only">{s.title}</h2>
-        {rehearsal}
-        <CashoutReceipt key={o.id} order={o} network={config.network} />
-        {o.status === "failed" ? <p className="mt-3 text-center text-sm text-ink-soft">{s.body}</p> : null}
-        {done ? (
-          <div className="mt-3 flex justify-center">
-            <Button variant="outline" onClick={startOver}>
-              Done
-            </Button>
+      <Job
+        tone="cashout"
+        title="Cash out"
+        step={`status-${o.id}`}
+        top={
+          <div className="my-auto grid gap-5 @3xl:gap-6 @3xl:grid-cols-[minmax(0,1fr)_390px] @3xl:items-center @3xl:gap-12">
+            <div aria-live="polite">
+              <div className="flex items-center gap-4 @3xl:block">
+                {o.status === "paid" ? <BigTick className="h-16 w-16 @3xl:mb-6 @3xl:h-[168px] @3xl:w-[168px]" /> : null}
+                <h2 className="text-[44px] font-black leading-[0.96] tracking-[-0.045em] [text-wrap:balance] @3xl:text-[84px]">{s.title}</h2>
+              </div>
+              {o.status === "failed" ? <p className="mt-3 text-[17px] font-medium leading-snug">{s.body}</p> : null}
+              {!done ? <p className="mt-3 text-[17px] font-medium leading-snug">You can close this page. Come back to Cash out to see where it is.</p> : null}
+              {!done && paused ? (
+                <div className="mt-5 rounded-[22px] bg-black/10 p-4">
+                  <p className="text-[16px] font-bold leading-snug">Confirm it&apos;s you to keep following this cash-out.</p>
+                  <Button className="mt-3" disabled={busy !== null} onClick={() => open(o.id, "resume")}>
+                    {busy === "resume" ? <Spinner className="border-on-ink" /> : null} Check again
+                  </Button>
+                </div>
+              ) : null}
+              {!done && error ? <p className="mt-3 text-[15px] font-bold text-danger">{error}</p> : null}
+              {rehearsal ? <div className="mt-5">{rehearsal}</div> : null}
+            </div>
+            <div>
+              <CashoutReceipt key={o.id} order={o} network={config.network} />
+              {done ? (
+                <div className="mx-auto mt-3 w-full max-w-[390px]">
+                  <Button size="lg" variant="outline" className="w-full" onClick={startOver}>
+                    Done
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           </div>
-        ) : null}
-        {!done && paused ? (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[color:var(--glass-border)] px-3 py-2.5">
-            <p className="text-sm font-medium">Confirm it&apos;s you to keep following this cash-out.</p>
-            <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => open(o.id, "resume")}>
-              {busy === "resume" ? <Spinner /> : null} Check again
-            </Button>
-          </div>
-        ) : null}
-        {!done && error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
-        {!done ? <p className="mt-3 text-center text-xs text-ink-faint">You can close this page. Come back to Cash out to see where it is.</p> : null}
-      </div>
+        }
+      />
     );
   }
 
@@ -373,267 +395,259 @@ export function WalletCashout({
     const o = step.order;
     const left = o.expiresAtMs - nowMs;
     const tooLate = left <= SAFETY_MARGIN_MS;
+    const share = Math.max(0, Math.min(1, left / Math.max(1, o.expiresAtMs - o.createdAtMs)));
+    const bank = cashout.BANKS.find((b) => b.code === bankCode);
     return (
-      <Card className="p-5">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-bold">Check and cash out</h2>
-          <Badge className={tooLate ? "text-danger" : ""}>{tooLate ? "Time is up" : `Rate held for ${clock(left)}`}</Badge>
-        </div>
-        {rehearsal}
-        <div className="mt-3 divide-y divide-[color:var(--glass-border)]">
-          <Row label="You send">{amountOf(BigInt(o.amountStable))}</Row>
-          <Row label="Bank receives">{formatNgn(o.amountNgn)}</Row>
-          <Row label="Rate">{formatNgn(Number(o.rate).toFixed(2))} per $1</Row>
-          <Row label="To">
-            {o.accountName}
-            <span className="block text-xs font-medium text-ink-faint">
+      <Job
+        tone="cashout"
+        title="Check and cash out"
+        step="review"
+        onBack={busy !== null ? undefined : cancel}
+        top={
+          <>
+            <p className="text-[17px] font-bold">Bank receives</p>
+            <Big {...bigNaira(o.amountNgn)} max={190} className="mt-1" />
+            <p className="mt-3 flex items-center gap-2 text-[17px] font-bold">
+              <CoinIcon symbol={coin.symbol} size={26} /> You send {amountOf(BigInt(o.amountStable))}
+            </p>
+            {/* the time that is left, running out */}
+            <div className={`relative mt-6 h-12 overflow-hidden rounded-full ${tooLate ? "bg-[#86150b] text-[#f6f5f1]" : "bg-black/10"}`}>
+              {tooLate ? null : <span aria-hidden className="absolute inset-y-0 left-0 bg-black/15 transition-[width] duration-1000 ease-linear motion-reduce:transition-none" style={{ width: `${(share * 100).toFixed(1)}%` }} />}
+              <span className="relative flex h-full items-center px-5 text-[16px] font-black">{tooLate ? "Time is up" : `Rate held for ${clock(left)}`}</span>
+            </div>
+          </>
+        }
+      >
+        <Name>To</Name>
+        <div className="flex items-center gap-4 rounded-[22px] bg-[color:var(--field)] p-4">
+          {bank ? <BankBadge bank={bank} size={56} /> : null}
+          <div className="min-w-0">
+            <p className="break-words text-[22px] font-black leading-[1.08] tracking-[-0.03em]">{o.accountName}</p>
+            <p className="mt-1 text-[15px] font-medium text-ink-soft">
               {o.bankName} {o.accountNumberMasked}
-            </span>
-          </Row>
-          <Row label="Network fee">None</Row>
+            </p>
+          </div>
         </div>
-        <p className="mt-3 text-[13px] leading-relaxed text-ink-soft">
+        <dl className="mt-3">
+          <Fact label="Rate">{formatNgn(Number(o.rate).toFixed(2))} per $1</Fact>
+          <Fact label="Network fee">None</Fact>
+        </dl>
+        <p className={`text-[15px] leading-snug ${tooLate ? "font-bold text-danger" : "text-ink-soft"}`}>
           {tooLate
             ? "There isn't enough time left to send safely. Start again to get a fresh rate; nothing has been sent."
             : "Check the account name. Once the dollars are sent this can't be undone."}
         </p>
-        {viewOnly ? <p className="mt-3 text-sm font-medium text-ink-soft">Preview only: sign in on the live site to cash out.</p> : null}
-        {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
-        <div className="mt-5 flex flex-wrap gap-3">
-          <Button variant="accent" disabled={busy !== null || blocked || tooLate} onClick={() => sendDollars(o, step.prepared)}>
-            {busy === "send" ? <Spinner className="border-on-accent" /> : null}
+        <JobEnd>
+          {rehearsal}
+          {viewOnly ? <p className="text-[15px] font-bold">Preview only: sign in on the live site to cash out.</p> : null}
+          {error ? <Wrong>{error}</Wrong> : null}
+          <Button size="lg" className="w-full" disabled={busy !== null || blocked || tooLate} onClick={() => sendDollars(o, step.prepared)}>
+            {busy === "send" ? <Spinner className="border-on-ink" /> : null}
             {busy === "send" ? "Sending…" : error && step.prepared ? "Try again" : `Send ${amountOf(BigInt(o.amountStable))}`}
           </Button>
-          <Button
-            variant="outline"
-            disabled={busy !== null}
-            onClick={() => {
-              // Nothing was sent; the unused order simply runs out on its own.
-              activeOrder.set(address, null);
-              startOver();
-            }}
-          >
+          <Button size="lg" variant="outline" className="w-full" disabled={busy !== null} onClick={cancel}>
             {tooLate ? "Start again" : "Cancel"}
           </Button>
-        </div>
-      </Card>
+        </JobEnd>
+      </Job>
     );
   }
 
   // ---- form ------------------------------------------------------------------
-  const field = "min-w-0 flex-1 bg-transparent text-right font-mono text-[17px] font-semibold text-ink placeholder:text-ink-faint focus:outline-none";
+  const useAll = () => {
+    setKind("stable");
+    setAmount(cashout.fromHundredths(haveCents < maxCents ? haveCents : maxCents));
+    changed();
+  };
   return (
-    <Card className="p-5">
-      <h2 className="text-lg font-bold">Cash out to your bank</h2>
-      <p className="mt-1 text-sm text-ink-soft">Turn the dollars in this wallet into naira in a Nigerian bank account.</p>
-      {rehearsal}
-
-      {resumable ? (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[color:var(--glass-border)] px-3 py-2.5">
-          <p className="text-sm font-medium">You have a cash-out in progress.</p>
-          <Button size="sm" variant="outline" disabled={busy !== null || blocked} onClick={() => open(resumable, "resume")}>
-            {busy === "resume" ? <Spinner /> : null} See where it is
-          </Button>
-        </div>
-      ) : null}
-
-      {selected.total === 0n ? (
-        <div className="mt-4 rounded-2xl border border-[color:var(--glass-border)] bg-surface-muted px-4 py-3">
-          <p className="text-sm font-semibold">You have no {coin.symbol} to cash out yet.</p>
-          <p className="mt-0.5 text-[13px] leading-relaxed text-ink-soft">
-            {onSwap ? "Swap some of your SUI for USDC first, or get paid in dollars." : "Get paid in USDC or USDSUI first."} You can still check your bank
-            details below.
-          </p>
-          {onSwap ? (
-            <Button size="sm" variant="outline" className="mt-2.5" onClick={onSwap}>
-              Swap SUI to USDC
-            </Button>
+    <Job
+      tone="cashout"
+      title="Cash out to your bank"
+      step="form"
+      top={
+        <>
+          <div className="flex min-h-11 items-center justify-between gap-3">
+            <p className="text-[17px] font-bold">You send</p>
+            {sellable.length > 1 ? (
+              <Choice
+                label="Coin to cash out"
+                value={coin.symbol}
+                options={sellable.map((b) => ({
+                  value: b.coin.symbol,
+                  show: (
+                    <>
+                      <span className="-ml-2">
+                        <CoinIcon symbol={b.coin.symbol} size={26} />
+                      </span>
+                      {b.coin.symbol}
+                    </>
+                  ),
+                }))}
+                onChange={(v) => {
+                  setSymbol(v);
+                  changed();
+                }}
+              />
+            ) : (
+              <span className="flex items-center gap-2 text-[15px] font-bold">
+                <CoinIcon symbol={coin.symbol} size={26} /> {coin.symbol}
+              </span>
+            )}
+          </div>
+          <BigInput
+            label={`${coin.symbol} to send`}
+            prefix="$"
+            max={170}
+            value={sendValue}
+            onValue={(v) => {
+              setKind("stable");
+              setAmount(v);
+              changed();
+            }}
+          />
+          <Pill disabled={haveCents <= 0n} onClick={useAll} className="mt-3 px-4">
+            Use all {amountOf(selected.total)}
+          </Pill>
+          <p className="mt-6 text-[17px] font-bold">You get</p>
+          <BigInput
+            label="Naira to receive"
+            first={false}
+            prefix="₦"
+            max={170}
+            value={getValue}
+            onValue={(v) => {
+              setKind("ngn");
+              setAmount(v);
+              changed();
+            }}
+          />
+          <p className="mt-3 text-[15px] font-bold leading-snug">{info.rate ? `${formatNgn(info.rate.toFixed(2))} per $1 today. The exact rate is set on the next step.` : "Today's rate isn't available right now."}</p>
+        </>
+      }
+    >
+      {rehearsal || resumable || selected.total === 0n ? (
+        <div className="mb-6 space-y-3">
+          {rehearsal}
+          {resumable ? (
+            <div className="on-tint flex flex-wrap items-center justify-between gap-3 rounded-[22px] p-4" style={{ background: TONE.cashout }}>
+              <p className="text-[16px] font-black tracking-[-0.015em]">You have a cash-out in progress.</p>
+              <Button disabled={busy !== null || blocked} onClick={() => open(resumable, "resume")}>
+                {busy === "resume" ? <Spinner className="border-on-ink" /> : null} See where it is
+              </Button>
+            </div>
+          ) : null}
+          {selected.total === 0n ? (
+            <div className="on-tint rounded-[22px] p-4" style={{ background: TONE.swap }}>
+              <p className="text-[18px] font-black tracking-[-0.02em]">You have no {coin.symbol} to cash out yet.</p>
+              <p className="mt-1 text-[15px] font-medium leading-snug">
+                {onSwap ? "Swap some of your SUI for USDC first, or get paid in dollars." : "Get paid in USDC or USDSUI first."} You can still check your bank details below.
+              </p>
+              {onSwap ? (
+                <Button className="mt-3" onClick={onSwap}>
+                  Swap SUI to USDC
+                </Button>
+              ) : null}
+            </div>
           ) : null}
         </div>
       ) : null}
 
-      {/* ---- how much ---- */}
-      <div className="mt-5 flex items-center justify-between gap-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint">Amount</p>
-        {sellable.length > 1 ? (
-          <div className="flex gap-1.5" role="radiogroup" aria-label="Coin to cash out">
-            {sellable.map((b) => {
-              const on = b.coin.symbol === coin.symbol;
-              return (
-                <button
-                  key={b.coin.symbol}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => {
-                    setSymbol(b.coin.symbol);
-                    changed();
-                  }}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                    on ? "bg-ink text-on-ink" : "border border-[color:var(--glass-border)] text-ink-soft hover:text-ink"
-                  }`}
-                >
-                  {b.coin.symbol}
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
-      </div>
-
-      <div className="mt-2 overflow-hidden rounded-2xl border border-[color:var(--glass-border)] bg-surface-glass backdrop-blur-xl">
-        <label className="flex items-center gap-3 px-4 py-3.5">
-          <span className="w-[4.5rem] shrink-0 text-sm text-ink-soft">You send</span>
-          <input
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="0.00"
-            aria-label={`${coin.symbol} to send`}
-            value={sendValue}
-            onChange={(e) => {
-              setKind("stable");
-              setAmount(e.target.value);
-              changed();
-            }}
-            className={field}
-          />
-          <span className="w-14 shrink-0 text-sm font-semibold">{coin.symbol}</span>
-        </label>
-        <label className="flex items-center gap-3 border-t border-[color:var(--glass-border)] px-4 py-3.5">
-          <span className="w-[4.5rem] shrink-0 text-sm text-ink-soft">You get</span>
-          <input
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="0.00"
-            aria-label="Naira to receive"
-            value={getValue}
-            onChange={(e) => {
-              setKind("ngn");
-              setAmount(e.target.value);
-              changed();
-            }}
-            className={field}
-          />
-          <span className="w-14 shrink-0 text-sm font-semibold">NGN</span>
-        </label>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[13px] text-ink-soft">
-        <span>{info.rate ? `${formatNgn(info.rate.toFixed(2))} per $1 today. The exact rate is set on the next step.` : "Today's rate isn't available right now."}</span>
-        <button
-          type="button"
-          disabled={haveCents <= 0n}
-          onClick={() => {
-            setKind("stable");
-            setAmount(cashout.fromHundredths(haveCents < maxCents ? haveCents : maxCents));
-            changed();
-          }}
-          className="font-semibold text-accent hover:underline disabled:text-ink-faint disabled:no-underline"
-        >
-          Use all {amountOf(selected.total)}
-        </button>
-      </div>
-
       {/* ---- where to ---- */}
-      <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-ink-faint">Pay to</p>
-      <div className="mt-2 grid gap-3">
-        <BankPicker
-          value={bankCode}
-          onChange={(code) => {
-            setBankCode(code);
-            setAccount(null);
-            changed();
-          }}
-        />
-        <Input
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={10}
-          aria-label="Account number"
-          placeholder="Account number (10 digits)"
-          value={accountNumber}
-          onChange={(e) => {
-            setAccountNumber(e.target.value.replace(/\D/g, "").slice(0, 10));
-            setAccount(null);
-            changed();
-          }}
-          className="font-mono"
-        />
-      </div>
+      <Name>Pay to</Name>
+      <BankPicker
+        value={bankCode}
+        onChange={(code) => {
+          setBankCode(code);
+          setAccount(null);
+          changed();
+        }}
+      />
+      <Input
+        inputMode="numeric"
+        autoComplete="off"
+        maxLength={10}
+        aria-label="Account number"
+        placeholder="Account number (10 digits)"
+        value={accountNumber}
+        onChange={(e) => {
+          setAccountNumber(e.target.value.replace(/\D/g, "").slice(0, 10));
+          setAccount(null);
+          changed();
+        }}
+        className={`mt-2 ${accountNumber ? "font-mono text-[22px] font-bold tracking-[0.12em]" : ""}`}
+      />
 
-      <div className="mt-2.5" aria-live="polite">
+      <div className="mt-3" aria-live="polite">
         {accountMatches ? (
-          <div className="flex items-center gap-3 rounded-2xl bg-[color:color-mix(in_srgb,#16c784_14%,transparent)] px-3.5 py-2.5">
-            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#16c784] text-white">
-              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20 6 9 17l-5-5" />
-              </svg>
+          <div className="on-tint flex items-center gap-3.5 rounded-[22px] p-4" style={{ background: TONE.safe }}>
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#15151a] text-[#a5e6b2]">
+              <Glyph d={GLYPH.check} width={3.2} />
             </span>
             <span className="min-w-0">
-              <span className="block truncate text-sm font-bold">{account!.accountName}</span>
-              <span className="block text-xs text-ink-soft">
+              <span className="block break-words text-[20px] font-black leading-[1.1] tracking-[-0.025em]">{account!.accountName}</span>
+              <span className="mt-0.5 block text-[14px] font-medium">
                 {account!.bankName} {cashout.maskAccountNumber(accountNumber)}
               </span>
             </span>
           </div>
         ) : checking ? (
-          <div role="status" aria-label="Checking the account" className="space-y-2">
-            <Bone className="h-3.5 w-3/5" />
-            <Bone className="h-2.5 w-1/3" />
+          <div role="status" aria-label="Checking the account" className="flex items-center gap-3.5 rounded-[22px] bg-[color:var(--field)] p-4">
+            <Bone className="h-11 w-11 shrink-0 rounded-full" />
+            <span className="flex-1 space-y-2">
+              <Bone className="h-4 w-3/5" />
+              <Bone className="h-3 w-1/3" />
+            </span>
           </div>
         ) : accountError ? (
-          <p className="text-sm text-danger">
+          <p className="text-[15px] font-bold text-danger">
             {accountError}{" "}
-            <button type="button" className="font-semibold underline" onClick={() => setLookupAgain((n) => n + 1)}>
+            <button type="button" className="underline underline-offset-2" onClick={() => setLookupAgain((n) => n + 1)}>
               Try again
             </button>
           </p>
         ) : (
-          <p className="text-[13px] text-ink-faint">Choose the bank and enter the account number. The name on the account shows here to confirm it.</p>
+          <p className="text-[15px] leading-snug text-ink-soft">Choose the bank and enter the account number. The name on the account shows here to confirm it.</p>
         )}
       </div>
 
-      {viewOnly ? <p className="mt-4 text-sm font-medium text-ink-soft">Preview only: sign in on the live site to cash out.</p> : null}
-      {todo && !error ? <p className="mt-4 text-[13px] font-medium text-ink-soft">{todo}</p> : null}
-      {error ? <p className="mt-4 text-sm text-danger">{error}</p> : null}
-
-      <Button className="mt-4 w-full sm:w-auto" disabled={busy !== null || blocked || typed === null || typed <= 0n || todo !== null} onClick={create}>
-        {busy === "create" ? <Spinner className="border-on-ink" /> : null}
-        {busy === "create" ? "Getting your rate…" : "Continue"}
-      </Button>
-      <p className="mt-2 text-xs leading-relaxed text-ink-faint">
-        Next you confirm it&apos;s you, then see the exact rate. Nothing is sent until you approve it there.
-      </p>
-
-      <div className="mt-4 border-t border-[color:var(--glass-border)] pt-3">
-        <button type="button" disabled={busy !== null || blocked} onClick={loadRecent} className="text-sm font-medium text-ink-soft hover:underline disabled:opacity-50">
+      <JobEnd>
+        {viewOnly ? <p className="text-[15px] font-bold">Preview only: sign in on the live site to cash out.</p> : null}
+        {todo && !error ? <p className="text-[16px] font-bold leading-snug">{todo}</p> : null}
+        {error ? <Wrong>{error}</Wrong> : null}
+        <Button size="lg" className="w-full" disabled={busy !== null || blocked || typed === null || typed <= 0n || todo !== null} onClick={create}>
+          {busy === "create" ? <Spinner className="border-on-ink" /> : null}
+          {busy === "create" ? "Getting your rate…" : "Continue"}
+        </Button>
+        <p className="text-[14px] leading-snug text-ink-soft">Next you confirm it&apos;s you, then see the exact rate. Nothing is sent until you approve it there.</p>
+        <button type="button" disabled={busy !== null || blocked} onClick={loadRecent} className="flex h-11 items-center text-[15px] font-bold underline underline-offset-4 disabled:opacity-50">
           {busy === "list" ? "Loading…" : recent ? "Refresh recent cash-outs" : "See recent cash-outs"}
         </button>
         {recent ? (
-          <div className="mt-2">
-            {recent.length === 0 ? (
-              <p className="text-sm text-ink-faint">No cash-outs yet.</p>
-            ) : (
-              recent.slice(0, 8).map((o) => (
+          recent.length === 0 ? (
+            <p className="text-[15px] text-ink-soft">No cash-outs yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {recent.slice(0, 8).map((o) => (
                 <button
                   key={o.id}
                   type="button"
                   disabled={busy !== null}
                   onClick={() => setStep({ name: "status", order: o })}
-                  className="flex w-full items-center justify-between gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-muted"
+                  className="flex w-full items-center justify-between gap-3 rounded-[20px] bg-[color:var(--field)] px-4 py-3 text-left transition-transform active:scale-[0.985]"
                 >
                   <span className="min-w-0">
-                    <span className="block text-sm font-semibold">{formatNgn(o.amountNgn)}</span>
-                    <span className="block truncate text-xs text-ink-faint">
+                    <span className="block text-[18px] font-black tracking-[-0.02em]">{formatNgn(o.amountNgn)}</span>
+                    <span className="block truncate text-[14px] text-ink-soft">
                       {o.bankName} {o.accountNumberMasked} · {new Date(o.createdAtMs).toLocaleDateString()}
                     </span>
                   </span>
-                  <span className="shrink-0 text-xs font-semibold text-ink-soft">{STATUS_TEXT[o.status].title}</span>
+                  <span className="max-w-[42%] shrink-0 text-right text-[14px] font-bold leading-tight">{STATUS_TEXT[o.status].title}</span>
                 </button>
-              ))
-            )}
-          </div>
+              ))}
+            </div>
+          )
         ) : null}
-      </div>
-    </Card>
+      </JobEnd>
+    </Job>
   );
 }

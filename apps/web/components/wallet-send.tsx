@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { wallet } from "@umbra/core";
 import { sendErrorMessage, useWalletSend, walletClient, type PreparedSend } from "@/lib/wallet";
+import { CoinIcon } from "./coin-icon";
+import { Big, BigInput, Choice, Fact, GLYPH, Glyph, Job, JobEnd, Name, Pill, ToneLink, Wrong, bigCoin } from "./job";
 import { WalletDone } from "./wallet-done";
 import { Bone } from "./skeleton";
-import { Button, Card, Input, Spinner } from "./ui";
+import { Button, Input, Spinner } from "./ui";
 
 const QrScanner = dynamic(() => import("./qr-scanner").then((m) => m.QrScanner), { ssr: false });
 
@@ -19,12 +20,17 @@ type Step = { name: "form" } | { name: "review"; prepared: PreparedSend } | { na
 
 const amountText = (coin: wallet.WalletCoin, value: bigint) => `${wallet.formatAmount(value, coin.decimals, coin.decimals)} ${coin.symbol}`;
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+/** What reading the address found, under the field. */
+function Found({ good, bad, children }: { good?: boolean; bad?: boolean; children: ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-4 py-2.5">
-      <span className="shrink-0 text-sm text-ink-soft">{label}</span>
-      <span className="min-w-0 text-right text-sm font-semibold text-ink">{children}</span>
-    </div>
+    <p aria-live="polite" className={`mt-2.5 flex items-start gap-2 text-[15px] leading-snug ${bad ? "font-bold text-danger" : good ? "font-medium text-ink" : "text-ink-soft"}`}>
+      {good ? (
+        <span className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#16c784] text-[#04240f]">
+          <Glyph d={GLYPH.check} className="h-3 w-3" width={4} />
+        </span>
+      ) : null}
+      <span className="min-w-0 flex-1">{children}</span>
+    </p>
   );
 }
 
@@ -159,13 +165,26 @@ export function WalletSend({
       : [];
   if (max > 0n) quick.push({ label: "Max", value: max });
 
+  const unitText = bigCoin(coin.stable, coin.symbol, "0");
+
   if (step.name === "done") {
-    const sent = amountText(step.prepared.coin, step.prepared.amount);
-    const who = toName ?? `${step.prepared.recipient.slice(0, 6)}…${step.prepared.recipient.slice(-4)}`;
+    const p = step.prepared;
+    const sent = amountText(p.coin, p.amount);
+    const who = toName ?? `${p.recipient.slice(0, 6)}…${p.recipient.slice(-4)}`;
     return (
       <WalletDone
+        tone="send"
+        word="Sent"
+        amount={bigCoin(p.coin.stable, p.coin.symbol, wallet.formatAmount(p.amount, p.coin.decimals, p.coin.decimals))}
         title={`Sent ${sent}`}
-        detail={<span className="font-mono text-xs">to {toName ? `${toName} (` : ""}{step.prepared.recipient.slice(0, 10)}…{step.prepared.recipient.slice(-6)}{toName ? ")" : ""}</span>}
+        detail={
+          <>
+            to {toName ? <b className="font-black">{toName} </b> : null}
+            <span className="font-mono text-[14px]">
+              {p.recipient.slice(0, 10)}…{p.recipient.slice(-6)}
+            </span>
+          </>
+        }
         justNow={`Sent ${sent} to ${who} just now`}
         receiptUrl={wallet.explorerTxUrl(config.network, step.digest)}
         again="Send again"
@@ -176,131 +195,120 @@ export function WalletSend({
 
   if (step.name === "review") {
     const p = step.prepared;
+    const back = () => {
+      setError(null);
+      setStep({ name: "form" });
+    };
     return (
-      <Card className="p-5">
-        <h2 className="text-lg font-bold">Check and send</h2>
-        <div className="mt-3 divide-y divide-[color:var(--glass-border)]">
-          <Row label="You send">{amountText(p.coin, p.amount)}</Row>
-          <Row label="To">
-            {toName ? <span className="block text-[15px] font-bold">{toName}</span> : null}
-            <code className="break-all font-mono text-[12.5px] font-medium leading-relaxed">{p.recipient}</code>
-            {toName ? <span className="mt-1 block text-xs text-ink-faint">The address this name points to right now. Check it is who you mean.</span> : null}
-          </Row>
-          {/* A paid transfer can still net out to zero: merging many small coins refunds more storage than the fee costs. */}
-          <Row label="Network fee">{p.fee === 0n ? "None" : `${wallet.formatAmount(p.fee, 9, 6)} SUI`}</Row>
+      <Job
+        tone="send"
+        title="Check and send"
+        step="review"
+        onBack={busy ? undefined : back}
+        top={
+          <>
+            <p className="text-[17px] font-bold">You send</p>
+            <Big {...bigCoin(p.coin.stable, p.coin.symbol, wallet.formatAmount(p.amount, p.coin.decimals, p.coin.decimals))} max={190} className="mt-1" />
+            <p className="mt-3 flex items-center gap-2 text-[17px] font-bold">
+              <CoinIcon symbol={p.coin.symbol} size={26} /> {amountText(p.coin, p.amount)}
+            </p>
+          </>
+        }
+      >
+        <Name>To</Name>
+        <div className="rounded-[22px] bg-[color:var(--field)] p-4">
+          {toName ? <p className="mb-1 break-all text-[26px] font-black leading-tight tracking-[-0.03em]">{toName}</p> : null}
+          <code className="block break-all font-mono text-[14px] font-medium leading-relaxed">{p.recipient}</code>
+          {toName ? <p className="mt-2 text-[14px] leading-snug text-ink-soft">The address this name points to right now. Check it is who you mean.</p> : null}
         </div>
-        <p className="mt-3 text-[13px] leading-relaxed text-ink-soft">
+        {/* A paid transfer can still net out to zero: merging many small coins refunds more storage than the fee costs. */}
+        <dl className="mt-3">
+          <Fact label="Network fee">{p.fee === 0n ? "None" : `${wallet.formatAmount(p.fee, 9, 6)} SUI`}</Fact>
+        </dl>
+        <p className="text-[15px] leading-snug text-ink-soft">
           Transfers can&apos;t be undone, so check the address.
           {p.gasless && config.network === "mainnet" ? " Paying into an exchange for the first time? Send a small amount first." : ""}
         </p>
-        {viewOnly ? <p className="mt-3 text-sm font-medium text-ink-soft">Preview only: sign in on the live site to send.</p> : null}
-        {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
-        <div className="mt-5 flex flex-wrap gap-3">
-          <Button variant="accent" disabled={busy || viewOnly || !canSign} onClick={() => confirm(p)}>
-            {busy ? <Spinner className="border-on-accent" /> : null}
+        <JobEnd>
+          {viewOnly ? <p className="text-[15px] font-bold">Preview only: sign in on the live site to send.</p> : null}
+          {error ? <Wrong>{error}</Wrong> : null}
+          <Button size="lg" className="w-full" disabled={busy || viewOnly || !canSign} onClick={() => confirm(p)}>
+            {busy ? <Spinner className="border-on-ink" /> : null}
             {busy ? "Sending…" : `Send ${amountText(p.coin, p.amount)}`}
           </Button>
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={() => {
-              setError(null);
-              setStep({ name: "form" });
-            }}
-          >
+          <Button size="lg" variant="outline" className="w-full" disabled={busy} onClick={back}>
             Back
           </Button>
-        </div>
-      </Card>
+        </JobEnd>
+      </Job>
     );
   }
 
   return (
-    <Card className="p-5">
-      <h2 className="text-lg font-bold">Send</h2>
-
-      <div className="mt-4 flex flex-wrap gap-2" role="radiogroup" aria-label="Coin">
-        {balances.map((b) => {
-          const on = b.coin.symbol === coin.symbol;
-          return (
-            <button
-              key={b.coin.symbol}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => {
-                setSymbol(b.coin.symbol);
-                setError(null);
-              }}
-              className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
-                on ? "bg-ink text-on-ink" : "border border-[color:var(--glass-border)] text-ink-soft hover:text-ink"
-              }`}
-            >
-              {b.coin.symbol}
-            </button>
-          );
-        })}
-      </div>
-
-      <label className="mt-4 block">
-        <span className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-ink-faint">
-          <span>Amount</span>
-          <span className="normal-case tracking-normal">You have {amountText(coin, selected.total)}</span>
-        </span>
-        <div className="relative mt-1.5">
-          <Input
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="0.00"
+    <Job
+      tone="send"
+      title="Send"
+      step="form"
+      top={
+        <>
+          <BigInput
+            label={`Amount in ${coin.symbol}`}
+            prefix={coin.stable ? "$" : ""}
+            suffix={coin.stable ? "" : unitText.small.trim()}
+            max={190}
             value={amount}
-            onChange={(e) => {
-              setAmount(e.target.value);
+            onValue={(v) => {
+              setAmount(v);
               setError(null);
             }}
-            className="pr-20 font-mono"
           />
-          <button
-            type="button"
-            disabled={max <= 0n}
-            onClick={() => {
-              setAmount(wallet.formatUnits(max, coin.decimals));
+          <p className="mt-3 text-[15px] font-bold" aria-live="polite">
+            {typedAmount !== null && typedAmount > selected.total ? <span className="text-danger">You only have {amountText(coin, selected.total)}.</span> : <>You have {amountText(coin, selected.total)}</>}
+          </p>
+          {quick.length > 0 ? (
+            <div className="mt-4 flex gap-2">
+              {quick.map((q) => (
+                <Pill
+                  key={q.label}
+                  on={typedAmount === q.value}
+                  aria-pressed={typedAmount === q.value}
+                  className="min-w-0 flex-1"
+                  onClick={() => {
+                    setAmount(wallet.formatUnits(q.value, coin.decimals));
+                    setError(null);
+                  }}
+                >
+                  {q.label}
+                </Pill>
+              ))}
+            </div>
+          ) : null}
+          <Choice
+            label="Coin"
+            className="mt-2"
+            value={coin.symbol}
+            options={balances.map((b) => ({
+              value: b.coin.symbol,
+              show: (
+                <>
+                  <span className="-ml-2">
+                    <CoinIcon symbol={b.coin.symbol} size={26} />
+                  </span>
+                  {b.coin.symbol}
+                </>
+              ),
+            }))}
+            onChange={(v) => {
+              setSymbol(v);
               setError(null);
             }}
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full px-3 py-1 text-xs font-bold text-accent hover:bg-surface-muted disabled:opacity-40"
-          >
-            Max
-          </button>
-        </div>
-      </label>
-
-      {quick.length > 0 ? (
-        <div className="mt-2 flex flex-wrap gap-2">
-          {quick.map((q) => {
-            const on = typedAmount === q.value;
-            return (
-              <button
-                key={q.label}
-                type="button"
-                aria-pressed={on}
-                onClick={() => {
-                  setAmount(wallet.formatUnits(q.value, coin.decimals));
-                  setError(null);
-                }}
-                className={`rounded-full px-3.5 py-1.5 text-[13px] font-bold transition-[background-color,color,transform] active:scale-95 ${on ? "bg-ink text-on-ink" : "bg-surface-muted text-ink"}`}
-              >
-                {q.label}
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-      {typedAmount !== null && typedAmount > selected.total ? (
-        <p className="mt-2 text-[13px] text-danger">You only have {amountText(coin, selected.total)}.</p>
-      ) : null}
-
-      <label className="mt-4 block">
-        <span className="text-xs font-semibold uppercase tracking-wide text-ink-faint">To</span>
-        <span className="mt-1.5 flex gap-2">
+          />
+        </>
+      }
+    >
+      <label className="block">
+        <Name>To</Name>
+        <span className="flex gap-2">
           <Input
             autoComplete="off"
             autoCapitalize="off"
@@ -311,7 +319,7 @@ export function WalletSend({
               setRecipient(e.target.value);
               setError(null);
             }}
-            className="min-w-0 flex-1 font-mono text-[13px]"
+            className="min-w-0 flex-1"
           />
           <button
             type="button"
@@ -322,14 +330,9 @@ export function WalletSend({
               e.preventDefault();
               setScanning(true);
             }}
-            className="grid w-12 shrink-0 place-items-center rounded-2xl bg-ink text-on-ink"
+            className="grid h-14 w-14 shrink-0 place-items-center rounded-[20px] bg-ink text-on-ink transition-transform active:scale-95"
           >
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <rect x="3.5" y="3.5" width="6" height="6" rx="1" />
-              <rect x="14.5" y="3.5" width="6" height="6" rx="1" />
-              <rect x="3.5" y="14.5" width="6" height="6" rx="1" />
-              <path d="M14.5 14.5h2.5v2.5M20.5 14.5v0M14.5 20.5h0M20.5 17.5v3h-3" />
-            </svg>
+            <Glyph d={GLYPH.scan} className="h-6 w-6" width={2.2} />
           </button>
         </span>
       </label>
@@ -346,64 +349,45 @@ export function WalletSend({
         />
       ) : null}
       {hint ? (
-        <p aria-live="polite" className={`mt-2 flex items-start gap-2 text-[13px] ${hint.state === "problem" ? "text-danger" : hint.state === "ok" ? "text-ink" : "text-ink-faint"}`}>
-          {hint.state === "ok" ? (
-            <>
-              <svg className="mt-0.5 h-4 w-4 shrink-0 text-[#16c784]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M20 6 9 17l-5-5" />
-              </svg>
-              <span>{own ? "A valid Sui address. It is this wallet: you would be sending to yourself." : "A valid Sui address."}</span>
-            </>
-          ) : (
-            hint.text
-          )}
-        </p>
+        <Found good={hint.state === "ok"} bad={hint.state === "problem"}>
+          {hint.state === "ok" ? (own ? "A valid Sui address. It is this wallet: you would be sending to yourself." : "A valid Sui address.") : hint.text}
+        </Found>
       ) : null}
       {lookup ? (
-        <p aria-live="polite" className={`mt-2 flex items-start gap-2 text-[13px] ${lookup.state === "problem" ? "text-danger" : lookup.state === "found" ? "text-ink" : "text-ink-faint"}`}>
+        <Found good={lookup.state === "found"} bad={lookup.state === "problem"}>
           {lookup.state === "checking" ? (
             <span role="status" aria-label={`Looking up ${lookup.for}`} className="block w-full space-y-1.5 py-0.5">
-              <Bone className="h-3 w-4/5" />
+              <Bone className="h-3.5 w-4/5" />
             </span>
           ) : lookup.state === "found" ? (
             <>
-              <svg className="mt-0.5 h-4 w-4 shrink-0 text-[#16c784]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M20 6 9 17l-5-5" />
-              </svg>
-              <span>
-                <b className="font-bold">{lookup.for}</b> is a registered name. It points to{" "}
-                <span className="font-mono">
-                  {lookup.address.slice(0, 10)}…{lookup.address.slice(-6)}
-                </span>
+              <b className="font-black">{lookup.for}</b> is a registered name. It points to{" "}
+              <span className="whitespace-nowrap font-mono text-[14px]">
+                {lookup.address.slice(0, 10)}…{lookup.address.slice(-6)}
               </span>
             </>
           ) : (
             lookup.text
           )}
-        </p>
+        </Found>
       ) : null}
 
-      <Link href={`/wallet/link${viewOnly ? window.location.search : ""}`} className="mt-3 flex min-h-12 items-center gap-3 rounded-2xl bg-surface-muted px-3.5 py-2.5 transition-transform active:scale-[0.985]">
-        <svg className="h-5 w-5 shrink-0 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M10 13.5a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700l-1.200 1.200M14 10.500a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700l1.200-1.200" />
-        </svg>
-        <span className="min-w-0 flex-1 text-[13.5px] font-bold leading-snug">They have no wallet? Send a link instead</span>
-        <svg className="h-4 w-4 shrink-0 text-ink-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="m9 6 6 6-6 6" />
-        </svg>
-      </Link>
+      <div className="mt-4">
+        <ToneLink tone="link" icon="link" href={`/wallet/link${viewOnly ? window.location.search : ""}`}>
+          They have no wallet? Send a link instead
+        </ToneLink>
+      </div>
 
-      {coin.gasless ? (
-        <p className="mt-3 text-[13px] text-ink-soft">No network fee for {coin.symbol}. You don&apos;t need any SUI to send it.</p>
-      ) : (
-        <p className="mt-3 text-[13px] text-ink-soft">Sending {coin.symbol} costs a small network fee, paid from the same balance.</p>
-      )}
-      {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
-
-      <Button size="lg" className="mt-5 w-full transition-opacity duration-300" disabled={busy || !amountReady || !toReady} onClick={review}>
-        {busy ? <Spinner className="border-on-ink" /> : null}
-        {busy ? "Checking…" : amountReady ? `Review ${wallet.formatAmount(typedAmount!, coin.decimals, coin.stable ? 2 : 4)} ${coin.symbol}` : "Review"}
-      </Button>
-    </Card>
+      <JobEnd>
+        {error ? <Wrong>{error}</Wrong> : null}
+        <Button size="lg" className="w-full" disabled={busy || !amountReady || !toReady} onClick={review}>
+          {busy ? <Spinner className="border-on-ink" /> : null}
+          {busy ? "Checking…" : amountReady ? `Review ${wallet.formatAmount(typedAmount!, coin.decimals, coin.stable ? 2 : 4)} ${coin.symbol}` : "Review"}
+        </Button>
+        <p className="text-[15px] leading-snug text-ink-soft">
+          {coin.gasless ? <>No network fee for {coin.symbol}. You don&apos;t need any SUI to send it.</> : <>Sending {coin.symbol} costs a small network fee, paid from the same balance.</>}
+        </p>
+      </JobEnd>
+    </Job>
   );
 }
