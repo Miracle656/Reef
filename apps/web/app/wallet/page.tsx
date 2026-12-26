@@ -108,7 +108,7 @@ function HomeSkeleton() {
   );
 }
 
-const TITLE = "text-[28px] font-black leading-none tracking-[-0.045em]";
+const TITLE = "text-[28px] font-black leading-none tracking-[-0.03em]";
 
 export default function WalletPage() {
   // The signed-in account lives in the browser: render wallet state after mount.
@@ -209,7 +209,7 @@ export default function WalletPage() {
     return (
       <AppShell bare flush>
         <div className="md:p-5">
-          <Job tone="home" title="Wallet" top={<p className="mt-auto max-w-[680px] text-[44px] font-black leading-[0.98] tracking-[-0.045em] md:text-[72px]">The wallet isn&apos;t available here yet.</p>} />
+          <Job tone="home" title="Wallet" top={<p className="mt-auto max-w-[680px] text-[44px] font-black leading-[0.98] tracking-[-0.03em] md:text-[72px]">The wallet isn&apos;t available here yet.</p>} />
         </div>
       </AppShell>
     );
@@ -262,11 +262,11 @@ export default function WalletPage() {
             full
             top={
               <>
-                <p className="flex items-center gap-2.5 text-[24px] font-black tracking-[-0.045em]">
+                <p className="flex items-center gap-2.5 text-[24px] font-black tracking-[-0.03em]">
                   <ReefMark size={34} tone="current" /> ReeF
                 </p>
                 <div className="mt-auto pt-10">
-                  <p aria-hidden className="text-[clamp(64px,19vw,150px)] font-black leading-[0.86] tracking-[-0.055em]">
+                  <p aria-hidden className="text-[clamp(64px,19vw,150px)] font-black leading-[0.86] tracking-[-0.018em]">
                     Your
                     <br />
                     wallet
@@ -360,7 +360,7 @@ export default function WalletPage() {
             {shownTotal ? (
               <BigBalance key={address} text={shownTotal} from={before ?? undefined} hidden={hidden} />
             ) : balances.isError ? (
-              <p className="py-4 text-[38px] font-black leading-none tracking-[-0.045em] md:text-[56px]">Couldn&apos;t load your balance.</p>
+              <p className="py-4 text-[38px] font-black leading-none tracking-[-0.03em] md:text-[56px]">Couldn&apos;t load your balance.</p>
             ) : (
               <Bone className="my-3 h-[112px] w-[68%] rounded-[34px] @3xl:h-[200px]" />
             )}

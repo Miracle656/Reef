@@ -1,20 +1,36 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { payRequest, shop, wallet } from "@umbra/core";
 import { walletConfig } from "@/lib/config";
 import { ShopApiError, orderAction, useMyShop, useSales, useSaveShop, type ShopDraft } from "@/lib/shop";
+import { TONE } from "@/lib/tones";
 import { sendErrorMessage, useWalletOwner, useWalletSend, type PreparedSend } from "@/lib/wallet";
-import { AppShell } from "./app-shell";
-import { CopyButton } from "./copy-button";
-import { FormSkeleton } from "./skeleton";
-import { Button, Card, Input, Spinner } from "./ui";
+import { dayOf, timeOf, when } from "@/lib/when";
+import { CoinIcon } from "./coin-icon";
+import { CopyPill } from "./copy-button";
+import { Big, BigBalance, BigTick, Choice, Fact, Facts, Frame, GLYPH, Glyph, Job, JobEnd, JobPage, JobSkeleton, JobStuck, Name, Notice, Small, Tabs, ToneLink, Wrong, bigCoin } from "./job";
+import { ShareButtons } from "./share-buttons";
+import { Sheet } from "./sheet";
+import { Awning, Sign } from "./shopfront";
+import { Bone, RowsSkeleton } from "./skeleton";
+import { Button, Input, Spinner } from "./ui";
 
+const TITLE = "Shop";
+/** A sentence as large as a number. */
+const SAID = "font-black leading-[0.96] tracking-[-0.03em] [text-wrap:balance]";
+const BACK = "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11";
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const errorText = (e: unknown) => (e instanceof ShopApiError ? e.message : sendErrorMessage(e));
+
+type Side = "sales" | "page";
+const SIDES = [
+  { value: "sales", show: "Sales" },
+  { value: "page", show: "Shop page" },
+] as const;
 
 /**
  * /wallet/shop: the wallet's shop. Its sales, with refunds, and the page
@@ -30,189 +46,98 @@ export function WalletShop() {
     if (mounted && (!walletConfig || !address)) router.replace("/wallet");
   }, [mounted, address, router]);
   const mine = useMyShop(address);
-  const [tab, setTab] = useState<"sales" | "page">("sales");
-  /** what is in the editor right now, for the preview beside it */
-  const [draft, setDraft] = useState<Preview | null>(null);
+  const [side, setSide] = useState<Side>("sales");
+  const [switched, setSwitched] = useState(false);
+  // There was no shop when this page was opened, and now there is: say so once.
+  const began = useRef(false);
+  if (mine.data === null) began.current = true;
+  const [toasted, setToasted] = useState(false);
   const keep = mounted && viewOnly ? window.location.search : "";
 
-  let body: React.ReactNode;
-  if (!mounted || !walletConfig || !address || mine.isLoading) body = <FormSkeleton />;
-  else if (mine.isError) {
-    body = (
-      <Card className="p-5">
-        <p className="text-sm text-ink-soft">
-          {mine.error instanceof ShopApiError && mine.error.status === 503 ? "Shops aren't switched on here yet." : "Couldn't load your shop."}{" "}
-          <button type="button" className="font-semibold underline" onClick={() => mine.refetch()}>
-            Try again
-          </button>
-        </p>
-      </Card>
-    );
-  } else if (!mine.data) {
-    body = (
-      <Card className="p-6">
-        <p className="font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">New shop</p>
-        <h2 className="mt-1.5 text-[28px] font-black leading-[1.05] tracking-tight">Sell from your wallet.</h2>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">A page with your name and prices. Customers pick what they want and pay you in dollars, straight into this wallet.</p>
-        <ul className="mt-4 grid grid-cols-3 gap-2 text-center">
-          {(
-            [
-              ["$0", "fee on dollars"],
-              ["~2 s", "to be paid"],
-              ["1 tap", "to refund"],
-            ] as const
-          ).map(([big, small]) => (
-            <li key={small} className="rounded-2xl bg-surface-muted px-2 py-3">
-              <span className="block text-[17px] font-black leading-tight">{big}</span>
-              <span className="mt-0.5 block text-xs text-ink-soft">{small}</span>
-            </li>
-          ))}
-        </ul>
-        <ShopEditor address={address} config={walletConfig} current={null} viewOnly={viewOnly} onDraft={setDraft} />
-      </Card>
-    );
-  } else {
-    const s = mine.data;
-    body = (
-      <Card className="p-5">
-        <h2 className="text-[22px] font-black leading-tight tracking-tight">{s.name}</h2>
-        <ShopLink handle={s.handle} />
-        <div className="mt-4 flex rounded-full bg-surface-muted p-1" role="tablist" aria-label="Shop">
-          {(
-            [
-              ["sales", "Sales"],
-              ["page", "Shop page"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={tab === key}
-              onClick={() => setTab(key)}
-              className={`flex-1 rounded-full px-3 py-2 text-sm font-bold transition-colors ${tab === key ? "bg-ink text-on-ink" : "text-ink-soft hover:text-ink"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        {tab === "sales" ? <Sales address={address} config={walletConfig} current={s} viewOnly={viewOnly} /> : <ShopEditor address={address} config={walletConfig} current={s} viewOnly={viewOnly} onDraft={setDraft} />}
-      </Card>
-    );
-  }
-
-  // Beside the editor: the page as a customer sees it, following every keystroke. Beside the sales: the page as it is saved.
-  const saved = mine.data;
-  const editing = !saved || tab === "page";
-  const shown: Preview | null =
-    editing && draft
-      ? draft
-      : saved && walletConfig
-        ? { name: saved.name, about: saved.about, items: saved.items.map((i) => ({ id: i.id, name: i.name, price: wallet.formatUnits(i.price, walletConfig!.coins.find((c) => c.symbol === saved.coin)?.decimals ?? 6) })) }
-        : draft;
-  const ready = mounted && walletConfig && address && !mine.isLoading && !mine.isError;
-
+  const sides = (
+    <Tabs
+      label="Shop"
+      options={SIDES}
+      value={side}
+      hold={switched}
+      onChange={(s) => {
+        setSwitched(true);
+        setSide(s);
+      }}
+    />
+  );
   return (
-    <AppShell bare>
-      <div className={`mx-auto max-w-xl pb-4 ${ready ? "lg:grid lg:max-w-none lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start lg:gap-5" : ""}`}>
-       <div className="space-y-4">
-        <div className="relative flex h-11 items-center justify-center lg:justify-start lg:pl-14">
-          <Link href={`/wallet${keep}`} aria-label="Back to wallet" className="absolute left-0 grid h-11 w-11 place-items-center rounded-full border border-[color:var(--glass-border)] bg-surface text-ink">
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 12H5M11 18l-6-6 6-6" />
-            </svg>
-          </Link>
-          <h1 className="text-[17px] font-bold">Shop</h1>
-        </div>
-        <div className="reef-rise">{body}</div>
-       </div>
-        {ready && shown ? (
-          <aside className="reef-rise mt-5 lg:sticky lg:top-0 lg:mt-[60px]" style={{ animationDelay: "90ms" }}>
-            <ShopPreview preview={shown} live={editing} />
-          </aside>
-        ) : null}
-      </div>
-    </AppShell>
+    <JobPage href={`/wallet${keep}`}>
+      {!mounted || !walletConfig || !address || mine.isLoading ? (
+        <JobSkeleton tone="shop" title={TITLE} />
+      ) : mine.data === undefined ? (
+        <JobStuck tone="shop" title={TITLE} onRetry={() => void mine.refetch()}>
+          {mine.error instanceof ShopApiError && mine.error.status === 503 ? "Shops aren't switched on here yet." : "Couldn't load your shop."}
+        </JobStuck>
+      ) : mine.data && began.current && !toasted ? (
+        <Opened current={mine.data} onDone={() => setToasted(true)} />
+      ) : !mine.data ? (
+        <ShopEditor key="new" address={address} config={walletConfig} current={null} viewOnly={viewOnly} />
+      ) : side === "page" ? (
+        <ShopEditor key="page" address={address} config={walletConfig} current={mine.data} viewOnly={viewOnly} sides={sides} />
+      ) : (
+        <Sales address={address} config={walletConfig} current={mine.data} viewOnly={viewOnly} sides={sides} />
+      )}
+    </JobPage>
   );
 }
 
-/** What the editor holds, as much as the preview shows. */
-type Preview = { name: string; about: string; items: { id: string; name: string; price: string }[] };
-
-/**
- * The shop page as a customer sees it, drawn from what is being typed. Nothing
- * here can be tapped: it is a picture of the page, not the page.
- */
-function ShopPreview({ preview, live }: { preview: Preview; live: boolean }) {
-  const items = preview.items.filter((i) => i.name.trim() || i.price.trim());
-  const priced = items.map((i) => {
-    const n = Number(i.price.replace(/,/g, ""));
-    return Number.isFinite(n) && n > 0 ? n : 0;
-  });
-  const first = priced[0] ?? 0;
-  const money = (n: number) => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  return (
-    <div>
-      <p className="flex items-center gap-2 px-1.5 pb-2 font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">
-        {live ? <span className="h-1.5 w-1.5 rounded-full bg-[#16c784]" /> : null}
-        {live ? "What your customers see" : "Your page, as customers see it"}
-      </p>
-      <div aria-hidden className="wtile wglow-blue pointer-events-none relative select-none overflow-hidden rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-6">
-        <p className="font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">Shop</p>
-        <p className={`mt-1 break-words text-[28px] font-black leading-tight tracking-tight ${preview.name.trim() ? "" : "text-ink-faint"}`}>{preview.name.trim() || "Your shop name"}</p>
-        <p className={`mt-1 text-sm ${preview.about.trim() ? "text-ink-soft" : "text-ink-faint"}`}>{preview.about.trim() || "A line about what you sell"}</p>
-
-        {items.length ? (
-          <ul className="mt-4 divide-y divide-[color:var(--glass-border)]">
-            {items.map((i, n) => (
-              <li key={i.id} className="flex items-center justify-between gap-3 py-3">
-                <span className="min-w-0">
-                  <span className={`block truncate text-[15px] font-bold ${i.name.trim() ? "text-ink" : "text-ink-faint"}`}>{i.name.trim() || "Item name"}</span>
-                  <span className="block text-sm text-ink-soft">{priced[n] ? money(priced[n]!) : "$0.00"}</span>
-                </span>
-                {n === 0 ? (
-                  <span className="flex shrink-0 items-center gap-1 rounded-full bg-surface-muted p-1">
-                    <span className="grid h-8 w-8 place-items-center rounded-full bg-surface text-lg font-bold">−</span>
-                    <span className="w-7 text-center text-sm font-bold">1</span>
-                    <span className="grid h-8 w-8 place-items-center rounded-full bg-surface text-lg font-bold">+</span>
-                  </span>
-                ) : (
-                  <span className="grid h-10 shrink-0 place-items-center rounded-full bg-ink px-5 text-sm font-bold text-on-ink">Add</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="mt-4 rounded-2xl border border-[color:var(--glass-border)] bg-surface-muted px-4 py-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint">Amount in dollars</p>
-            <p className="mt-1 font-mono text-[15px] text-ink-faint">0.00</p>
-          </div>
-        )}
-
-        <div className="mt-5 grid h-14 place-items-center rounded-full bg-accent text-base font-semibold text-on-accent">{items.length ? (first ? `Pay ${money(first)}` : "Choose something") : "Pay"}</div>
-        <p className="mt-3 text-center text-[12.5px] text-ink-faint">Paid in dollars on Sui, straight to your wallet.</p>
-      </div>
-    </div>
-  );
-}
-
-function ShopLink({ handle }: { handle: string }) {
-  const [origin, setOrigin] = useState("");
+/** The address of a shop's page, on whichever address ReeF is open at. */
+function useShopUrl(handle: string): string {
+  const [origin, setOrigin] = useState("https://intodreef.xyz");
   useEffect(() => setOrigin(window.location.origin), []);
-  const url = `${origin}${shop.shopPath(handle)}`;
-  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+  return `${origin}${shop.shopPath(handle)}`;
+}
+
+/** The link to the shop, to open or to copy. */
+function ShopLink({ handle, className = "" }: { handle: string; className?: string }) {
+  const url = useShopUrl(handle);
   return (
-    <div className="mt-2 flex items-center gap-2 rounded-2xl border border-[color:var(--glass-border)] bg-surface-muted px-3 py-2.5">
-      <Link href={shop.shopPath(handle)} className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink underline-offset-4 hover:underline">
+    <div className={`flex items-center gap-2 rounded-full bg-black/10 py-1 pl-5 pr-1 ${className}`}>
+      <Link href={shop.shopPath(handle)} className="min-w-0 flex-1 truncate text-[15px] font-bold underline-offset-4 hover:underline">
         {url.replace(/^https?:\/\//, "")}
       </Link>
-      <CopyButton value={url} className="shrink-0" />
-      {canShare ? (
-        <button type="button" className="shrink-0 text-sm font-bold text-accent" onClick={() => void navigator.share({ title: "My shop on ReeF", url }).catch(() => {})}>
-          Share
-        </button>
-      ) : null}
+      <CopyPill value={url} label="Copy the link to your shop" />
     </div>
+  );
+}
+
+/** A shop that has just been made: its awning comes down, and its link is ready to hand out. */
+function Opened({ current, onDone }: { current: shop.Shop; onDone: () => void }) {
+  const url = useShopUrl(current.handle);
+  return (
+    <Job
+      tone="shop"
+      title={TITLE}
+      step="opened"
+      top={
+        <>
+          <Awning dark className="awning-open -mx-4 md:-mx-7" />
+          <div className="mt-auto grid gap-7 pt-8 @3xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] @3xl:items-end @3xl:gap-12">
+            <div role="status" aria-label={`${current.name} is open`}>
+              <span aria-hidden>
+                <Sign text={`${current.name} is open`} tall={72} max={150} />
+              </span>
+            </div>
+            <div>
+              <p className="text-[17px] font-medium leading-snug">Your page is live. Send the link to your customers, or let them scan it at the counter. What they pay lands in this wallet.</p>
+              <Link href={shop.shopPath(current.handle)} className="mt-4 block truncate text-[17px] font-black underline underline-offset-4">
+                {url.replace(/^https?:\/\//, "")}
+              </Link>
+              <ShareButtons url={url} send="Share it" className="mt-5" />
+              <button type="button" onClick={onDone} className="mt-1 block h-11 text-[15px] font-bold underline underline-offset-4">
+                Go to my sales
+              </button>
+            </div>
+          </div>
+        </>
+      }
+    />
   );
 }
 
@@ -222,7 +147,7 @@ function ShopLink({ handle }: { handle: string }) {
 
 type Line = { id: string; name: string; price: string };
 
-function ShopEditor({ address, config, current, viewOnly, onDraft }: { address: string; config: wallet.WalletConfig; current: shop.Shop | null; viewOnly: boolean; onDraft?: (draft: Preview) => void }) {
+function ShopEditor({ address, config, current, viewOnly, sides }: { address: string; config: wallet.WalletConfig; current: shop.Shop | null; viewOnly: boolean; sides?: ReactNode }) {
   const save = useSaveShop();
   const dollars = config.coins.filter((c) => c.stable);
   const [name, setName] = useState(current?.name ?? "");
@@ -233,14 +158,13 @@ function ShopEditor({ address, config, current, viewOnly, onDraft }: { address: 
   const [symbol, setSymbol] = useState(current?.coin ?? dollars[0]?.symbol ?? config.coins[0]?.symbol ?? "");
   const coin = config.coins.find((c) => c.symbol === symbol) ?? config.coins[0]!;
   const [lines, setLines] = useState<Line[]>(() => (current?.items ?? []).map((i) => ({ id: i.id, name: i.name, price: wallet.formatUnits(i.price, coin.decimals) })));
+  /** the line just added, which is typed in next */
+  const [added, setAdded] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
   const shownHandle = handleTyped ? handle : shop.suggestHandle(name);
-  useEffect(() => {
-    onDraft?.({ name, about, items: lines });
-  }, [name, about, lines, onDraft]);
   const touch = () => {
     setError(null);
     setSaved(false);
@@ -271,9 +195,34 @@ function ShopEditor({ address, config, current, viewOnly, onDraft }: { address: 
   }
 
   return (
-    <>
-      <label className="mt-4 block">
-        <span className="text-xs font-semibold uppercase tracking-wide text-ink-faint">Shop name</span>
+    <Job
+      tone="shop"
+      title={TITLE}
+      step={current ? "page" : "new"}
+      top={
+        <>
+          {sides}
+          {/* The sign their customers see, as it is being written. */}
+          <div aria-hidden className={sides ? "mt-6" : ""}>
+            <Sign steady={Boolean(name.trim()) || Boolean(current)} tall={52} text={name.trim() || (current ? "Your shop name" : "Sell from your wallet")} faint={Boolean(current) && !name.trim()} />
+          </div>
+          <p className="mt-4 text-[17px] font-medium leading-snug">
+            {about.trim() || (current || name.trim() ? <span className="opacity-60">A line about what you sell</span> : "A page with your name and prices. Customers pick what they want and pay you in dollars, straight into this wallet.")}
+          </p>
+          {current ? (
+            <ShopLink handle={current.handle} className="mt-5" />
+          ) : (
+            <Facts>
+              <Small label="Fee on dollars">$0</Small>
+              <Small label="To be paid">~2 seconds</Small>
+              <Small label="To refund">1 tap</Small>
+            </Facts>
+          )}
+        </>
+      }
+    >
+      <label className="block">
+        <Name>Shop name</Name>
         <Input
           autoComplete="off"
           placeholder="Ada's Fashion"
@@ -283,14 +232,13 @@ function ShopEditor({ address, config, current, viewOnly, onDraft }: { address: 
             setName(e.target.value);
             touch();
           }}
-          className="mt-1.5"
         />
       </label>
 
-      <label className="mt-4 block">
-        <span className="text-xs font-semibold uppercase tracking-wide text-ink-faint">Shop link</span>
-        <span className="mt-1.5 flex items-center rounded-2xl border border-[color:var(--glass-border)] bg-surface-glass pl-4 backdrop-blur-xl transition focus-within:ring-2 focus-within:ring-[color:color-mix(in_srgb,var(--accent)_45%,transparent)]">
-          <span className="shrink-0 font-mono text-[13px] text-ink-faint">intodreef.xyz/shop/</span>
+      <label className="mt-5 block">
+        <Name>Shop link</Name>
+        <span className="flex h-14 items-center rounded-[20px] border-2 border-transparent bg-[color:var(--field)] pl-4 transition-[border-color] focus-within:border-ink">
+          <span className="shrink-0 text-[15px] font-medium text-ink-soft">intodreef.xyz/shop/</span>
           <input
             autoComplete="off"
             autoCapitalize="off"
@@ -303,16 +251,13 @@ function ShopEditor({ address, config, current, viewOnly, onDraft }: { address: 
               setHandleTyped(true);
               touch();
             }}
-            className="h-12 min-w-0 flex-1 bg-transparent pr-4 font-mono text-[13px] font-bold text-ink outline-none placeholder:font-normal placeholder:text-ink-faint"
+            className="h-full min-w-0 flex-1 bg-transparent pr-4 text-[17px] font-bold outline-none placeholder:font-medium placeholder:text-ink-soft placeholder:opacity-75"
           />
         </span>
       </label>
 
-      <label className="mt-4 block">
-        <span className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-ink-faint">
-          <span>About</span>
-          <span className="normal-case tracking-normal">Optional</span>
-        </span>
+      <label className="mt-5 block">
+        <Name aside="Optional">About</Name>
         <Input
           autoComplete="off"
           placeholder="Dresses, made in Lagos"
@@ -322,43 +267,43 @@ function ShopEditor({ address, config, current, viewOnly, onDraft }: { address: 
             setAbout(e.target.value);
             touch();
           }}
-          className="mt-1.5"
         />
       </label>
 
       {dollars.length > 1 ? (
-        <div className="mt-4">
-          <span className="text-xs font-semibold uppercase tracking-wide text-ink-faint">Get paid in</span>
-          <div className="mt-1.5 flex flex-wrap gap-2" role="radiogroup" aria-label="Coin">
-            {dollars.map((c) => {
-              const on = c.symbol === coin.symbol;
-              return (
-                <button
-                  key={c.symbol}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => {
-                    setSymbol(c.symbol);
-                    touch();
-                  }}
-                  className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors ${on ? "bg-ink text-on-ink" : "border border-[color:var(--glass-border)] text-ink-soft hover:text-ink"}`}
-                >
+        <div className="mt-5">
+          <Name>Get paid in</Name>
+          <Choice
+            label="Coin"
+            value={coin.symbol}
+            options={dollars.map((c) => ({
+              value: c.symbol,
+              show: (
+                <>
+                  <span className="-ml-2">
+                    <CoinIcon symbol={c.symbol} size={26} />
+                  </span>
                   {c.symbol}
-                </button>
-              );
-            })}
-          </div>
+                </>
+              ),
+            }))}
+            onChange={(v) => {
+              setSymbol(v);
+              touch();
+            }}
+          />
         </div>
       ) : null}
 
-      <div className="mt-5">
-        <span className="text-xs font-semibold uppercase tracking-wide text-ink-faint">Price list</span>
-        <div className="mt-1.5 space-y-2">
+      <div className="mt-7">
+        <Name>Price list</Name>
+        <Awning className="overflow-clip rounded-t-[22px]" />
+        <div className="mt-2.5 space-y-2.5">
           {lines.map((l, i) => (
             <div key={l.id} className="flex items-center gap-2">
               <Input
                 autoComplete="off"
+                autoFocus={l.id === added}
                 aria-label={`Item ${i + 1} name`}
                 placeholder="Blue dress"
                 maxLength={shop.SHOP_ITEM_NAME_MAX}
@@ -367,10 +312,12 @@ function ShopEditor({ address, config, current, viewOnly, onDraft }: { address: 
                   setLines((all) => all.map((x) => (x.id === l.id ? { ...x, name: e.target.value } : x)));
                   touch();
                 }}
-                className="min-w-0 flex-1"
+                className="min-w-0 flex-1 font-bold"
               />
-              <span className="relative w-28 shrink-0">
-                <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-ink-soft">$</span>
+              <span className="relative w-[116px] shrink-0">
+                <span aria-hidden className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[17px] font-black">
+                  $
+                </span>
                 <Input
                   inputMode="decimal"
                   autoComplete="off"
@@ -381,7 +328,7 @@ function ShopEditor({ address, config, current, viewOnly, onDraft }: { address: 
                     setLines((all) => all.map((x) => (x.id === l.id ? { ...x, price: e.target.value } : x)));
                     touch();
                   }}
-                  className="pl-7 font-mono"
+                  className="pl-8 font-black"
                 />
               </span>
               <button
@@ -391,54 +338,54 @@ function ShopEditor({ address, config, current, viewOnly, onDraft }: { address: 
                   setLines((all) => all.filter((x) => x.id !== l.id));
                   touch();
                 }}
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-muted hover:text-ink"
+                className="grid h-11 w-9 shrink-0 place-items-center rounded-full text-ink-soft transition-colors hover:text-ink"
               >
-                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-                  <path d="M6 6l12 12M18 6 6 18" />
-                </svg>
+                <Glyph d="M6 6l12 12M18 6 6 18" width={2.6} />
               </button>
             </div>
           ))}
+          {lines.length < shop.SHOP_MAX_ITEMS ? (
+            <button
+              type="button"
+              aria-label="Add an item"
+              className="flex min-h-[68px] w-full items-center gap-3.5 rounded-[22px] bg-surface-muted px-3 py-3 text-left transition-transform active:scale-[0.985]"
+              onClick={() => {
+                const id = shop.randomId(4);
+                setAdded(id);
+                setLines((all) => [...all, { id, name: "", price: "" }]);
+                touch();
+              }}
+            >
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-on-ink">
+                <Glyph d="M12 5v14M5 12h14" width={2.8} />
+              </span>
+              <span>
+                <span className="block text-[17px] font-black tracking-[-0.02em]">{lines.length ? "Add another item" : "Add your first item"}</span>
+                {lines.length ? null : <span className="mt-0.5 block text-[14.5px] leading-snug text-ink-soft">Or leave the list empty and customers type any amount.</span>}
+              </span>
+            </button>
+          ) : null}
         </div>
-        {lines.length < shop.SHOP_MAX_ITEMS ? (
-          <button
-            type="button"
-            aria-label="Add an item"
-            className={`flex w-full items-center gap-3 rounded-2xl border border-dashed border-[color:var(--glass-border)] text-left transition-colors hover:bg-surface-muted ${lines.length ? "mt-2 px-3 py-2.5" : "px-4 py-4"}`}
-            onClick={() => {
-              setLines((all) => [...all, { id: shop.randomId(4), name: "", price: "" }]);
-              touch();
-            }}
-          >
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ink text-on-ink">
-              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden>
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-            </span>
-            <span>
-              <span className="block text-sm font-bold text-ink">{lines.length ? "Add another item" : "Add your first item"}</span>
-              {lines.length ? null : <span className="block text-[13px] text-ink-soft">Or leave the list empty and customers type any amount.</span>}
-            </span>
-          </button>
-        ) : null}
       </div>
 
-      {viewOnly ? <p className="mt-3 text-sm font-medium text-ink-soft">Preview only: sign in on the live site to save.</p> : null}
-      {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
-      {saved ? (
-        <p role="status" className="mt-3 text-sm font-semibold text-ink">
-          Saved. Your shop is live at{" "}
-          <Link href={shop.shopPath(shownHandle)} className="text-accent underline-offset-4 hover:underline">
-            /shop/{shownHandle}
-          </Link>
-        </p>
-      ) : null}
-      <Button size="lg" className="mt-5 w-full" disabled={busy || viewOnly || Array.from(name.trim()).length < 2 || shownHandle.length < 3} onClick={submit}>
-        {busy ? <Spinner className="border-on-ink" /> : null}
-        {busy ? "Saving…" : current ? "Save changes" : "Open my shop"}
-      </Button>
-      <p className="mt-2 text-center text-[12.5px] text-ink-faint">Your passkey signs the page, so only you can change it.</p>
-    </>
+      <JobEnd>
+        {viewOnly ? <p className="text-[15px] font-bold">Preview only: sign in on the live site to save.</p> : null}
+        {error ? <Wrong>{error}</Wrong> : null}
+        {saved ? (
+          <Notice tone="safe">
+            Saved. Your shop is live at{" "}
+            <Link href={shop.shopPath(shownHandle)} className="break-all underline underline-offset-4">
+              /shop/{shownHandle}
+            </Link>
+          </Notice>
+        ) : null}
+        <Button size="lg" className="w-full" disabled={busy || viewOnly || Array.from(name.trim()).length < 2 || shownHandle.length < 3} onClick={submit}>
+          {busy ? <Spinner className="border-on-ink" /> : null}
+          {busy ? "Saving…" : current ? "Save changes" : "Open my shop"}
+        </Button>
+        <p className="text-[14.5px] leading-snug text-ink-soft">Your passkey signs the page, so only you can change it.</p>
+      </JobEnd>
+    </Job>
   );
 }
 
@@ -446,123 +393,215 @@ function ShopEditor({ address, config, current, viewOnly, onDraft }: { address: 
 // Sales, and refunds
 // ---------------------------------------------------------------------------
 
-function Sales({ address, config, current, viewOnly }: { address: string; config: wallet.WalletConfig; current: shop.Shop; viewOnly: boolean }) {
+const DAY_MS = 86_400_000;
+
+function Sales({ address, config, current, viewOnly, sides }: { address: string; config: wallet.WalletConfig; current: shop.Shop; viewOnly: boolean; sides: ReactNode }) {
   const sales = useSales(current);
   const save = useSaveShop();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-
-  if (sales.isLoading) {
-    return (
-      <div className="mt-4">
-        <FormSkeleton />
-      </div>
-    );
-  }
-  if (sales.isError) {
-    return (
-      <p className="mt-4 text-sm text-ink-soft">
-        Couldn&apos;t load your sales.{" "}
-        <button type="button" className="font-semibold underline" onClick={() => sales.refetch()}>
-          Try again
-        </button>
-      </p>
-    );
-  }
-  if (sales.data === null || sales.data === undefined) {
-    // The shop was made on another device: this one has no key to its sales yet.
-    return (
-      <div className="mt-4">
-        <p className="text-sm text-ink-soft">Your sales say who bought what, so each device needs your say-so to read them. This device doesn&apos;t have it yet.</p>
-        {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
-        <Button
-          size="lg"
-          className="mt-4 w-full"
-          disabled={busy || viewOnly}
-          onClick={async () => {
-            setError(null);
-            setBusy(true);
-            try {
-              await save(address, { handle: current.handle, name: current.name, about: current.about, coin: current.coin, items: current.items }, current);
-            } catch (e) {
-              setError(errorText(e));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {busy ? <Spinner className="border-on-ink" /> : null}
-          Show my sales on this device
-        </Button>
-      </div>
-    );
-  }
-
   const orders = sales.data;
+
+  if (!orders) {
+    return (
+      <Job
+        tone="shop"
+        title={TITLE}
+        step="sales"
+        list
+        top={
+          <>
+            {sides}
+            <div className="mt-6">{sales.isLoading ? <Bone className="h-[104px] w-[62%] rounded-[28px]" /> : <Sign text={current.name} tall={52} />}</div>
+            <ShopLink handle={current.handle} className="mt-6" />
+          </>
+        }
+      >
+        {sales.isLoading ? (
+          <RowsSkeleton rows={6} />
+        ) : sales.isError ? (
+          <>
+            <p className="text-[19px] font-black leading-snug tracking-[-0.02em]">Couldn&apos;t load your sales.</p>
+            <Button variant="outline" className="mt-3 self-start" onClick={() => void sales.refetch()}>
+              Try again
+            </Button>
+          </>
+        ) : (
+          // The shop was made on another device: this one has no key to its sales yet.
+          <>
+            <p className="text-[19px] font-black leading-[1.15] tracking-[-0.025em]">This device can&apos;t see your sales yet.</p>
+            <p className="mt-2 text-[16px] leading-snug text-ink-soft">Your sales say who bought what, so each device needs your say-so to read them.</p>
+            <div className="mt-5 space-y-3">
+              {error ? <Wrong>{error}</Wrong> : null}
+              <Button
+                size="lg"
+                className="w-full"
+                disabled={busy || viewOnly}
+                onClick={async () => {
+                  setError(null);
+                  setBusy(true);
+                  try {
+                    await save(address, { handle: current.handle, name: current.name, about: current.about, coin: current.coin, items: current.items }, current);
+                  } catch (e) {
+                    setError(errorText(e));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {busy ? <Spinner className="border-on-ink" /> : null}
+                Show my sales on this device
+              </Button>
+            </div>
+          </>
+        )}
+      </Job>
+    );
+  }
+
   const midnight = new Date();
   midnight.setHours(0, 0, 0, 0);
   // Dollars only, and what was refunded isn't takings.
   const dollarsOf = (o: shop.ShopOrder) => (config.coins.find((c) => c.symbol === o.coin)?.stable ? o.amount - (o.refundAmount ?? 0n) : 0n);
-  const today = orders.filter((o) => (o.paidAtMs ?? 0) >= midnight.getTime() && o.status === "paid");
+  const paid = orders.filter((o) => o.status === "paid");
+  const today = paid.filter((o) => (o.paidAtMs ?? 0) >= midnight.getTime());
   const todayTotal = today.reduce((n, o) => n + dollarsOf(o), 0n);
+  // The last seven days, today last. A very busy shop's list may not reach back that far: then there is no week to draw.
+  const starts = Array.from({ length: 8 }, (_, i) => {
+    const d = new Date(midnight);
+    d.setDate(d.getDate() - 6 + i);
+    return d.getTime();
+  });
+  const reach = orders.length < shop.SALES_SHOWN || (orders[orders.length - 1]?.paidAtMs ?? 0) < starts[0]!;
+  const week = starts.slice(0, 7).map((from, i) => ({ from, total: paid.filter((o) => (o.paidAtMs ?? 0) >= from && (o.paidAtMs ?? 0) < starts[i + 1]!).reduce((n, o) => n + dollarsOf(o), 0n) }));
+  const chosen = orders.find((o) => o.id === open) ?? null;
+
+  const days: { day: string; items: shop.ShopOrder[] }[] = [];
+  for (const o of orders) {
+    const day = dayOf(o.paidAtMs);
+    const last = days[days.length - 1];
+    if (last?.day === day) last.items.push(o);
+    else days.push({ day, items: [o] });
+  }
 
   return (
-    <div className="mt-4">
-      <div className="rounded-2xl bg-surface-muted px-4 py-3.5">
-        <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint">Today</p>
-        <p className="mt-1 text-[30px] font-black leading-none tracking-tight">${wallet.formatAmount(todayTotal, 6)}</p>
-        <p className="mt-1.5 text-[13px] text-ink-soft">{today.length === 0 ? "No sales yet today." : `${today.length} ${today.length === 1 ? "sale" : "sales"}`}</p>
-      </div>
-
+    <Job
+      tone="shop"
+      title={TITLE}
+      step="sales"
+      list
+      top={
+        <>
+          {sides}
+          <p className="mt-6 truncate text-[17px] font-bold">{current.name}, today</p>
+          <BigBalance text={wallet.formatAmount(todayTotal, 6)} max={190} />
+          <p className="mt-1.5 text-[17px] font-bold">{today.length === 0 ? "No sales yet today" : `${today.length}${reach || today.length < orders.length ? "" : " or more"} ${today.length === 1 ? "sale" : "sales"}`}</p>
+          {reach && week.some((d) => d.total > 0n) ? <Week days={week} /> : null}
+          <ShopLink handle={current.handle} className="mt-6" />
+        </>
+      }
+    >
       {orders.length === 0 ? (
-        <p className="mt-4 text-sm text-ink-soft">
-          Nothing sold yet. Share your shop link, or use <Link href="/wallet/receive" className="font-semibold text-accent underline-offset-4 hover:underline">Receive → Request an amount</Link> at the counter.
-        </p>
+        <>
+          <p className="text-[26px] font-black leading-[1.05] tracking-[-0.04em]">Nothing sold yet.</p>
+          <p className="mt-2 text-[16px] leading-snug text-ink-soft">Share the link to your shop. Every sale shows up here as it is paid.</p>
+          <div className="mt-5">
+            <ToneLink tone="receive" href="/wallet/receive" icon="scan" line="Receive, then Request an amount">
+              Charge someone at the counter
+            </ToneLink>
+          </div>
+        </>
       ) : (
-        <ul className="mt-3 divide-y divide-[color:var(--glass-border)]">
-          {orders.map((o) => {
-            const coin = config.coins.find((c) => c.symbol === o.coin);
-            const title = o.lines.length ? o.lines.map((l) => `${l.qty} × ${l.name}`).join(", ") : (o.note ?? "Payment");
-            const isOpen = open === o.id;
-            return (
-              <li key={o.id} className="py-3">
-                <button type="button" className="flex w-full items-start justify-between gap-3 text-left" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : o.id)}>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-bold text-ink">{title}</span>
-                    <span className="block text-[12.5px] text-ink-soft">
-                      {o.paidAtMs ? new Date(o.paidAtMs).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""}
-                      {o.payer ? ` · ${short(o.payer)}` : ""}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <span className={`block text-sm font-bold ${o.status === "refunded" ? "text-ink-soft line-through" : "text-ink"}`}>{coin ? payRequest.requestAmountText(coin, o.amount) : o.amount.toString()}</span>
-                    {o.status === "refunded" ? <span className="block text-[12px] font-semibold text-ink-soft">Refunded</span> : null}
-                  </span>
-                </button>
-                {isOpen && coin ? <SaleDetail order={o} coin={coin} address={address} config={config} viewOnly={viewOnly} /> : null}
-              </li>
-            );
-          })}
-        </ul>
+        <div className="space-y-7">
+          {days.map((group) => (
+            <section key={group.day}>
+              <h2 className="flex items-baseline justify-between gap-3 px-1 pb-1.5">
+                <span className="text-[24px] font-black leading-none tracking-[-0.04em]">{group.day}</span>
+                <span className="text-[14px] text-ink-soft">
+                  {group.items.length} {group.items.length === 1 ? "sale" : "sales"}
+                </span>
+              </h2>
+              {group.items.map((o) => (
+                <SaleRow key={o.id} order={o} config={config} time={group.day === "Today" ? when(o.paidAtMs) : timeOf(o.paidAtMs)} onOpen={() => setOpen(o.id)} />
+              ))}
+            </section>
+          ))}
+        </div>
       )}
-    </div>
+      <Sheet open={chosen !== null} onClose={() => setOpen(null)} label="Sale">
+        {chosen ? <Sale key={chosen.id} order={chosen} address={address} config={config} viewOnly={viewOnly} /> : null}
+      </Sheet>
+    </Job>
   );
 }
 
-function SaleDetail({ order, coin, address, config, viewOnly }: { order: shop.ShopOrder; coin: wallet.WalletCoin; address: string; config: wallet.WalletConfig; viewOnly: boolean }) {
+/** What came in on each of the last seven days, as bars. */
+function Week({ days }: { days: { from: number; total: bigint }[] }) {
+  const most = days.reduce((m, d) => (d.total > m ? d.total : m), 1n);
+  const text = (v: bigint) => {
+    const n = Number(v) / 1e6;
+    return n >= 10_000 ? `$${Math.round(n / 1000)}k` : n >= 100 ? `$${Math.round(n).toLocaleString("en-US")}` : `$${n.toFixed(n % 1 ? 2 : 0)}`;
+  };
+  return (
+    <ol aria-label="The last seven days" className="mt-6 flex items-end gap-1.5 @3xl:gap-2.5">
+      {days.map((d, i) => {
+        const now = i === days.length - 1;
+        const day = now ? "Today" : new Date(d.from).toLocaleDateString(undefined, { weekday: "short" });
+        return (
+          <li key={d.from} className="min-w-0 flex-1 text-center">
+            <span className="block text-[12.5px] font-bold leading-none @3xl:text-[14px]">{d.total > 0n ? text(d.total) : <span className="sr-only">Nothing</span>}</span>
+            <span aria-hidden className={`week-bar mt-1.5 block rounded-[12px] ${now ? "bg-ink" : "bg-black/15"}`} style={{ height: `${Math.max(10, Math.round((Number(d.total) / Number(most)) * 96))}px`, animationDelay: `${i * 45}ms` }} />
+            <span className="mt-1.5 block truncate text-[12.5px] font-medium leading-tight @3xl:text-[14px]">{day}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+const titleOf = (o: shop.ShopOrder) => (o.lines.length ? o.lines.map((l) => `${l.qty} × ${l.name}`).join(", ") : (o.note ?? "Payment"));
+
+function SaleRow({ order: o, config, time, onOpen }: { order: shop.ShopOrder; config: wallet.WalletConfig; time: string; onOpen: () => void }) {
+  const coin = config.coins.find((c) => c.symbol === o.coin);
+  const back = o.status === "refunded";
+  return (
+    <button type="button" aria-haspopup="dialog" onClick={onOpen} className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-3.5 rounded-[24px] px-2 py-2.5 text-left transition-colors hover:bg-surface-muted">
+      <span className="grid h-[52px] w-[52px] shrink-0 place-items-center rounded-full text-[#15151a]" style={{ background: back ? TONE.plain : TONE.shop }}>
+        <Glyph d={back ? BACK : GLYPH.shop} className="h-6 w-6" width={2.2} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[17px] font-black leading-tight tracking-[-0.02em]">{titleOf(o)}</span>
+        <span className="block truncate text-[14px] text-ink-soft">{[o.payer ? short(o.payer) : "", time].filter(Boolean).join(" · ")}</span>
+      </span>
+      <span className="shrink-0 text-right">
+        <span className={`block text-[17px] font-black leading-tight tracking-[-0.025em] ${back ? "text-ink-soft line-through" : ""}`}>{coin ? payRequest.requestAmountText(coin, o.amount) : o.amount.toString()}</span>
+        {back ? <span className="block text-[14px] text-ink-soft">Refunded</span> : null}
+      </span>
+    </button>
+  );
+}
+
+/** One sale: what was bought, by whom, and the way to give the money back. */
+function Sale({ order, address, config, viewOnly }: { order: shop.ShopOrder; address: string; config: wallet.WalletConfig; viewOnly: boolean }) {
   const qc = useQueryClient();
+  const { close } = useContext(Frame);
   const { prepare, send, canSign } = useWalletSend();
   const [prepared, setPrepared] = useState<PreparedSend | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** the money went back just now, and whether the shop's list says so yet */
+  const [done, setDone] = useState<{ digest: string; listed: boolean } | null>(null);
+  const coin = config.coins.find((c) => c.symbol === order.coin);
+  if (!coin) return null;
   const amount = payRequest.requestAmountText(coin, order.amount);
+  const big = bigCoin(coin.stable, coin.symbol, wallet.formatAmount(order.amount, coin.decimals, coin.decimals));
 
   async function start() {
     setError(null);
     setBusy(true);
     try {
-      setPrepared(await prepare(address, { coin, amount: order.amount, recipient: order.payer! }));
+      setPrepared(await prepare(address, { coin: coin!, amount: order.amount, recipient: order.payer! }));
     } catch (e) {
       setError(sendErrorMessage(e));
     } finally {
@@ -576,17 +615,17 @@ function SaleDetail({ order, coin, address, config, viewOnly }: { order: shop.Sh
     try {
       const { digest } = await send(p);
       // The money is back with the customer. Now the list: the server checks the chain, which takes a moment to show it.
-      let done: shop.ShopOrder | null = null;
-      for (let i = 0; i < 12 && !done; i++) {
+      let listed: shop.ShopOrder | null = null;
+      for (let i = 0; i < 12 && !listed; i++) {
         try {
-          done = await orderAction(order.id, "refund", digest);
+          listed = await orderAction(order.id, "refund", digest);
         } catch (e) {
           if (!(e instanceof ShopApiError) || (e.code !== "not_yet" && e.status !== 0 && e.status < 500)) throw e;
           await new Promise((r) => setTimeout(r, 700 + i * 300));
         }
       }
       setPrepared(null);
-      if (!done) setError("The refund was sent. The list will catch up shortly.");
+      setDone({ digest, listed: Boolean(listed) });
       await qc.invalidateQueries({ queryKey: ["shop", "sales"] });
     } catch (e) {
       setError(errorText(e));
@@ -595,47 +634,113 @@ function SaleDetail({ order, coin, address, config, viewOnly }: { order: shop.Sh
     }
   }
 
-  return (
-    <div className="mt-3 rounded-2xl bg-surface-muted p-3.5 text-[13px]">
-      {order.lines.length && order.note ? <p className="text-ink">Note: {order.note}</p> : null}
-      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 font-semibold">
-        {order.payDigest ? (
-          <a href={wallet.explorerTxUrl(config.network, order.payDigest)} target="_blank" rel="noreferrer" className="text-accent underline-offset-4 hover:underline">
-            View receipt
-          </a>
-        ) : null}
-        {order.refundDigest ? (
-          <a href={wallet.explorerTxUrl(config.network, order.refundDigest)} target="_blank" rel="noreferrer" className="text-accent underline-offset-4 hover:underline">
-            View refund
-          </a>
-        ) : null}
-      </p>
-      {order.status === "paid" ? (
-        !order.payer ? (
-          <p className="mt-2 text-ink-soft">This payment didn&apos;t come from one clear address, so it can&apos;t be refunded from here.</p>
-        ) : prepared ? (
-          <div className="mt-3">
-            <p className="text-ink">
-              Send <b className="font-bold">{amount}</b> back to <span className="font-mono">{short(order.payer)}</span>? It comes out of this wallet and can&apos;t be undone.
-              {prepared.fee > 0n ? ` Network fee: ${wallet.formatAmount(prepared.fee, 9, 6)} SUI.` : " No network fee."}
+  if (done) {
+    return (
+      <Job
+        tone="shop"
+        title="Refund"
+        step="refunded"
+        top={
+          <div role="status" className="mt-auto">
+            <BigTick className="mb-6 h-24 w-24" />
+            <p className={`${SAID} text-[44px] md:text-[56px]`}>{amount} sent back</p>
+            <p className="mt-3 text-[17px] font-medium leading-snug">
+              To <span className="font-mono text-[15px]">{short(order.payer!)}</span>.{done.listed ? "" : " Your list will catch up shortly."}
             </p>
-            <div className="mt-3 flex gap-2">
-              <Button variant="accent" disabled={busy || viewOnly || !canSign} onClick={() => confirm(prepared)}>
-                {busy ? <Spinner className="border-on-accent" /> : null}
-                {busy ? "Refunding…" : `Refund ${amount}`}
+            <div className="mt-7 flex flex-wrap gap-2.5">
+              <Button size="lg" className="flex-1" onClick={close}>
+                Done
               </Button>
-              <Button variant="outline" disabled={busy} onClick={() => setPrepared(null)}>
-                Keep the sale
-              </Button>
+              <Receipt href={wallet.explorerTxUrl(config.network, done.digest)}>View refund</Receipt>
             </div>
           </div>
-        ) : (
-          <button type="button" className="mt-2 font-bold text-ink underline underline-offset-4 disabled:opacity-50" disabled={busy || viewOnly} onClick={start}>
+        }
+      />
+    );
+  }
+
+  if (prepared) {
+    return (
+      <Job
+        tone="shop"
+        title="Refund this sale?"
+        step="refund"
+        onBack={busy ? undefined : () => setPrepared(null)}
+        top={
+          <>
+            <p className="text-[17px] font-bold">You send back</p>
+            <Big {...big} max={150} className="mt-1" />
+            <p className="mt-3 text-[17px] font-bold">
+              to <span className="font-mono text-[15px]">{short(order.payer!)}</span>
+            </p>
+          </>
+        }
+      >
+        <p className="text-[16px] font-medium leading-snug">It comes out of this wallet and can&apos;t be undone.</p>
+        <dl className="mt-1">
+          <Fact label="Network fee">{prepared.fee > 0n ? `${wallet.formatAmount(prepared.fee, 9, 6)} SUI` : "None"}</Fact>
+        </dl>
+        <JobEnd>
+          {error ? <Wrong>{error}</Wrong> : null}
+          <Button size="lg" className="w-full" disabled={busy || viewOnly || !canSign} onClick={() => confirm(prepared)}>
+            {busy ? <Spinner className="border-on-ink" /> : null}
+            {busy ? "Refunding…" : `Refund ${amount}`}
+          </Button>
+          <Button size="lg" variant="outline" className="w-full" disabled={busy} onClick={() => setPrepared(null)}>
+            Keep the sale
+          </Button>
+        </JobEnd>
+      </Job>
+    );
+  }
+
+  const back = order.status === "refunded";
+  return (
+    <Job
+      tone="shop"
+      title={back ? "Refunded sale" : "Sale"}
+      step="sale"
+      top={
+        <>
+          <p className="text-[17px] font-bold">{back ? "Paid, then sent back" : "Paid to you"}</p>
+          <Big {...big} max={150} className="mt-1" />
+          <p className="mt-3 text-[17px] font-bold">{order.paidAtMs ? new Date(order.paidAtMs).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""}</p>
+        </>
+      }
+    >
+      <dl className="-mt-3">
+        {order.lines.map((l, i) => (
+          <Fact key={i} label={`${l.qty} × ${l.name}`}>
+            {payRequest.requestAmountText(coin, l.price * BigInt(l.qty))}
+          </Fact>
+        ))}
+        {order.note ? (
+          <Fact label="Note">
+            <span className="break-words">{order.note}</span>
+          </Fact>
+        ) : null}
+        <Fact label="From">{order.payer ? <span className="font-mono text-[15px]">{short(order.payer)}</span> : "Not one clear address"}</Fact>
+      </dl>
+      <JobEnd>
+        {!back && !order.payer ? <p className="text-[15px] leading-snug text-ink-soft">This payment didn&apos;t come from one clear address, so it can&apos;t be refunded from here.</p> : null}
+        {error ? <Wrong>{error}</Wrong> : null}
+        <div className="flex flex-wrap gap-2.5">
+          {order.payDigest ? <Receipt href={wallet.explorerTxUrl(config.network, order.payDigest)}>View receipt</Receipt> : null}
+          {order.refundDigest ? <Receipt href={wallet.explorerTxUrl(config.network, order.refundDigest)}>View refund</Receipt> : null}
+        </div>
+        {!back && order.payer ? (
+          <Button size="lg" variant="outline" className="w-full" disabled={busy || viewOnly} onClick={start}>
+            {busy ? <Spinner /> : null}
             {busy ? "Checking…" : "Refund this sale"}
-          </button>
-        )
-      ) : null}
-      {error ? <p className="mt-2 text-danger">{error}</p> : null}
-    </div>
+          </Button>
+        ) : null}
+      </JobEnd>
+    </Job>
   );
 }
+
+const Receipt = ({ href, children }: { href: string; children: ReactNode }) => (
+  <a href={href} target="_blank" rel="noreferrer" className="inline-flex h-14 flex-1 items-center justify-center rounded-full bg-surface-muted px-6 text-base font-bold transition-transform active:scale-[0.97]">
+    {children}
+  </a>
+);

@@ -22,7 +22,7 @@
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import type { ActivityItem } from "../wallet/activity";
 import { minSendAmount, type WalletCoin } from "../wallet/index";
-import { CreateOrderSchema, ORDER_OPEN_MS, SHOP_FRESH_MS, SignedShopSchema, canonicalShopBytes, linesTotal, orderPayable, readerHash, type OrderLine, type Shop, type ShopOrder } from "./index";
+import { CreateOrderSchema, ORDER_OPEN_MS, SALES_SHOWN, SHOP_FRESH_MS, SignedShopSchema, canonicalShopBytes, linesTotal, orderPayable, readerHash, type OrderLine, type Shop, type ShopOrder } from "./index";
 import type { ShopStore } from "./store";
 
 export class ShopError extends Error {
@@ -84,7 +84,6 @@ const ORDER_ID = /^[0-9a-f]{32}$/;
 /** The chain's clock and the server's don't agree to the second. */
 const SKEW_MS = 60_000;
 const MAX_WHOLE = 1_000_000n;
-const SALES_LIMIT = 200;
 
 export function createShopService(deps: ShopDeps): ShopService {
   const { store, verifyOwner, readTransfer, recentActivity } = deps;
@@ -316,7 +315,7 @@ export function createShopService(deps: ShopDeps): ShopService {
       if (typeof key !== "string" || key.length < 32 || key.length > 128 || !shop.readers.includes(await readerHash(key))) {
         throw new ShopError("bad_signature", "This device isn't allowed to read this shop's sales.", 401);
       }
-      return store.listSales(shop.owner, SALES_LIMIT);
+      return store.listSales(shop.owner, SALES_SHOWN);
     },
   };
 }

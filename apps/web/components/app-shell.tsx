@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { useSignedInAddress } from "@/lib/account";
 import { SideRail, MobileNav } from "./side-rail";
 
 function Sparkle() {
@@ -47,6 +48,8 @@ export function AppShell({
   /** on a phone, no frame and no outer margin: the content is the screen (the wallet). */
   bare?: boolean;
 }) {
+  // Someone signed out has no nav bar to leave room for.
+  const foot = useSignedInAddress() ? "foot foot-nav" : "foot";
   return (
     <div className={`mx-auto flex h-dvh max-w-[1320px] gap-6 md:px-6 md:py-4 ${bare ? "" : "px-3 py-4"}`}>
       <SideRail />
@@ -75,7 +78,7 @@ export function AppShell({
             {header}
           </div>
         ) : null}
-        <div className={`min-h-0 flex-1 overflow-y-auto pb-28 md:pb-0 ${flush ? "" : bare ? "px-4 py-4 md:px-6 md:py-5" : "px-6 py-5"}`}>{children}</div>
+        <div className={`min-h-0 flex-1 overflow-y-auto ${foot} ${flush ? "" : bare ? "px-4 py-4 md:px-6 md:py-5" : "px-6 py-5"}`}>{children}</div>
       </section>
       {right ? <aside className="hidden w-[348px] shrink-0 overflow-y-auto pb-2 lg:block">{right}</aside> : null}
       <MobileNav />

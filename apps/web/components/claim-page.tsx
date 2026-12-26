@@ -147,7 +147,7 @@ export function ClaimPage({ path, short: found, facts }: { path: string; short: 
   }
 
   return (
-    <Poster design={design} words={view.name === "done" ? ["YOURS", "YOURS", "YOURS"] : undefined} open={open} closedLine={closedLine} busy={view.name === "claiming"} onOpen={known && !unsealed ? () => setUnsealed(true) : undefined}>
+    <Poster design={view.name === "done" ? { ...design, wide: ["ALL YOURS"], tall: ["ALL", "YOURS"] } : design} open={open} closedLine={closedLine} busy={view.name === "claiming"} onOpen={known && !unsealed ? () => setUnsealed(true) : undefined}>
       {inside}
     </Poster>
   );
@@ -173,7 +173,7 @@ const Trouble = ({ children }: { children: ReactNode }) => (
 /** The amount, as large as the screen allows, its digits rolling into place. A second coin goes underneath. */
 function Amount({ text, roll = false }: { text: string; roll?: boolean }) {
   return (
-    <p className="mt-2 font-black leading-[0.95] tracking-[-0.045em]" aria-label={text}>
+    <p className="mt-2 font-black leading-[0.95] tracking-[-0.018em]" aria-label={text}>
       {text.split(" + ").map((line, i) => {
         const size = Math.min(i ? 54 : 104, 330 / (line.length * 0.52));
         return (
@@ -193,7 +193,7 @@ function Amount({ text, roll = false }: { text: string; roll?: boolean }) {
  * what is inside. The sheets are drawn once for the screen's size and only
  * moved after that.
  */
-function Poster({ design, words, open, closedLine, busy, onOpen, children }: { design: (typeof DESIGNS)["cash"]; words?: string[]; open: boolean; closedLine: string; busy: boolean; onOpen?: () => void; children: ReactNode }) {
+function Poster({ design, open, closedLine, busy, onOpen, children }: { design: (typeof DESIGNS)["cash"]; open: boolean; closedLine: string; busy: boolean; onOpen?: () => void; children: ReactNode }) {
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [tall, setTall] = useState(0);
   const content = useRef<HTMLDivElement>(null);
@@ -209,9 +209,9 @@ function Poster({ design, words, open, closedLine, busy, onOpen, children }: { d
       watch.disconnect();
     };
   }, []);
-  const wordsKey = words?.join();
+  const said = design.tall.join();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const art = useMemo(() => (size ? pagePoster(design, size.w, size.h, words) : null), [design.sheet, design.words, size?.w, size?.h, wordsKey]);
+  const art = useMemo(() => (size ? pagePoster(design, size.w, size.h) : null), [design.sheet, design.words, said, size?.w, size?.h]);
 
   const lean = size ? Math.tan((Math.abs(design.tilt) * Math.PI) / 180) * Math.min(size.w, 520) * 0.5 : 0;
   const topAt = art?.topAt ?? 140;

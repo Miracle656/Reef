@@ -5,8 +5,9 @@
  * wallet-signature verification, and the chain.
  *
  * Environment: DATABASE_URL (the same Neon database as cash-out and reviews).
- * The two tables are made on first use if they aren't there. Without a
- * database, shops are kept in memory on a local run and are off in production.
+ * The two tables are made on first use if they aren't there. On a local run
+ * without a database, or with SHOP_STORE=memory, shops are kept in memory; in
+ * production they are off without one.
  */
 import { randomBytes } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
@@ -22,14 +23,14 @@ async function build(): Promise<ShopRuntime> {
   if (!walletConfig) return { ok: false, reason: "The wallet isn't switched on." };
   let store: ShopStore;
   const databaseUrl = process.env.DATABASE_URL?.trim();
-  if (databaseUrl) {
-    const sql = neon(databaseUrl);
-    store = createSqlShopStore((text, params) => sql.query(text, params) as Promise<Record<string, unknown>[]>);
-  } else if (process.env.NODE_ENV !== "production") {
+  if (process.env.NODE_ENV !== "production" && (!databaseUrl || process.env.SHOP_STORE === "memory")) {
     // Local runs only: shops live in this process. Each API route is its own
     // bundle, so the store is kept on globalThis for the routes to share.
     const g = globalThis as { __reefShopMemoryStore?: ShopStore };
     store = g.__reefShopMemoryStore ??= createMemoryShopStore();
+  } else if (databaseUrl) {
+    const sql = neon(databaseUrl);
+    store = createSqlShopStore((text, params) => sql.query(text, params) as Promise<Record<string, unknown>[]>);
   } else {
     return { ok: false, reason: "Shops have nowhere to be kept (DATABASE_URL)." };
   }

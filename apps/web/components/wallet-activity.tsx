@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { cashout, wallet, type activity } from "@umbra/core";
 import { TONE } from "@/lib/tones";
-import { Job, Pill } from "./job";
+import { dayOf, timeOf, when } from "@/lib/when";
+import { Job, Pill, Wrong } from "./job";
 import { useReceiptSheet } from "./receipt-sheet";
 import { RowsSkeleton } from "./skeleton";
 import { Button, Spinner } from "./ui";
@@ -56,29 +57,6 @@ function whoOf(item: activity.ActivityItem): string {
   // The address on the other side is the link's own, which nobody would recognise. Nor is the wallet a link names proof of who sent it.
   if (item.link) return "";
   return item.counterparty ? `${item.kind === "in" ? "From" : "To"} ${short(item.counterparty)}` : "";
-}
-
-/** The day a payment belongs under: Today, Yesterday, or its date. */
-function dayOf(at: number | null): string {
-  if (at === null) return "Earlier";
-  const d = new Date(at);
-  const now = new Date();
-  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86_400_000);
-  if (days <= 0) return "Today";
-  if (days === 1) return "Yesterday";
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "long", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
-}
-
-/** The time of day, for the line under a payment (its day is the heading above it). */
-const timeOf = (at: number | null) => (at === null ? "" : new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }));
-
-function when(at: number | null): string {
-  if (at === null) return "";
-  const mins = Math.floor((Date.now() - at) / 60_000);
-  if (mins < 1) return "Just now";
-  if (mins < 60) return `${mins} min ago`;
-  if (mins < 24 * 60) return `${Math.floor(mins / 60)} hr ago`;
-  return new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
 const amountText = (c: activity.ActivityChange, hidden: boolean) => {
@@ -177,7 +155,7 @@ export function WalletActivity({ address, config, hidden, preview }: { address: 
   return (
     <section id="activity">
       <div className="flex min-h-11 items-center justify-between gap-3 px-1">
-        <h2 className="text-[28px] font-black leading-none tracking-[-0.045em]">Activity</h2>
+        <h2 className="text-[28px] font-black leading-none tracking-[-0.03em]">Activity</h2>
         {all.length > 0 ? (
           <Link href="/wallet/activity" className="inline-flex h-11 items-center rounded-full bg-surface-muted px-5 text-[15px] font-bold transition-transform active:scale-95">
             See all
@@ -186,7 +164,7 @@ export function WalletActivity({ address, config, hidden, preview }: { address: 
       </div>
       {history.isLoading ? (
         <RowsSkeleton rows={preview} />
-      ) : history.isError ? (
+      ) : !history.data ? (
         <Unread onRetry={() => void history.refetch()} />
       ) : all.length === 0 ? (
         <p className="mt-3 px-1 text-[16px] leading-snug text-ink-soft">Nothing yet. Payments you get, send or swap will show up here.</p>
@@ -244,7 +222,7 @@ export function ActivityHistory({ address, config, hidden }: { address: string; 
                 role="radio"
                 aria-checked={on}
                 onClick={() => setFilter(f.id)}
-                className={`flex h-11 items-center gap-3 rounded-full px-4 text-[15px] font-bold transition-[background-color,color,transform] active:scale-95 @3xl:h-auto @3xl:rounded-[24px] @3xl:px-5 @3xl:py-3 @3xl:text-[30px] @3xl:font-black @3xl:leading-none @3xl:tracking-[-0.045em] ${
+                className={`flex h-11 items-center gap-3 rounded-full px-4 text-[15px] font-bold transition-[background-color,color,transform] active:scale-95 @3xl:h-auto @3xl:rounded-[24px] @3xl:px-5 @3xl:py-3 @3xl:text-[30px] @3xl:font-black @3xl:leading-none @3xl:tracking-[-0.03em] ${
                   on ? "bg-ink text-on-ink" : "bg-black/10 @3xl:bg-transparent @3xl:hover:bg-black/10"
                 }`}
               >
@@ -258,7 +236,7 @@ export function ActivityHistory({ address, config, hidden }: { address: string; 
     >
       {history.isLoading ? (
         <RowsSkeleton rows={8} />
-      ) : history.isError ? (
+      ) : !history.data ? (
         <Unread onRetry={() => void history.refetch()} />
       ) : days.length === 0 ? (
         <p className="text-[18px] font-bold leading-snug">
@@ -291,10 +269,13 @@ export function ActivityHistory({ address, config, hidden }: { address: string; 
       )}
       {all.length > 0 ? (
         history.hasNextPage ? (
-          <Pill onClick={() => history.fetchNextPage()} disabled={history.isFetchingNextPage} className="mt-7 self-start px-6">
-            {history.isFetchingNextPage ? <Spinner /> : null}
-            {history.isFetchingNextPage ? "Loading…" : "Show older"}
-          </Pill>
+          <div className="mt-7 space-y-3">
+            {history.isFetchNextPageError ? <Wrong>Couldn&apos;t load older payments.</Wrong> : null}
+            <Pill onClick={() => history.fetchNextPage()} disabled={history.isFetchingNextPage} className="px-6">
+              {history.isFetchingNextPage ? <Spinner /> : null}
+              {history.isFetchingNextPage ? "Loading…" : "Show older"}
+            </Pill>
+          </div>
         ) : (
           <p className="mt-6 px-1 text-[14px] text-ink-soft">That is everything.</p>
         )

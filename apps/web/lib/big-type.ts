@@ -12,14 +12,25 @@ const WIDTH: Record<string, number> = {
   "₦": 65, "•": 48, "…": 78, "’": 22, "“": 43, "”": 43, "–": 48, "—": 68, "×": 47, "·": 26, "−": 49, _: 32,
 };
 
-/** Big letters sit this much closer together than the type sets them, in ems. */
-export const TRACK = -0.045;
+/**
+ * Figures, signs and giant words sit this much closer together than the type
+ * sets them, in ems. The type leaves at least 0.025 between any two characters
+ * of an amount, so none touches the next. The classes that set them
+ * (`tracking-[-0.018em]`, `.land-rise`) say the same number.
+ */
+export const TRACK = -0.018;
 
-/** After a point or a comma they don't, or it runs into the digit that follows (`Tight` in components/job.tsx sets it so). */
+/** How large the small part of a big line is: cents, or a coin's ticker. */
+export const SMALL = 0.42;
+
+/** After a point or a comma they don't: it already stands closer to the digit that follows (`Tight` in components/big.tsx sets it so). */
 const LOOSE = /[.,]/;
 
+/** What the type has no drawing of comes from the device's own: an accent is as wide as its letter, a sign or a picture wider. */
+const width = (c: string) => WIDTH[c] ?? WIDTH[c.normalize("NFD")[0]!] ?? (c > "\u2e7f" ? 125 : 64);
+
 /** The width of one big character, tracking included, in ems. */
-export const glyph = (c: string) => (WIDTH[c] ?? 60) / 100 + (LOOSE.test(c) ? 0 : TRACK);
+export const glyph = (c: string) => width(c) / 100 + (LOOSE.test(c) ? 0 : TRACK);
 
 /** The width of a line of big type, in ems. */
 export const ems = (text: string) => [...text].reduce((w, c) => w + glyph(c), 0);
@@ -29,3 +40,25 @@ export const ems = (text: string) => [...text].reduce((w, c) => w + glyph(c), 0)
  * never more than `max` pixels, nor taller than leaves room for the rest on a phone.
  */
 export const fill = (width: number, max: number) => `min(${max}px, ${Math.min(43, 98.5 / Math.max(width, 0.1)).toFixed(2)}cqw)`;
+
+/** The line height of a few stacked big words. */
+export const STACKED = 0.9;
+
+/**
+ * A few words over the number of lines, up to three, that sets them largest:
+ * where to break them, and the size, in hundredths of the container's width.
+ * Together they stay within `tall`, in the same measure.
+ */
+export function stack(text: string, tall: number): { lines: string[]; size: number } {
+  const words = text.trim().split(/\s+/);
+  let best = { lines: [text.trim()], size: 0 };
+  for (let a = 1; a <= words.length; a++) {
+    for (let b = a; b <= words.length; b++) {
+      const lines = [words.slice(0, a), words.slice(a, b), words.slice(b)].filter((l) => l.length).map((l) => l.join(" "));
+      const size = Math.min(98.5 / Math.max(...lines.map(ems), 0.1), tall / (lines.length * STACKED));
+      // fewer lines when it makes next to no difference
+      if (size > best.size * (lines.length > best.lines.length ? 1.04 : 1)) best = { lines, size };
+    }
+  }
+  return best;
+}

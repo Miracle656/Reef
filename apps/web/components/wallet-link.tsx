@@ -1,27 +1,27 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { QRCodeSVG } from "qrcode.react";
 import { cardPicture } from "@/lib/claim-art/picture";
 import type { LinkFacts } from "@/lib/server/claim-link";
 import { claimLink, wallet } from "@umbra/core";
 import { UnsureError, shorten, useMakeLink, useOwnLinks, useTakeBack, type OwnLink, type PreparedLink, type ReadyToTakeBack } from "@/lib/claim-link";
 import { claimErrorMessage } from "@/lib/use-claim";
 import { walletConfig } from "@/lib/config";
+import { TONE } from "@/lib/tones";
 import { sendErrorMessage, useUsdPrices, useWalletBalances, useWalletOwner } from "@/lib/wallet";
-import { AppShell } from "./app-shell";
-import { ClaimCard } from "./claim-card";
+import { ClaimCard, MovingCard } from "./claim-card";
 import { CoinIcon } from "./coin-icon";
-import { Bone, FormSkeleton, RowsSkeleton } from "./skeleton";
-import { toast } from "./toaster";
-import { Button, Card, Input, Spinner } from "./ui";
-import { Sheet } from "./wallet-home";
+import { BigInput, Choice, Fact, Frame, GLYPH, Glyph, Job, JobEnd, JobPage, JobSkeleton, JobStuck, Name, Notice, Pill, Switch, Wrong } from "./job";
+import { ShareButtons } from "./share-buttons";
+import { Sheet } from "./sheet";
+import { Bone } from "./skeleton";
+import { Button, Input, Spinner } from "./ui";
 
-const label = "font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint";
-const BIG = "text-[52px] font-black leading-none tracking-[-0.035em]";
+const TITLE = "Money links";
 const FROM_KEY = "reef:links:my-name";
+/** A sentence as large as a number. */
+const SAID = "font-black leading-[0.98] tracking-[-0.03em] [text-wrap:balance]";
 
 type Step = { name: "form" } | { name: "check"; prepared: PreparedLink } | { name: "ready"; prepared: PreparedLink };
 
@@ -38,39 +38,23 @@ export function WalletLink() {
   const keep = mounted && viewOnly ? window.location.search : "";
 
   return (
-    <AppShell bare>
-      <div className="mx-auto max-w-xl space-y-4 pb-4 lg:max-w-5xl">
-        <div className="relative flex h-11 items-center justify-center">
-          <Link href={`/wallet${keep}`} aria-label="Back to wallet" className="absolute left-0 grid h-11 w-11 place-items-center rounded-full border border-[color:var(--glass-border)] bg-surface text-ink">
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 12H5M11 18l-6-6 6-6" />
-            </svg>
-          </Link>
-          <h1 className="text-[17px] font-bold">Send with a link</h1>
-        </div>
-        {!mounted || !address ? (
-          <FormSkeleton />
-        ) : balances.isError ? (
-          <Card className="p-5">
-            <p className="text-sm text-ink-soft">
-              Couldn&apos;t load your wallet.{" "}
-              <button type="button" className="font-semibold underline" onClick={() => balances.refetch()}>
-                Try again
-              </button>
-            </p>
-          </Card>
-        ) : !balances.data ? (
-          <FormSkeleton />
-        ) : (
-          <Maker address={address} balances={balances.data} viewOnly={viewOnly} />
-        )}
-      </div>
-    </AppShell>
+    <JobPage href={`/wallet${keep}`}>
+      {mounted && address && balances.data ? (
+        <Maker address={address} balances={balances.data} viewOnly={viewOnly} />
+      ) : mounted && address && balances.isError ? (
+        <JobStuck tone="link" title={TITLE} onRetry={() => void balances.refetch()}>
+          Couldn&apos;t load your wallet.
+        </JobStuck>
+      ) : (
+        <JobSkeleton tone="link" title={TITLE} />
+      )}
+    </JobPage>
   );
 }
 
 function Maker({ address, balances, viewOnly }: { address: string; balances: wallet.WalletBalance[]; viewOnly: boolean }) {
   const { prepare, make, canSign } = useMakeLink();
+  const own = useOwnLinks(address);
   const prices = useUsdPrices();
   const [step, setStep] = useState<Step>({ name: "form" });
   // Start on the first coin the wallet holds; dollars come first in the wallet's own order.
@@ -148,7 +132,6 @@ function Maker({ address, balances, viewOnly }: { address: string; balances: wal
         /* typed again next time */
       }
       setStep({ name: "check", prepared });
-      window.scrollTo?.({ top: 0 });
     } catch (e) {
       setError(sendErrorMessage(e));
     } finally {
@@ -167,7 +150,6 @@ function Maker({ address, balances, viewOnly }: { address: string; balances: wal
         // Not a failure and not a success: go where it will show which.
         reset();
         setNotice(e.message);
-        window.scrollTo?.({ top: 0 });
       } else setError(sendErrorMessage(e));
     } finally {
       setBusy(false);
@@ -183,170 +165,176 @@ function Maker({ address, balances, viewOnly }: { address: string; balances: wal
     setStep({ name: "form" });
   }
 
-  const list = (
-    <div className="space-y-4">
-      {notice ? (
-        <p role="status" className="reef-rise rounded-[24px] bg-surface-muted p-4 text-[14.5px] font-semibold leading-relaxed">
-          {notice}
-        </p>
-      ) : null}
-      <YourLinks address={address} hide={step.name === "ready" ? step.prepared.address : null} />
-    </div>
-  );
-
+  let job: ReactNode;
   if (step.name === "ready") {
-    return (
-      <div className="space-y-4 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start lg:gap-5 lg:space-y-0">
-        <Ready prepared={step.prepared} onAgain={reset} />
-        {list}
-      </div>
-    );
-  }
-
-  if (step.name === "check") {
+    job = <Ready prepared={step.prepared} onAgain={reset} />;
+  } else if (step.name === "check") {
     const p = step.prepared;
-    return (
-      <div className="mx-auto max-w-xl space-y-4">
-        <div className="reef-rise">
-          <ClaimCard look={p.look} amount={claimLink.moneyText(p.parts)} />
-        </div>
-        <Card className="reef-rise p-5">
-          <h2 className="text-[22px] font-black leading-tight tracking-tight">Put {claimLink.moneyText(p.parts)} in this link?</h2>
-          <ul className="mt-3 divide-y divide-[color:var(--glass-border)]">
-            <Fact title="The first person to take it gets it">Send it to one person, privately. Not in a group or a status.</Fact>
-            <Fact title="Take it back any time before that">Nobody opened it? It&apos;s still yours. You&apos;ll find it in Your links, on any of your devices.</Fact>
-            <Fact title={p.fee === 0n ? "No fee" : `Network fee ${wallet.formatAmount(p.fee, 9, 6)} SUI`}>
-              {p.gasless ? "Nothing to make it, nothing to open it." : p.parts.some((x) => x.coin.symbol === "SUI") ? "Opening it costs a tiny bit of the SUI inside." : "Paid from your SUI."}
-            </Fact>
-          </ul>
-          {viewOnly ? <p className="mt-3 text-sm font-medium text-ink-soft">Preview only: sign in on the live site to make a link.</p> : null}
-          {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
-          <Button size="lg" className="mt-4 w-full" disabled={busy || viewOnly || !canSign} onClick={() => confirm(p)}>
+    const inside = claimLink.moneyText(p.parts);
+    const back = () => {
+      setError(null);
+      setStep({ name: "form" });
+    };
+    job = (
+      <Job
+        tone="link"
+        title="Check it"
+        step="check"
+        onBack={busy ? undefined : back}
+        top={
+          <>
+            <MovingCard look={{ card: p.look.card, surprise: false }} amount={inside} to="open" />
+            <h2 className={`${SAID} mt-5 text-[38px] md:mt-7 md:text-[56px]`}>Put {inside} in this link?</h2>
+          </>
+        }
+      >
+        <ul>
+          <Say title="The first person to take it gets it">Send it to one person, privately. Not in a group or a status.</Say>
+          <Say title="Take it back any time before that">Nobody opened it? It&apos;s still yours. You&apos;ll find it in Your links, on any of your devices.</Say>
+          <Say title={p.fee === 0n ? "No fee" : `Network fee ${wallet.formatAmount(p.fee, 9, 6)} SUI`}>
+            {p.gasless ? "Nothing to make it, nothing to open it." : p.parts.some((x) => x.coin.symbol === "SUI") ? "Opening it costs a tiny bit of the SUI inside." : p.fee === 0n ? "Making it costs nothing this time." : "Paid from your SUI."}
+          </Say>
+        </ul>
+        <JobEnd>
+          {viewOnly ? <p className="text-[15px] font-bold">Preview only: sign in on the live site to make a link.</p> : null}
+          {error ? <Wrong>{error}</Wrong> : null}
+          <Button size="lg" className="w-full" disabled={busy || viewOnly || !canSign} onClick={() => confirm(p)}>
             {busy ? <Spinner className="border-on-ink" /> : null}
-            {busy ? "Making it…" : `Put ${claimLink.moneyText(p.parts)} in`}
+            {busy ? "Making it…" : `Put ${inside} in`}
           </Button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              setError(null);
-              setStep({ name: "form" });
-            }}
-            className="mt-3 block h-11 w-full text-center text-sm font-semibold text-ink-soft"
-          >
+          <Button size="lg" variant="outline" className="w-full" disabled={busy} onClick={back}>
             Change something
-          </button>
-        </Card>
-      </div>
+          </Button>
+        </JobEnd>
+      </Job>
     );
-  }
-
-  return (
-    <div className={`flex gap-4 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start lg:gap-5 ${notice ? "flex-col-reverse" : "flex-col"}`}>
-      <div className="space-y-4">
-        {/* ---- how much ---- */}
-        <Card className="reef-rise p-5">
-          <AmountRow
-            held={held(first)}
-            value={amount}
-            onValue={(v) => (setAmount(v), setError(null))}
-            choices={balances.filter((b) => b.coin.symbol !== second)}
-            onCoin={(s) => (setFirst(s), setAmount(""), setError(null))}
-            price={prices.data?.SUI}
-            big
-          />
-          {second ? (
-            <div className="mt-5 border-t border-[color:var(--glass-border)] pt-5">
-              <AmountRow
-                held={held(second)}
-                value={secondAmount}
-                onValue={(v) => (setSecondAmount(v), setError(null))}
-                choices={balances.filter((b) => b.coin.symbol !== first)}
-                onCoin={(s) => (setSecond(s), setSecondAmount(""), setError(null))}
+  } else {
+    const waiting = own.links.filter((l) => l.state === "waiting").length;
+    job = (
+      <Job
+        tone="link"
+        title={TITLE}
+        step="form"
+        right={
+          own.links.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => document.getElementById(YOURS)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}
+              className={`inline-flex h-11 items-center gap-2 rounded-full bg-black/10 pl-4 text-[15px] font-bold transition-transform active:scale-95 ${waiting ? "pr-2" : "pr-4"}`}
+            >
+              Your links
+              {waiting ? (
+                <span className="grid h-7 min-w-7 place-items-center rounded-full bg-[#15151a] px-2 text-[14px] text-[#f6f5f1]">
+                  {waiting}
+                  <span className="sr-only"> waiting</span>
+                </span>
+              ) : null}
+            </button>
+          ) : null
+        }
+        top={
+          <>
+            <CardPicker look={look} onLook={setLook} amount={money || "$0.00"} />
+            <div className="mt-4 @3xl:mt-6">
+              <Amount
+                held={held(first)}
+                value={amount}
+                onValue={(v) => (setAmount(v), setError(null))}
+                choices={balances.filter((b) => b.coin.symbol !== second)}
+                onCoin={(s) => (setFirst(s), setAmount(""), setError(null))}
                 price={prices.data?.SUI}
-                onRemove={() => (setSecond(null), setSecondAmount(""), setError(null))}
+                main
+                beside={
+                  !second && others.length > 0 ? (
+                    <Pill onClick={() => setSecond(others[0]!.coin.symbol)} className="pl-2 pr-4">
+                      <CoinIcon symbol={others[0]!.coin.symbol} size={28} />
+                      Add {others[0]!.coin.symbol} too
+                    </Pill>
+                  ) : null
+                }
               />
             </div>
-          ) : others.length > 0 ? (
-            <button
-              type="button"
-              onClick={() => setSecond(others[0]!.coin.symbol)}
-              className="mt-4 inline-flex h-11 items-center gap-2.5 rounded-full bg-surface-muted pl-2 pr-4 text-sm font-bold transition-transform active:scale-95"
-            >
-              <CoinIcon symbol={others[0]!.coin.symbol} size={28} />
-              Add {others[0]!.coin.symbol} too
-            </button>
-          ) : null}
-          {problem ? <p className="mt-3 text-sm text-danger">{problem}</p> : null}
-        </Card>
+            {second ? (
+              <div className="mt-6">
+                <Amount
+                  held={held(second)}
+                  value={secondAmount}
+                  onValue={(v) => (setSecondAmount(v), setError(null))}
+                  choices={balances.filter((b) => b.coin.symbol !== first)}
+                  onCoin={(s) => (setSecond(s), setSecondAmount(""), setError(null))}
+                  price={prices.data?.SUI}
+                  onRemove={() => (setSecond(null), setSecondAmount(""), setError(null))}
+                />
+              </div>
+            ) : null}
+            {problem ? (
+              <div className="mt-4">
+                <Wrong>{problem}</Wrong>
+              </div>
+            ) : null}
+          </>
+        }
+      >
+        <label className="block">
+          <Name>Your name</Name>
+          <Input value={from} maxLength={claimLink.FROM_MAX} autoComplete="given-name" placeholder="So they know it's you" onChange={(e) => setFrom(e.target.value)} />
+        </label>
+        <label className="mt-5 block">
+          <Name aside={<span className="tabular-nums">{note.length > 60 ? `${note.length} of ${claimLink.NOTE_MAX}` : "Optional"}</span>}>A note</Name>
+          <Input value={note} maxLength={claimLink.NOTE_MAX} placeholder="Enjoy it" onChange={(e) => setNote(e.target.value)} />
+        </label>
+        <div className="mt-3">
+          {wordsProblem ? <Wrong>{wordsProblem}</Wrong> : <p className="text-[15px] leading-snug text-ink-soft">Only the person who opens the link sees these. They aren&apos;t in the picture, and ReeF can&apos;t read them.</p>}
+        </div>
+        <div className="mt-5">
+          <Switch on={look.surprise} onChange={(surprise) => setLook({ ...look, surprise })} title="Keep the amount a surprise">
+            The picture won&apos;t show it.
+          </Switch>
+        </div>
+        {/* right under the last choice: beside two coins, the foot of the colour is off the screen */}
+        <div className="mt-6 space-y-3">
+          {error ? <Wrong>{error}</Wrong> : null}
+          <Button size="lg" className="w-full" disabled={busy || typed.length === 0 || incomplete || Boolean(problem) || Boolean(wordsProblem)} onClick={next}>
+            {busy ? <Spinner className="border-on-ink" /> : null}
+            {busy ? "One moment…" : money && !problem ? `Make a link with ${money}` : "Make a link"}
+          </Button>
+        </div>
+      </Job>
+    );
+  }
 
-        {/* ---- how it looks ---- */}
-        <Card className="reef-rise overflow-hidden p-0" style={{ animationDelay: "70ms" }}>
-          <CardPicker look={look} onLook={setLook} amount={money || "$0.00"} />
-          <div className="space-y-3 px-5 pb-5">
-            <label className="block">
-              <span className="text-[13px] font-bold text-ink-soft">Your name</span>
-              <Input className="mt-1.5 h-12" value={from} maxLength={claimLink.FROM_MAX} autoComplete="given-name" placeholder="So they know it's you" onChange={(e) => setFrom(e.target.value)} />
-            </label>
-            <label className="block">
-              <span className="flex justify-between text-[13px] font-bold text-ink-soft">
-                A note <span className="font-medium tabular-nums">{note.length > 60 ? `${note.length} of ${claimLink.NOTE_MAX}` : "Optional"}</span>
-              </span>
-              <Input className="mt-1.5 h-12" value={note} maxLength={claimLink.NOTE_MAX} placeholder="Enjoy it" onChange={(e) => setNote(e.target.value)} />
-            </label>
-            {wordsProblem ? <p className="text-sm text-danger">{wordsProblem}</p> : <p className="text-[13px] leading-relaxed text-ink-soft">Only the person who opens the link sees these. They aren&apos;t in the picture, and ReeF can&apos;t read them.</p>}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={look.surprise}
-              onClick={() => setLook({ ...look, surprise: !look.surprise })}
-              className="flex min-h-14 w-full items-center justify-between gap-4 rounded-2xl bg-surface-muted px-4 py-3 text-left"
-            >
-              <span>
-                <span className="block text-[15px] font-bold leading-tight">Keep the amount a surprise</span>
-                <span className="mt-0.5 block text-[13px] text-ink-soft">The picture won&apos;t show it.</span>
-              </span>
-              <span className={`relative h-8 w-[52px] shrink-0 rounded-full transition-colors duration-300 ${look.surprise ? "bg-accent" : "bg-[color:color-mix(in_srgb,var(--ink)_18%,transparent)]"}`}>
-                <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-[left] duration-300 ease-[cubic-bezier(.22,1,.36,1)] ${look.surprise ? "left-[24px]" : "left-1"}`} />
-              </span>
-            </button>
-          </div>
-        </Card>
-
-        {error ? <p className="px-1 text-sm text-danger">{error}</p> : null}
-        <Button size="lg" className="w-full" disabled={busy || typed.length === 0 || incomplete || Boolean(problem) || Boolean(wordsProblem)} onClick={next}>
-          {busy ? <Spinner className="border-on-ink" /> : null}
-          {busy ? "One moment…" : money && !problem ? `Make a link with ${money}` : "Make a link"}
-        </Button>
-      </div>
-      {list}
+  // When an answer got lost, the list that will settle it comes first.
+  return (
+    <div className={notice ? "flex flex-col-reverse" : ""}>
+      {job}
+      {step.name === "check" ? null : <YourLinks address={address} own={own} hide={step.name === "ready" ? step.prepared.address : null} notice={notice} />}
     </div>
   );
 }
 
-function Fact({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <li className="flex gap-3 py-3">
-      <svg className="mt-0.5 h-5 w-5 shrink-0 text-[#16c784]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M20 6 9 17l-5-5" />
-      </svg>
-      <span>
-        <span className="block text-[15px] font-bold leading-snug">{title}</span>
-        <span className="mt-0.5 block text-[13.5px] leading-relaxed text-ink-soft">{children}</span>
-      </span>
-    </li>
-  );
-}
+/** Something true about the link, said before it is made. */
+const Say = ({ title, children }: { title: string; children: ReactNode }) => (
+  <li className="flex gap-3.5 border-b border-[color:var(--glass-border)] py-3.5 first:pt-0 last:border-0">
+    <span className="on-tint mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full" style={{ background: TONE.link }}>
+      <Glyph d={GLYPH.check} className="h-[18px] w-[18px]" width={3} />
+    </span>
+    <span>
+      <span className="block text-[18px] font-black leading-tight tracking-[-0.02em]">{title}</span>
+      <span className="mt-1 block text-[15px] leading-snug text-ink-soft">{children}</span>
+    </span>
+  </li>
+);
 
-/** One coin and how much of it: a very large number, the coin beside it, what the wallet holds, and quick amounts. */
-function AmountRow({
+/** One coin and how much of it: a very large number, what the wallet holds, quick amounts, and the coins to choose from. */
+function Amount({
   held,
   value,
   onValue,
   choices,
   onCoin,
   price,
-  big = false,
+  main = false,
+  beside,
   onRemove,
 }: {
   held: wallet.WalletBalance;
@@ -355,7 +343,9 @@ function AmountRow({
   choices: wallet.WalletBalance[];
   onCoin: (symbol: string) => void;
   price: bigint | undefined;
-  big?: boolean;
+  main?: boolean;
+  /** on the coins' line */
+  beside?: ReactNode;
   onRemove?: () => void;
 }) {
   const { coin, total } = held;
@@ -369,73 +359,63 @@ function AmountRow({
   } catch {
     now = null;
   }
-  const nextCoin = () => onCoin(choices[(choices.findIndex((c) => c.coin.symbol === coin.symbol) + 1) % choices.length]!.coin.symbol);
-  const worth = !coin.stable && price && now ? `about $${wallet.formatAmount((now * price) / unit, 6)}` : null;
+  const worth = !coin.stable && price && now ? `About $${wallet.formatAmount((now * price) / unit, 6)}. ` : "";
   return (
     <div>
-      <div className="flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={nextCoin}
-          disabled={choices.length < 2}
-          aria-label={`${coin.symbol}. Change coin`}
-          className="inline-flex h-11 items-center gap-2 rounded-full border border-[color:var(--glass-border)] bg-surface-glass pl-1.5 pr-3 text-[15px] font-bold transition-transform active:scale-95"
-        >
-          <CoinIcon symbol={coin.symbol} size={32} />
-          {coin.symbol}
-          {choices.length > 1 ? (
-            <svg className="h-4 w-4 text-ink-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M8 9l4-4 4 4M8 15l4 4 4-4" />
-            </svg>
-          ) : null}
-        </button>
-        <span className="flex items-center gap-2 text-sm text-ink-soft">
-          You have {coin.stable ? "$" : ""}
-          {wallet.formatAmount(total, coin.decimals, coin.stable ? 2 : 4)}
-          {onRemove ? (
-            <button type="button" onClick={onRemove} aria-label={`Take ${coin.symbol} out`} className="-mr-2 grid h-11 w-11 place-items-center rounded-full text-ink-soft hover:text-ink">
-              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-                <path d="M6 6l12 12M18 6 6 18" />
-              </svg>
-            </button>
-          ) : null}
-        </span>
+      <div className="relative">
+        <BigInput label={`How much ${coin.symbol}`} prefix={coin.stable ? "$" : ""} suffix={coin.stable ? "" : coin.symbol} max={main ? 124 : 84} value={value} onValue={(v) => onValue(v.replace(/[^\d.,]/g, ""))} first={main} />
+        {onRemove ? (
+          <button type="button" onClick={onRemove} aria-label={`Take ${coin.symbol} out`} className="absolute bottom-4 right-0 grid h-11 w-11 place-items-center rounded-full bg-black/10 transition-transform active:scale-90">
+            <Glyph d="M6 6l12 12M18 6 6 18" />
+          </button>
+        ) : null}
       </div>
-      <label className={`mt-3 flex items-baseline gap-1 ${big ? BIG : "text-[36px] font-black leading-none tracking-[-0.03em]"}`}>
-        {coin.stable ? <span className={value ? "" : "text-ink-faint"}>$</span> : null}
-        <input
-          inputMode="decimal"
-          autoComplete="off"
-          placeholder="0"
-          aria-label={`How much ${coin.symbol}`}
-          value={value}
-          onChange={(e) => onValue(e.target.value.replace(/[^\d.,]/g, ""))}
-          className="w-full min-w-0 bg-transparent text-ink placeholder:text-ink-faint focus:outline-none"
-        />
-      </label>
-      {worth ? <p className="mt-1 text-sm text-ink-soft">{worth}</p> : null}
+      <p className="mt-2.5 text-[15px] font-bold">
+        {quick.length > 0 ? (
+          <>
+            {worth}You have {coin.stable ? "$" : ""}
+            {wallet.formatAmount(total, coin.decimals, coin.stable ? 2 : 4)}
+            {coin.stable ? "" : ` ${coin.symbol}`}
+          </>
+        ) : (
+          `This wallet has no ${coin.symbol} yet.`
+        )}
+      </p>
       {quick.length > 0 ? (
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="mt-3 flex gap-2">
           {quick.map(([name, v]) => (
-            <button
-              key={name}
-              type="button"
-              aria-pressed={now === v}
-              onClick={() => onValue(wallet.formatUnits(v, coin.decimals))}
-              className={`h-10 rounded-full px-4 text-sm font-bold transition-[background-color,color,transform] active:scale-95 ${now === v ? "bg-ink text-on-ink" : "bg-surface-muted text-ink"}`}
-            >
+            <Pill key={name} on={now === v} aria-pressed={now === v} onClick={() => onValue(wallet.formatUnits(v, coin.decimals))} className="min-w-0 flex-1">
               {name}
-            </button>
+            </Pill>
           ))}
         </div>
-      ) : (
-        <p className="mt-3 text-sm text-ink-soft">This wallet has no {coin.symbol} yet.</p>
-      )}
+      ) : null}
+      {main || choices.length > 1 ? (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Choice
+            label={main ? "Coin" : "Second coin"}
+            value={coin.symbol}
+            options={choices.map((b) => ({
+              value: b.coin.symbol,
+              show: (
+                <>
+                  <span className="-ml-2">
+                    <CoinIcon symbol={b.coin.symbol} size={26} />
+                  </span>
+                  {b.coin.symbol}
+                </>
+              ),
+            }))}
+            onChange={onCoin}
+          />
+          {beside}
+        </div>
+      ) : null}
     </div>
   );
 }
 
-/** The cards, one a swipe apart, each showing the real amount. The names underneath jump to one. */
+/** The cards, one a swipe apart, each showing the real amount. The small ones underneath jump to theirs. */
 function CardPicker({ look, onLook, amount }: { look: claimLink.LinkLook; onLook: (look: claimLink.LinkLook) => void; amount: string }) {
   const track = useRef<HTMLDivElement>(null);
   const settling = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -463,29 +443,24 @@ function CardPicker({ look, onLook, amount }: { look: claimLink.LinkLook; onLook
       if (slug !== look.card) onLook({ ...look, card: slug });
     }, 90);
   };
+  const edge = "-mx-4 px-4 md:-mx-7 md:px-7 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
   return (
-    <div className="pt-5">
-      <p className={`${label} px-5`}>What they&apos;ll see</p>
-      <div ref={track} onScroll={onScroll} className="mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div>
+      <div ref={track} onScroll={onScroll} role="group" aria-label="What they'll see" className={`relative flex snap-x snap-mandatory gap-3 ${edge}`}>
         {claimLink.CARDS.map((c) => (
-          <button key={c.slug} type="button" onClick={() => go(c.slug)} aria-label={`${c.title} card`} aria-pressed={look.card === c.slug} className="w-[86%] shrink-0 snap-center rounded-[20px] transition-transform duration-300 active:scale-[0.985]">
-            <ClaimCard look={{ card: c.slug, surprise: look.surprise }} amount={amount} small />
+          <button key={c.slug} type="button" onClick={() => go(c.slug)} aria-label={`${c.title} card`} aria-pressed={look.card === c.slug} className="w-[88%] shrink-0 snap-center rounded-[24px] transition-transform duration-300 active:scale-[0.985]">
+            <ClaimCard look={{ card: c.slug, surprise: look.surprise }} amount={amount} />
           </button>
         ))}
       </div>
-      <div role="radiogroup" aria-label="Card" className="mt-3 flex gap-2 overflow-x-auto px-5 md:flex-wrap pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div role="radiogroup" aria-label="Card" className={`mt-2 flex gap-1.5 py-1 @3xl:mx-0 @3xl:grid @3xl:grid-cols-8 @3xl:px-0 ${edge}`}>
         {claimLink.CARDS.map((c) => {
           const on = look.card === c.slug;
           return (
-            <button
-              key={c.slug}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => go(c.slug)}
-              className={`h-10 shrink-0 rounded-full px-4 text-[13.5px] font-bold transition-[background-color,color,transform] active:scale-95 ${on ? "bg-ink text-on-ink" : "bg-surface-muted text-ink"}`}
-            >
-              {c.name}
+            <button key={c.slug} type="button" role="radio" aria-checked={on} aria-label={c.name} title={c.name} onClick={() => go(c.slug)} className="grid h-11 w-[70px] shrink-0 place-items-center transition-transform active:scale-95 @3xl:h-auto @3xl:w-auto">
+              <span className={`block w-full overflow-hidden rounded-[11px] border-[3px] transition-colors duration-200 [&>span]:rounded-[7px] ${on ? "border-[#15151a]" : "border-transparent"}`}>
+                <ClaimCard look={{ card: c.slug, surprise: false }} amount="" bare />
+              </span>
             </button>
           );
         })}
@@ -525,79 +500,35 @@ function Ready({ prepared, onAgain }: { prepared: PreparedLink; onAgain: () => v
     };
   }, [prepared]);
   return (
-    <Card className="reef-rise p-5 text-center">
-      <div className="claim-seal">
-        <ClaimCard look={prepared.look} amount={money} />
-      </div>
-      <h2 className="mt-5 text-[26px] font-black leading-tight tracking-tight">Your link is ready</h2>
-      <p className="mx-auto mt-1.5 max-w-sm text-sm leading-relaxed text-ink-soft">{money} is inside. The first person to take it gets it, so send it to one person.</p>
-      <ShareButtons url={url} wait={!drawn} />
-      <button type="button" onClick={onAgain} className="mt-3 h-11 text-sm font-semibold text-ink-soft">
-        Make another
-      </button>
-    </Card>
-  );
-}
-
-/** Share, copy, or show as a code. Never through a web page of somebody else's: the link is the money. */
-function ShareButtons({ url, wait = false }: { url: string; /** the preview picture is still being drawn */ wait?: boolean }) {
-  const [copied, setCopied] = useState(false);
-  const [code, setCode] = useState(false);
-  const [canShare, setCanShare] = useState(false);
-  useEffect(() => setCanShare(typeof navigator.share === "function"), []);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2200);
-    } catch {
-      toast("This browser won't copy. Hold the link to copy it yourself.");
-      setCode(true);
-    }
-  };
-  return (
-    <div className="mt-5">
-      <div className="flex gap-2.5">
-        {canShare ? (
-          <Button
-            size="lg"
-            className="flex-1"
-            disabled={wait}
-            onClick={() => {
-              // The link alone: a message around it can stop some apps from drawing the picture.
-              navigator.share({ url }).catch(() => {});
-            }}
-          >
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M12 15V4M8 7.500 12 3.500l4 4M5 13v5.500A1.500 1.500 0 0 0 6.500 20h11a1.500 1.500 0 0 0 1.500-1.500V13" />
-            </svg>
-            {wait ? "Almost…" : "Send it"}
-          </Button>
-        ) : null}
-        <Button size="lg" variant={canShare ? "outline" : "primary"} className="flex-1" disabled={wait} onClick={copy}>
-          {copied ? "Copied" : "Copy link"}
-        </Button>
-      </div>
-      <button type="button" aria-expanded={code} onClick={() => setCode((v) => !v)} className="mt-3 h-11 text-sm font-semibold text-accent">
-        {code ? "Hide the code" : "Show it as a code to scan"}
-      </button>
-      {code ? (
-        <div className="reef-rise mx-auto mt-1 w-fit">
-          <div className="rounded-3xl bg-white p-4">
-            <QRCodeSVG value={url} size={208} bgColor="#ffffff" fgColor="#0b0b0f" level="L" aria-label="The link as a QR code" />
+    <Job
+      tone="link"
+      title="Your link is ready"
+      quiet
+      step="ready"
+      top={
+        <div className="my-auto grid gap-6 @3xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] @3xl:items-center @3xl:gap-12">
+          <MovingCard look={prepared.look} amount={money} to="closed" />
+          <div>
+            <p aria-hidden className={`${SAID} text-[52px] md:text-[76px]`}>
+              Your link is ready
+            </p>
+            <p className="mt-3 text-[17px] font-medium leading-snug">{money} is inside. The first person to take it gets it, so send it to one person.</p>
+            <ShareButtons url={url} wait={!drawn} className="mt-6" />
+            <button type="button" onClick={onAgain} className="mt-1 h-11 text-[15px] font-bold underline underline-offset-4">
+              Make another
+            </button>
           </div>
-          <p className="mt-3 max-w-[240px] select-all break-all text-left font-mono text-[11px] leading-relaxed text-ink-soft">{url}</p>
         </div>
-      ) : null}
-    </div>
+      }
+    />
   );
 }
 
 const STATE: Record<claimLink.LinkState, { text: string; dot: string }> = {
-  waiting: { text: "Waiting", dot: "bg-sun" },
+  waiting: { text: "Waiting", dot: "bg-[#ff9d1c]" },
   claimed: { text: "Collected", dot: "bg-[#16c784]" },
-  returned: { text: "Taken back", dot: "bg-[color:color-mix(in_srgb,var(--ink)_30%,transparent)]" },
-  unknown: { text: "Checking", dot: "bg-[color:color-mix(in_srgb,var(--ink)_30%,transparent)]" },
+  returned: { text: "Taken back", dot: "bg-ink/30" },
+  unknown: { text: "Checking", dot: "bg-ink/30" },
 };
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const ago = (at: number | null): string => {
@@ -610,65 +541,83 @@ const ago = (at: number | null): string => {
 };
 const WEEK = 7 * 24 * 60 * 60_000;
 
-/** The links this wallet made, and where each stands. */
-function YourLinks({ address, hide }: { address: string; hide: string | null }) {
-  const { links, loading, error, refetch, lookFurther, looking } = useOwnLinks(address);
+const YOURS = "your-links";
+type Own = ReturnType<typeof useOwnLinks>;
+
+/** The links this wallet made, as the cards they are, and where each stands. */
+function YourLinks({ address, own, hide, notice }: { address: string; own: Own; hide: string | null; /** the last link's answer got lost: said above the list that will settle it */ notice: string | null }) {
+  const { links, loading, error, refetch, lookFurther, looking } = own;
   const [open, setOpen] = useState<string | null>(null);
   const shown = links.filter((l) => l.address !== hide);
   const chosen = links.find((l) => l.address === open) ?? null;
+  const grid = "grid grid-cols-2 gap-x-3 gap-y-6 @3xl:grid-cols-4 @3xl:gap-x-4";
   return (
-    <Card className="reef-rise p-2" style={{ animationDelay: "140ms" }}>
-      <p className={`${label} px-3 pb-1 pt-3`}>Your links</p>
-      {loading && links.length === 0 ? (
-        <RowsSkeleton rows={2} />
-      ) : shown.length === 0 ? (
-        <p className="px-3 pb-4 pt-1 text-sm leading-relaxed text-ink-soft">
-          {error ? (
-            <>
-              They can&apos;t be read right now.{" "}
-              <button type="button" className="font-semibold underline" onClick={() => refetch()}>
-                Try again
-              </button>
-            </>
-          ) : (
-            "Links you make show up here, with who has opened theirs."
-          )}
-        </p>
-      ) : (
-        <ul>
-          {shown.map((l) => (
-            <li key={l.address}>
-              <button type="button" onClick={() => setOpen(l.address)} className="flex w-full items-center gap-3 rounded-[20px] p-3 text-left transition-colors hover:bg-[color:color-mix(in_srgb,var(--ink)_5%,transparent)]">
-                <span className="w-[76px] shrink-0">
-                  <ClaimCard look={{ card: l.kept?.card ?? "cash", surprise: false }} amount="" small bare used={l.state === "claimed" ? "collected" : l.state === "returned" ? "back" : false} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[16px] font-bold leading-tight tabular-nums">{l.amount || "Money"}</span>
-                  <span className="mt-0.5 flex items-center gap-1.5 text-[13px] text-ink-soft">
-                    <span className={`h-2 w-2 rounded-full ${STATE[l.state].dot}`} aria-hidden />
-                    {STATE[l.state].text}
-                    {l.state === "waiting" && l.at ? ` · made ${ago(l.at)}` : l.taken?.at ? ` ${ago(l.taken.at)}` : ""}
+    <section id={YOURS} aria-labelledby={`${YOURS}-name`} className="px-4 pb-6 pt-9 @container md:px-1">
+      {notice ? (
+        <div className="mb-7">
+          <Notice tone="link">{notice}</Notice>
+        </div>
+      ) : null}
+      <h2 id={`${YOURS}-name`} className="text-[38px] font-black leading-none tracking-[-0.03em] @3xl:text-[52px]">
+        Your links
+      </h2>
+      <div className="mt-5">
+        {loading && links.length === 0 ? (
+          <div role="status" aria-label="Loading" className={grid}>
+            {[0, 1].map((i) => (
+              <div key={i}>
+                <Bone className="aspect-[1200/630] w-full rounded-[20px]" />
+                <Bone className="mt-3 h-4 w-3/5 rounded-full" />
+                <Bone className="mt-2 h-3 w-2/5 rounded-full" />
+              </div>
+            ))}
+          </div>
+        ) : shown.length === 0 ? (
+          <p className="max-w-[460px] text-[17px] leading-snug text-ink-soft">
+            {error ? (
+              <>
+                They can&apos;t be read right now.{" "}
+                <button type="button" className="font-bold text-ink underline underline-offset-4" onClick={() => refetch()}>
+                  Try again
+                </button>
+              </>
+            ) : (
+              "Links you make show up here, with who has opened theirs."
+            )}
+          </p>
+        ) : (
+          <ul className={grid}>
+            {shown.map((l) => (
+              <li key={l.address} className="[contain-intrinsic-size:auto_170px] [content-visibility:auto]">
+                <button type="button" onClick={() => setOpen(l.address)} className="group block w-full text-left outline-none">
+                  <span className="block rounded-[20px] -outline-offset-[4px] outline-ink transition-transform duration-300 group-hover:scale-[1.02] group-focus-visible:outline-[4px] group-active:scale-[0.98]">
+                    <ClaimCard look={{ card: l.kept?.card ?? "cash", surprise: false }} amount={l.amount} small used={l.state === "claimed" ? "collected" : l.state === "returned" ? "back" : false} />
                   </span>
-                </span>
-                <svg className="h-4 w-4 shrink-0 text-ink-faint" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="m9 6 6 6-6 6" />
-                </svg>
-              </button>
-              {l.state === "waiting" && l.at && Date.now() - l.at > WEEK ? <p className="-mt-1 px-3 pb-3 pl-[103px] text-[13px] text-ink-soft">Nobody opened it in a week. Remind them, or take it back.</p> : null}
-            </li>
-          ))}
-        </ul>
-      )}
+                  <span className="mt-2.5 block truncate text-[17px] font-black leading-tight tracking-[-0.025em] @3xl:text-[20px]">{l.amount || "Money"}</span>
+                  <span className="mt-1 flex items-baseline gap-1.5 text-[14px] leading-snug text-ink-soft">
+                    <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${STATE[l.state].dot}`} aria-hidden />
+                    <span>
+                      {STATE[l.state].text}
+                      {l.state === "waiting" && l.at ? `, made ${ago(l.at)}` : l.taken?.at ? ` ${ago(l.taken.at)}` : ""}
+                    </span>
+                  </span>
+                  {l.state === "waiting" && l.at && Date.now() - l.at > WEEK ? <span className="mt-1 block text-[14px] leading-snug">Nobody opened it in a week. Remind them, or take it back.</span> : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       {lookFurther ? (
-        <button type="button" onClick={lookFurther} disabled={looking} className="mx-auto mb-1 flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold text-ink-soft">
+        <Pill onClick={lookFurther} disabled={looking} className="mt-7 px-5">
           {looking ? <Spinner /> : null}
           {looking ? "Looking…" : "Look further back"}
-        </button>
+        </Pill>
       ) : null}
       <Sheet open={chosen !== null} onClose={() => setOpen(null)} label="Your link">
-        {chosen ? <OneLink address={address} link={chosen} /> : null}
+        {chosen ? <OneLink key={chosen.address} address={address} link={chosen} /> : null}
       </Sheet>
-    </Card>
+    </section>
   );
 }
 
@@ -713,59 +662,78 @@ function OneLink({ address, link }: { address: string; link: OwnLink }) {
       setBusy(false);
     }
   }
+  const { close } = useContext(Frame);
   const used = back || link.state === "returned" ? "back" : link.state === "claimed" ? "collected" : false;
-  return (
-    <div className="space-y-4 px-2 pb-2">
-      <ClaimCard look={{ card: link.kept?.card ?? "cash", surprise: false }} amount={link.amount} used={used} />
-      {back ? (
-        <div className="text-center" role="status">
-          <h2 className="text-[24px] font-black tracking-tight">{back} is back in your wallet</h2>
-          <p className="mt-1 text-sm text-ink-soft">The link doesn&apos;t open anything any more.</p>
-        </div>
-      ) : link.state === "waiting" || link.state === "unknown" ? (
-        <>
-          <div>
-            <h2 className="text-[24px] font-black leading-tight tracking-tight">{link.amount || "Money"}, waiting</h2>
-            {link.kept?.note ? <p className="mt-1 text-[15px] text-ink-soft">&ldquo;{link.kept.note}&rdquo;</p> : null}
+  const open = !back && (link.state === "waiting" || link.state === "unknown");
+  const card = <ClaimCard look={{ card: link.kept?.card ?? "cash", surprise: false }} amount={link.amount} used={used} />;
+
+  if (!open) {
+    return (
+      <Job
+        tone="link"
+        title="Your link"
+        step="used"
+        top={
+          <div role={back ? "status" : undefined}>
+            {card}
+            <p className={`${SAID} mt-5 text-[38px] md:text-[48px]`}>{back ? `${back} is back in your wallet` : `${link.amount || "The money"} ${link.state === "claimed" ? "was collected" : "came back to you"}`}</p>
+            {back ? <p className="mt-3 text-[17px] font-medium leading-snug">The link doesn&apos;t open anything any more.</p> : null}
           </div>
-          {url ? (
-            <ShareButtons url={url} />
-          ) : (
-            <p className="text-sm leading-relaxed text-ink-soft">This link was made on another device, or before you last signed out, so it can&apos;t be sent again from here. You can still take the money back.</p>
-          )}
-          {error ? <p className="text-sm text-danger">{error}</p> : null}
-          {asking ? (
-            <div className="rounded-3xl bg-surface-muted p-4">
-              <p className="text-[15px] font-bold">Take {link.amount || "it"} back?</p>
-              <p className="mt-0.5 text-[13.5px] leading-relaxed text-ink-soft">The link stops working for whoever you sent it to.</p>
-              <div className="mt-3 flex gap-2.5">
-                <Button variant="outline" className="flex-1" disabled={busy} onClick={() => setAsking(false)}>
-                  Leave it
-                </Button>
-                <Button className="flex-1" disabled={busy || !ready} onClick={take}>
-                  {busy || !ready ? <Spinner className="border-on-ink" /> : null}
-                  {busy ? "Taking it back…" : "Take it back"}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <button type="button" onClick={ask} className="h-11 w-full text-sm font-semibold text-ink-soft">
-              Take the money back
-            </button>
-          )}
+        }
+      >
+        {back ? null : (
+          <dl>
+            <Fact label={link.state === "claimed" ? "Collected by" : "Went to"}>
+              {link.state === "claimed" ? link.taken?.who ? <span className="font-mono text-[15px]">{short(link.taken.who)}</span> : "Whoever you sent it to" : "This wallet"}
+            </Fact>
+            {link.taken?.at ? <Fact label="When">{ago(link.taken.at)}</Fact> : null}
+          </dl>
+        )}
+        <JobEnd>
+          <Button size="lg" className="w-full" onClick={close}>
+            Done
+          </Button>
+        </JobEnd>
+      </Job>
+    );
+  }
+  return (
+    <Job
+      tone="link"
+      title="Your link"
+      top={
+        <>
+          {card}
+          <p className={`${SAID} mt-5 text-[38px] md:text-[48px]`}>{link.amount || "Money"}, waiting</p>
+          {link.kept?.note ? <p className="mt-2 text-[17px] font-medium leading-snug">&ldquo;{link.kept.note}&rdquo;</p> : null}
         </>
-      ) : (
-        <div>
-          <h2 className="text-[24px] font-black leading-tight tracking-tight">
-            {link.amount || "The money"} {link.state === "claimed" ? "was collected" : "came back to you"}
-          </h2>
-          <p className="mt-1 text-sm text-ink-soft">
-            {link.state === "claimed" && link.taken?.who ? `By ${short(link.taken.who)}` : "Into this wallet"}
-            {link.taken?.at ? `, ${ago(link.taken.at)}` : ""}
-          </p>
+      }
+    >
+      {url ? <ShareButtons url={url} /> : <p className="text-[16px] leading-snug text-ink-soft">This link was made on another device, or before you last signed out, so it can&apos;t be sent again from here. You can still take the money back.</p>}
+      {error ? (
+        <div className="mt-3">
+          <Wrong>{error}</Wrong>
         </div>
+      ) : null}
+      {asking ? (
+        <div className="job-in mt-4 rounded-[24px] bg-[color:var(--field)] p-4">
+          <p className="text-[22px] font-black leading-tight tracking-[-0.03em]">Take {link.amount || "it"} back?</p>
+          <p className="mt-1 text-[15px] leading-snug text-ink-soft">The link stops working for whoever you sent it to.</p>
+          <div className="mt-4 flex gap-2.5">
+            <Button size="lg" variant="outline" className="flex-1" disabled={busy} onClick={() => setAsking(false)}>
+              Leave it
+            </Button>
+            <Button size="lg" className="flex-1" disabled={busy || !ready} onClick={take}>
+              {busy || !ready ? <Spinner className="border-on-ink" /> : null}
+              {busy ? "Taking it back…" : "Take it back"}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button size="lg" variant="outline" className="mt-4 w-full" onClick={ask}>
+          Take the money back
+        </Button>
       )}
-      {!link.amount ? <Bone className="h-0" /> : null}
-    </div>
+    </Job>
   );
 }

@@ -413,6 +413,27 @@ select {
   .claim-tick path { animation: none; }
 }
 
+/* a money card in its pieces (MovingCard in components/claim-card.tsx): it parts on the money, or closes over it */
+.claim-move[data-to="open"] .claim-top { transform: translateY(-23%); }
+.claim-move[data-to="open"] .claim-bottom { transform: translateY(23%); }
+.claim-move[data-to="open"] .claim-money { transform: scale(1.6); }
+.claim-move[data-to="open"] .claim-notes { transform: scale(1.12); }
+@keyframes claim-part { from { transform: none; } }
+.claim-move[data-to="open"] .claim-piece { animation: claim-part 0.85s cubic-bezier(0.3, 1.22, 0.4, 1) 0.25s backwards; }
+@keyframes claim-close-top { from { transform: translateY(-23%); } }
+@keyframes claim-close-bottom { from { transform: translateY(23%); } }
+@keyframes claim-close-money { from { transform: scale(1.6); } }
+@keyframes claim-close-notes { from { transform: scale(1.12); } }
+@keyframes claim-pressed { 0%, 100% { transform: none; } 45% { transform: scale(0.965); } }
+.claim-move[data-to="closed"] .claim-top { animation: claim-close-top 0.5s cubic-bezier(0.6, 0, 0.2, 1) 0.45s backwards; }
+.claim-move[data-to="closed"] .claim-bottom { animation: claim-close-bottom 0.5s cubic-bezier(0.6, 0, 0.2, 1) 0.45s backwards; }
+.claim-move[data-to="closed"] .claim-money { animation: claim-close-money 0.5s cubic-bezier(0.6, 0, 0.2, 1) 0.45s backwards; }
+.claim-move[data-to="closed"] .claim-notes { animation: claim-close-notes 0.5s cubic-bezier(0.6, 0, 0.2, 1) 0.45s backwards; }
+.claim-move[data-to="closed"] { animation: claim-pressed 0.42s ease-out 0.93s; }
+@media (prefers-reduced-motion: reduce) {
+  .claim-move, .claim-move .claim-piece { animation: none !important; }
+}
+
 /* ---- Apps: the featured app's colour, in rings around its icon ---- */
 .apps-rings {
   width: 270px;
@@ -455,6 +476,45 @@ select {
 .dark { --field: #1c1c20; }
 .dark .on-tint { --field: #f6f5f1; }
 
+/* ---- a shop's awning (components/shopfront.tsx): stripes of an even width, as many as fit ---- */
+.awning {
+  height: 62px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 62' preserveAspectRatio='none'%3E%3Cpath d='M0 0h72v44a18 18 0 0 1-36 0 18 18 0 0 1-36 0z' fill='%2315151a' opacity='.16'/%3E%3Cpath d='M0 0h36v39a18 18 0 0 1-36 0z' fill='%23ffd166'/%3E%3Cpath d='M36 0h36v39a18 18 0 0 1-36 0z' fill='%23fff0c4'/%3E%3Cpath d='M0 37h72v2H0z' fill='%2315151a' opacity='.1'/%3E%3C/svg%3E") 0 0 / 72px 100% round no-repeat;
+}
+.awning-dark { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 62' preserveAspectRatio='none'%3E%3Cpath d='M0 0h72v44a18 18 0 0 1-36 0 18 18 0 0 1-36 0z' fill='%2315151a' opacity='.16'/%3E%3Cpath d='M0 0h36v39a18 18 0 0 1-36 0z' fill='%2315151a'/%3E%3Cpath d='M36 0h36v39a18 18 0 0 1-36 0z' fill='%23f6f5f1'/%3E%3Cpath d='M0 37h72v2H0z' fill='%2315151a' opacity='.1'/%3E%3C/svg%3E"); }
+/* ---- the foot of a page (components/app-shell.tsx): on a phone the nav bar floats over it, so the page ends above the bar ---- */
+.foot { --foot: 12px; --low: 16px; --ground: #e3e1d9; padding-bottom: var(--foot); }
+.foot-nav { --foot: 112px; --low: 88px; }
+.dark .foot { --ground: #000; }
+@media (min-width: 768px) {
+  .foot { --foot: 0px; --low: 12px; --ground: #f4f3ef; }
+  .dark .foot { --ground: #050507; }
+}
+/* Stays in sight while a long page scrolls, right above the bar or the edge of the screen, and the page fades out behind it. */
+@container (width < 48rem) {
+  .stay { position: sticky; bottom: calc(var(--low) - var(--foot)); z-index: 20; }
+  .stay::before { content: ""; position: absolute; inset: -24px -8px calc(var(--low) * -1); z-index: -1; pointer-events: none; background: linear-gradient(transparent, var(--ground) 24px); }
+}
+
+/* a week of sales, each day coming up in turn */
+@keyframes week-up { from { transform: scaleY(0); } }
+.week-bar { transform-origin: bottom; animation: week-up 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+@media (prefers-reduced-motion: reduce) { .week-bar { animation: none; } }
+/* a new shop opens: it is let down */
+@keyframes awning-down { from { transform: scaleY(0); } }
+.awning-open { transform-origin: top; animation: awning-down 0.9s cubic-bezier(0.3, 1.5, 0.5, 1) 0.15s backwards; }
+@media (prefers-reduced-motion: reduce) { .awning-open { animation: none; } }
+
+/* ---- money on its way between two places (components/wallet-add-money.tsx) ---- */
+.way {
+  height: 10px;
+  background: radial-gradient(circle, currentColor 4px, transparent 4.6px) 0 50% / 20px 10px repeat-x;
+  animation: way 1.1s linear infinite;
+}
+.way-fast { animation-duration: 0.5s; }
+@keyframes way { to { background-position-x: 20px; } }
+@media (prefers-reduced-motion: reduce) { .way { animation: none; } }
+
 /* ---- a job (components/job.tsx): each step comes in, and the end has a tick with rings going out from it ---- */
 @keyframes job-in { from { opacity: 0; transform: translateY(16px); } }
 .job-in { animation: job-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
@@ -471,6 +531,10 @@ select {
 /* ---- the landing page ---- */
 @keyframes land-word { from { opacity: 0; transform: translateY(26px); } }
 .land-word { animation: land-word 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+/* the hero's word: its letters come up from behind the line. The box holds a "g" whole, and gives the room back around it. */
+@keyframes land-rise { from { transform: translateY(108%); } }
+.land-rise { display: block; overflow: hidden; margin: -0.04em 0 -0.09em -0.02em; padding-bottom: 0.09em; white-space: nowrap; font-weight: 900; line-height: 1; letter-spacing: -0.018em; }
+.land-rise > span { display: inline-block; animation: land-rise 0.62s cubic-bezier(0.2, 0.85, 0.2, 1) both; }
 @keyframes land-screen { from { opacity: 0; transform: translateY(34px); } }
 .land-screen { animation: land-screen 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
 @keyframes land-slide { to { transform: translateX(-50%); } }
@@ -484,7 +548,7 @@ select {
 .land-ridge { stroke-dasharray: 1; }
 .land-drawn .land-ridge { animation: land-ridge 0.9s cubic-bezier(0.45, 0, 0.2, 1) both; }
 @media (prefers-reduced-motion: reduce) {
-  .land-word, .land-screen, .land-slide, .land-drawn .land-ridge { animation: none; }
+  .land-word, .land-rise > span, .land-screen, .land-slide, .land-drawn .land-ridge { animation: none; }
   .land-hero { transition: none !important; }
   .tear-pull { height: 0; }
   .tear-open { top: 0; }

@@ -27,7 +27,7 @@ type Liner = "drops" | "confetti" | "stripes" | "rays" | "dots" | "waves" | "che
 export interface Design {
   /** the words on a wide card, a line each */
   wide: string[];
-  /** and on a phone, where they stand tall */
+  /** and on a phone, over more lines */
   tall: string[];
   /** the sheet, the words on it, what is behind it, and what is written there */
   sheet: string;
@@ -55,9 +55,9 @@ const GREEN = "#14bd7a";
 export const DESIGNS: Record<claimLink.CardSlug, Design> = {
   cash: { wide: ["MONEY", "FOR YOU"], tall: ["MONEY", "FOR", "YOU"], sheet: BLUE, words: PAPER, inside: MINT, ink: INK, edge: "cut", liner: "drops", tilt: -5 },
   birthday: { wide: ["HAPPY", "BIRTHDAY"], tall: ["HAPPY", "BIRTH", "DAY"], sheet: CORAL, words: PAPER, inside: SUN, ink: INK, edge: "zigzag", liner: "confetti", tilt: 4 },
-  thanks: { wide: ["THANK YOU", "THANK YOU"], tall: ["THANK", "YOU"], sheet: MINT, words: NAVY, inside: PAPER, ink: INK, edge: "cut", liner: "stripes", tilt: -4 },
-  congrats: { wide: ["WELL DONE", "WELL DONE"], tall: ["WELL", "DONE"], sheet: SUN, words: INK, inside: PAPER, ink: INK, edge: "holes", liner: "dots", tilt: 4 },
-  love: { wide: ["WITH LOVE", "WITH LOVE"], tall: ["WITH", "LOVE"], sheet: PAPER, words: CORAL, inside: NAVY, ink: PAPER, edge: "wave", liner: "waves", tilt: -4 },
+  thanks: { wide: ["THANK YOU"], tall: ["THANK", "YOU"], sheet: MINT, words: NAVY, inside: PAPER, ink: INK, edge: "cut", liner: "stripes", tilt: -4 },
+  congrats: { wide: ["WELL DONE"], tall: ["WELL", "DONE"], sheet: SUN, words: INK, inside: PAPER, ink: INK, edge: "holes", liner: "dots", tilt: 4 },
+  love: { wide: ["WITH LOVE"], tall: ["WITH", "LOVE"], sheet: PAPER, words: CORAL, inside: NAVY, ink: PAPER, edge: "wave", liner: "waves", tilt: -4 },
   party: { wide: ["WE ARE", "SPRAYING"], tall: ["WE ARE", "SPRAY", "ING"], sheet: GREEN, words: PAPER, inside: INK, ink: SUN, edge: "cut", liner: "drops", tilt: -5, notes: true },
   food: { wide: ["LUNCH", "IS ON ME"], tall: ["LUNCH", "IS ON", "ME"], sheet: INK, words: PAPER, inside: AQUA, ink: INK, edge: "wave", liner: "check", tilt: 3 },
   newyear: { wide: ["HAPPY", "NEW YEAR"], tall: ["HAPPY", "NEW", "YEAR"], sheet: NAVY, words: SUN, inside: CORAL, ink: INK, edge: "torn", liner: "rays", tilt: -4 },
@@ -66,91 +66,9 @@ export const DESIGNS: Record<claimLink.CardSlug, Design> = {
 /** Any card once its money is gone: the same words with the colour gone too. */
 export const faded = (d: Design): Design => ({ ...d, sheet: "#dedad0", words: "#efece5", inside: "#c9c2b5", ink: "#2b2b31", notes: false });
 /** No money and never any that we know of: ReeF's name and nothing promised. */
-export const NEUTRAL: Design = faded({ ...DESIGNS.cash, wide: ["REEF", "REEF"], tall: ["REEF", "REEF"] });
+export const NEUTRAL: Design = faded({ ...DESIGNS.cash, wide: ["REEF"], tall: ["REEF"] });
 
 // ---- letters ------------------------------------------------------------------------
-
-/** How much ink a letter has at each height, in 5-unit rows: where it is only stems it may grow. */
-const rowsOf = new Map<string, number[]>();
-const ROWS = Math.round(CAP / 5);
-
-/** Straight pieces a curve is drawn with. Ten is smooth on a card; a word that fills a screen asks for more. */
-let fine = 10;
-function outline(ch: string): [number, number][][] {
-  const paths: [number, number][][] = [];
-  const d = GLYPHS[ch]!.d;
-  let at: [number, number] = [0, 0];
-  for (let i = 0; i < d.length; ) {
-    const op = d[i++];
-    if (op === "Z") continue;
-    if (op === "M" || op === "L") {
-      at = [d[i++] as number, d[i++] as number];
-      if (op === "M") paths.push([at]);
-      else paths.at(-1)!.push(at);
-      continue;
-    }
-    const [x1, y1, x2, y2, x, y] = d.slice(i, i + 6) as number[];
-    i += 6;
-    const [x0, y0] = at;
-    for (let n = 1; n <= fine; n++) {
-      const t = n / fine;
-      const u = 1 - t;
-      paths.at(-1)!.push([u ** 3 * x0 + 3 * u * u * t * x1! + 3 * u * t * t * x2! + t ** 3 * x!, u ** 3 * y0 + 3 * u * u * t * y1! + 3 * u * t * t * y2! + t ** 3 * y!]);
-    }
-    at = [x!, y!];
-  }
-  return paths;
-}
-
-/** The share of a stretch each row of a letter takes. Bars and curves keep their weight, so a tall letter still looks drawn and not pulled. */
-function growth(ch: string): number[] {
-  const hit = rowsOf.get(ch);
-  if (hit) return hit;
-  const paths = outline(ch);
-  const ink = Array.from({ length: ROWS }, (_, i) => {
-    const y = 2.5 + i * 5;
-    const xs: number[] = [];
-    for (const p of paths)
-      p.forEach((a, n) => {
-        const b = p[(n + 1) % p.length]!;
-        if (a[1] <= y !== b[1] <= y) xs.push(a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]));
-      });
-    xs.sort((a, b) => a - b);
-    let sum = 0;
-    for (let n = 0; n + 1 < xs.length; n += 2) sum += xs[n + 1]! - xs[n]!;
-    return sum;
-  });
-  const least = [...ink].sort((a, b) => a - b)[Math.floor(ROWS * 0.12)]! || 1;
-  const round = "OUSCGQDJP".includes(ch);
-  const slanted = "MNVWX".includes(ch);
-  const base = "AYKR".includes(ch) ? 0.5 : 0.02;
-  let share = ink.map((v) => {
-    if (slanted) return 1;
-    const t = Math.min(1, Math.max(0, (v / least - 1.02) / (round ? 0.73 : 0.33)));
-    return Math.max(base, 1 - t * t * (3 - 2 * t));
-  });
-  for (let n = 0; n < (round ? 26 : 8); n++) share = share.map((v, i) => (share[Math.max(0, i - 1)]! + 2 * v + share[Math.min(ROWS - 1, i + 1)]!) / 4);
-  rowsOf.set(ch, share);
-  return share;
-}
-
-/** Maps a height in the letter to a height in the same letter grown to `cap` units. */
-function grow(ch: string, cap: number): (y: number) => number {
-  // Wider than it is tall: nothing to grow, so the whole letter is simply pressed flat.
-  if (cap <= CAP) return (y) => (y * cap) / CAP;
-  const share = growth(ch);
-  const total = share.reduce((a, b) => a + b, 0) * 5;
-  const k = (cap - CAP) / total;
-  const at = [0];
-  for (const s of share) at.push(at.at(-1)! + 5 * Math.max(0.05, 1 + k * s));
-  const fix = cap / at.at(-1)!;
-  return (y) => {
-    if (y <= 0) return y;
-    if (y >= CAP) return cap + (y - CAP);
-    const i = Math.min(ROWS - 1, Math.floor(y / 5));
-    return fix * (at[i]! + (at[i + 1]! - at[i]!) * (y / 5 - i));
-  };
-}
 
 const TIGHT = -26;
 function widthOf(text: string, tight = TIGHT): number {
@@ -166,10 +84,10 @@ function widthOf(text: string, tight = TIGHT): number {
 }
 
 /**
- * `text` as path data: starting at `x`, on the baseline `y`, `size` px to the
- * em, its capitals `capPx` tall when they should be grown.
+ * `text` as path data: starting at `x`, on the baseline `y`, `size` px to the em.
+ * A letter is only ever made larger or smaller, never pulled out of its shape.
  */
-function letters(text: string, x: number, y: number, size: number, capPx?: number, tight = TIGHT): string {
+function letters(text: string, x: number, y: number, size: number, tight = TIGHT): string {
   const s = size / 1000;
   const out: string[] = [];
   let before = "";
@@ -179,16 +97,10 @@ function letters(text: string, x: number, y: number, size: number, capPx?: numbe
     const g = GLYPHS[ch];
     if (!g) continue;
     left += (KERN[before + ch] ?? 0) * s;
-    const put = (gx: number, gy: number, up: (v: number) => number) => `${n(left + gx * s)} ${n(y - up(gy) * s)}`;
-    if (capPx === undefined) {
-      for (let i = 0; i < g.d.length; ) {
-        const op = g.d[i++] as string;
-        out.push(op);
-        for (let p = op === "C" ? 3 : op === "Z" ? 0 : 1; p > 0; p--) out.push(put(g.d[i++] as number, g.d[i++] as number, (v) => v), " ");
-      }
-    } else if (ch !== " ") {
-      const up = grow(ch, capPx / s);
-      for (const path of outline(ch)) out.push(path.map(([gx, gy], i) => `${i ? "L" : "M"}${put(gx, gy, up)}`).join(""), "Z");
+    for (let i = 0; i < g.d.length; ) {
+      const op = g.d[i++] as string;
+      out.push(op);
+      for (let p = op === "C" ? 3 : op === "Z" ? 0 : 1; p > 0; p--) out.push(`${n(left + (g.d[i++] as number) * s)} ${n(y - (g.d[i++] as number) * s)} `);
     }
     left += (g.w + tight) * s;
     before = ch;
@@ -196,22 +108,9 @@ function letters(text: string, x: number, y: number, size: number, capPx?: numbe
   return out.join("");
 }
 
-/**
- * One line of text as a solid block: its letters grown to fill `w` by `h`
- * exactly, whatever it says. As path data, its top left corner at 0, 0.
- */
-export function blockWord(text: string, w: number, h: number): string {
-  // A little more air than on a card: at this size two letters that nearly touch look stuck together.
-  const air = -4;
-  fine = 22;
-  const d = letters(text, 0, h, sizeFor(text, w, air), h, air);
-  fine = 10;
-  return d;
-}
-
 /** The size at which `text` is `px` wide. */
 const sizeFor = (text: string, px: number, tight = TIGHT) => (px / widthOf(text, tight)) * 1000;
-const centred = (text: string, x: number, y: number, size: number, tight = TIGHT) => letters(text, x - (widthOf(text, tight) * size) / 2000, y, size, undefined, tight);
+const centred = (text: string, x: number, y: number, size: number, tight = TIGHT) => letters(text, x - (widthOf(text, tight) * size) / 2000, y, size, tight);
 
 // ---- the tear -------------------------------------------------------------------------
 
@@ -285,60 +184,143 @@ const note = (x: number, y: number, turn: number, k: number, fill: string) =>
 
 // ---- the poster ---------------------------------------------------------------------------
 
+type Half = "top" | "bottom";
+/** How far the ends of a tear lie above or below its middle on a sheet `w` wide. */
+const leanOf = (d: { tilt: number }, w: number) => Math.tan((Math.abs(d.tilt) * Math.PI) / 180) * (w / 2);
+
+/**
+ * One half of a torn sheet: its paper, what is printed on it, and the light and
+ * shadow along the tear. `print` is SVG measured from where the tear crosses the
+ * middle of the sheet, `y` px down. `light` is for a page that moves several of
+ * these while it is scrolled: a shadow without a blur.
+ */
+function paper(d: Pick<Design, "sheet" | "edge" | "tilt">, w: number, h: number, y: number, half: Half, id: string, print: string, light = false): string {
+  const k = w / 1200;
+  const far = Math.max(h, 1200) * 1.6;
+  const line = edgeLine(d.edge, w, Math.max(k, 0.55));
+  const body = half === "top" ? `M${line}L${w} ${-far}L${-w} ${-far}Z` : `M${line}L${w} ${far}L${-w} ${far}Z`;
+  const curl = 70 * Math.max(k, 0.55);
+  const shade =
+    half === "top"
+      ? `<linearGradient id="${id}s${half}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${-curl * 1.7}" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".55" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient>`
+      : `<linearGradient id="${id}s${half}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="${curl * 1.5}"><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset=".3" stop-color="#000" stop-opacity=".07"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>`;
+  const deep = (half === "top" ? 46 : -20) * Math.max(k, 0.6);
+  const [cast, shadow] = light
+    ? [
+        `<linearGradient id="${id}d${half}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="${deep}"><stop offset="0" stop-color="#000" stop-opacity="${half === "top" ? 0.3 : 0.14}"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>`,
+        `<path d="M${line}L${w} ${deep}L${-w} ${deep}Z" fill="url(#${id}d${half})"/>`,
+      ]
+    : [
+        `<filter id="${id}f${half}" x="-10%" y="-20%" width="120%" height="140%"><feGaussianBlur stdDeviation="${(half === "top" ? 13 : 7) * Math.max(k, 0.6)}"/></filter>`,
+        `<path d="${body}" transform="translate(0 ${(half === "top" ? 15 : -3) * Math.max(k, 0.6)})" fill="#000" opacity="${half === "top" ? 0.42 : 0.22}" filter="url(#${id}f${half})"/>`,
+      ];
+  return `<defs><clipPath id="${id}c${half}"><path d="${body}"/></clipPath>${shade}${cast}</defs>
+<g transform="translate(${w / 2} ${y}) skewY(${d.tilt})">${shadow}<path d="${body}" fill="${d.sheet}"${light ? ' pointer-events="auto"' : ""}/><g clip-path="url(#${id}c${half})">${print}<rect x="${-w}" y="${half === "top" ? -curl * 1.7 : 0}" width="${2 * w}" height="${curl * 1.7}" fill="url(#${id}s${half})"/></g>${d.edge === "torn" ? `<path d="M${line}" fill="none" stroke="#fffdf8" stroke-width="${7 * k}" stroke-linejoin="round"/>` : ""}</g>`;
+}
+
 export interface PosterShape {
   w: number;
   h: number;
   /** where the tear's two edges cross the middle of the picture, px from the top */
   top: number;
   bottom: number;
-  /** the words, a line each, and how tall each line stands */
+  /** the words, a line each */
   words: string[];
-  caps: number[];
-  /** how much of the first line is above the tear, 0 to 1 */
-  split?: number;
 }
 
+/** How much of the first line is above the tear: enough to read it there, with its feet left on the paper below. */
+const SPLIT = 0.84;
+
 /**
- * One sheet of the poster with its words on it: the part above the tear, or the
- * part below. As SVG markup. `light` is for a page that moves several of these
- * while it is scrolled: finer curves, and a shadow without a blur.
+ * One sheet of a card, or of the page it opens on: the part above the tear, or
+ * the part below. Every line is as wide as the sheet, so a short word stands
+ * tall and a long one low, each in its own shape. The tear cuts the first line;
+ * from there they go round, up or down, until the sheet is full.
  */
-export function sheet(d: Design, s: PosterShape, half: "top" | "bottom", id: string, light = false): string {
+function sheet(d: Design, s: PosterShape, half: Half, id: string): string {
   const { w } = s;
-  const k = w / 1200;
-  const lead = 20 * k;
-  const y = half === "top" ? s.top : s.bottom;
-  const far = Math.max(s.h, 1200) * 1.6;
-  const line = edgeLine(d.edge, w, Math.max(k, 0.55));
-  const body = half === "top" ? `M${line}L${w} ${-far}L${-w} ${-far}Z` : `M${line}L${w} ${far}L${-w} ${far}Z`;
-  // On a page the words fill a screen, and a curve drawn for a card would show its corners.
-  if (light) fine = 26;
-  // Lines run on from the tear: the first is cut by it, the rest follow below. A gap at the top is filled with the last line again.
-  let base = s.caps[0]! * (1 - (s.split ?? 0.5));
-  const lines = s.words.map((text, i) => {
-    if (i > 0) base += lead + s.caps[i]!;
-    return letters(text, (-w * 1.03) / 2, base, sizeFor(text, w * 1.03), s.caps[i]!);
+  const lead = 20 * (w / 1200);
+  const rows = s.words.map((text) => {
+    const size = sizeFor(text, w * 1.03);
+    return { text, size, cap: (size * CAP) / 1000 };
   });
-  if (half === "top") {
-    const last = s.words.length - 1;
-    const over = -s.caps[0]! * (s.split ?? 0.5) - lead;
-    if (s.top + over > -40) lines.push(letters(s.words[last]!, (-w * 1.03) / 2, over, sizeFor(s.words[last]!, w * 1.03), s.caps[last]!));
+  const deep = (half === "top" ? s.top : s.h - s.bottom) + leanOf(d, w);
+  const lines: string[] = [];
+  let i = 0;
+  let base = rows[0]!.cap * (1 - SPLIT);
+  while (half === "top" ? base > -deep : base - rows[i]!.cap < deep) {
+    lines.push(letters(rows[i]!.text, (-w * 1.03) / 2, base, rows[i]!.size));
+    if (half === "top") {
+      base -= rows[i]!.cap + lead;
+      i = (i + rows.length - 1) % rows.length;
+    } else {
+      i = (i + 1) % rows.length;
+      base += lead + rows[i]!.cap;
+    }
   }
-  fine = 10;
-  const curl = 70 * Math.max(k, 0.55);
-  const shade =
-    half === "top"
-      ? `<linearGradient id="${id}s${half}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${-curl * 1.7}" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".55" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient>`
-      : `<linearGradient id="${id}s${half}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="${curl * 1.5}"><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset=".3" stop-color="#000" stop-opacity=".07"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>`;
-  const lift = half === "top" ? 15 * Math.max(k, 0.6) : -3 * Math.max(k, 0.6);
-  if (light) {
-    const deep = (half === "top" ? 46 : -20) * Math.max(k, 0.6);
-    return `<defs><clipPath id="${id}c${half}"><path d="${body}"/></clipPath>${shade}<linearGradient id="${id}d${half}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="${deep}"><stop offset="0" stop-color="#000" stop-opacity="${half === "top" ? 0.3 : 0.14}"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient></defs>
-<g transform="translate(${w / 2} ${y}) skewY(${d.tilt})"><path d="M${line}L${w} ${deep}L${-w} ${deep}Z" fill="url(#${id}d${half})"/><path d="${body}" fill="${d.sheet}" pointer-events="auto"/><g clip-path="url(#${id}c${half})"><path d="${lines.join("")}" fill="${d.words}"/><rect x="${-w}" y="${half === "top" ? -curl * 1.7 : 0}" width="${2 * w}" height="${curl * 1.7}" fill="url(#${id}s${half})"/></g>${d.edge === "torn" ? `<path d="M${line}" fill="none" stroke="#fffdf8" stroke-width="${7 * k}" stroke-linejoin="round"/>` : ""}</g>`;
-  }
-  return `<defs><clipPath id="${id}c${half}"><path d="${body}"/></clipPath>${shade}<filter id="${id}f${half}" x="-10%" y="-20%" width="120%" height="140%"><feGaussianBlur stdDeviation="${(half === "top" ? 13 : 7) * Math.max(k, 0.6)}"/></filter></defs>
-<g transform="translate(${w / 2} ${y}) skewY(${d.tilt})"><path d="${body}" transform="translate(0 ${lift})" fill="#000" opacity="${half === "top" ? 0.42 : 0.22}" filter="url(#${id}f${half})"/><path d="${body}" fill="${d.sheet}"/><g clip-path="url(#${id}c${half})"><path d="${lines.join("")}" fill="${d.words}"/><rect x="${-w}" y="${half === "top" ? -curl * 1.7 : 0}" width="${2 * w}" height="${curl * 1.7}" fill="url(#${id}s${half})"/></g>${d.edge === "torn" ? `<path d="M${line}" fill="none" stroke="#fffdf8" stroke-width="${7 * k}" stroke-linejoin="round"/>` : ""}</g>`;
+  return paper(d, w, s.h, half === "top" ? s.top : s.bottom, half, id, `<path d="${lines.join("")}" fill="${d.words}"/>`);
 }
+
+// ---- a poster that fills a screen ----------------------------------------------------------
+
+/** A closed poster on the landing page: a few words and a sign, with room around them. */
+export interface Banner extends Pick<Design, "sheet" | "words" | "inside" | "edge" | "tilt"> {
+  /** the words, a line each */
+  says: string[];
+  /** the sign beside them, drawn with a pen on a 24 by 24 square */
+  icon: string;
+}
+
+/** The wallet's own rings: rounded squares, one round the other, round whatever a screen is about. */
+const rings = (x: number, y: number, size: number) =>
+  [
+    [2.26, 0.93, 0.07],
+    [1.62, 0.61, 0.09],
+    [1.25, 0.42, 0.11],
+    [1, 0.3, 0.13],
+  ]
+    .map(([side, round, white]) => `<rect x="${(x - (size * side!) / 2).toFixed(1)}" y="${(y - (size * side!) / 2).toFixed(1)}" width="${(size * side!).toFixed(1)}" height="${(size * side!).toFixed(1)}" rx="${(size * round!).toFixed(1)}" fill="#fff" opacity="${white}"/>`)
+    .join("");
+
+/** Px above the lower sheet's edge in its own drawing, so the tear's shape and its lean have room. */
+export const BANNER_ROOM = 150;
+
+/**
+ * A closed poster `w` by `h`, in its two halves. The words stand upright and only
+ * the tear leans. `at` is where it crosses the middle of the screen, through the
+ * first line of the words.
+ */
+export function banner(d: Banner, w: number, h: number, id: string): { at: number; lean: number; upper: { height: number; art: string }; lower: { height: number; art: string } } {
+  const wide = w > h;
+  // The page's own margins, so the words begin where everything else does.
+  const side = w < 768 ? 16 : Math.max(40, (w - 1480) / 2 + 40);
+  const room = w - 2 * side;
+  const air = -18;
+  // Four posters, one size: as large as the widest of their words allows.
+  const size = wide ? Math.min(h * 0.4, room * 0.21) : Math.min(h * 0.2, room * 0.346);
+  const pitch = size * 0.84;
+  const tall = pitch * (d.says.length - 1);
+  // The first line's foot. On a wide screen the words stand in the middle; on a tall one they are under the sign.
+  const foot = wide ? h * 0.52 + size * 0.33 - tall / 2 : h * 0.79 - tall;
+  const at = Math.round(foot - size * 0.3);
+  const lean = leanOf(d, w);
+  const sign = wide ? Math.min(h * 0.34, room * 0.2) : Math.min(w * 0.42, h * 0.2);
+  const [x, y] = wide ? [w - side - room * 0.17, h * 0.52] : [w / 2, Math.min(h * 0.33, foot - size * 0.8 - sign * 0.95)];
+  const print =
+    rings(x, y, sign * 1.72) +
+    `<path d="${d.icon}" transform="translate(${x - sign / 2} ${y - sign / 2}) scale(${sign / 24})" fill="none" stroke="${d.words}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<path d="${d.says.map((text, i) => letters(text, side - size * 0.02, foot + i * pitch, size, air)).join("")}" fill="${d.words}"/>`;
+  // Printed straight, on paper that leans.
+  const straight = `<g transform="skewY(${-d.tilt}) translate(${-w / 2} ${-at})">${print}</g>`;
+  return {
+    at,
+    lean,
+    upper: { height: Math.ceil(at + lean + 70), art: paper(d, w, h, at, "top", id, straight, true) },
+    lower: { height: Math.ceil(h - at + BANNER_ROOM + lean + 160), art: paper(d, w, h, BANNER_ROOM, "bottom", id, straight, true) },
+  };
+}
+
+// ---- the card --------------------------------------------------------------------------------
 
 export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
@@ -367,33 +349,43 @@ function amountLetters(amount: string, w: number, h: number): string {
     .join("");
 }
 
-/** The whole card, 1200 by 630, as an SVG document. `id` keeps two on one page apart. */
-export function cardSvg(d: Design, says: CardSays, id = "p"): string {
+/** The card in its pieces, from the back to the front: what is behind it, the amount on that, the sheet above the tear, the one below it, and anything in the air. */
+export function cardPieces(d: Design, says: CardSays, id = "p"): { ground: string; money: string; top: string; bottom: string; notes: string } {
   const [w, h] = [CARD_WIDTH, CARD_HEIGHT];
   const wide = says !== null && "amount" in says;
   const half = wide ? 116 : 62;
   const middle = 306;
-  const caps = [238, 190];
-  const shape: PosterShape = { w, h, top: middle - half, bottom: middle + half, words: d.wide, caps };
+  const shape: PosterShape = { w, h, top: middle - half, bottom: middle + half, words: d.wide };
   const across = says === null ? "" : "amount" in says ? amountLetters(says.amount, 610, says.amount.includes(" + ") ? 172 : 152) : centred(says.line, 0, 22, Math.min(74, sizeFor(says.line, 760, -14)), -14);
   const side = (text: string, x: number) => `<path d="${centred(text, x, 9, 27, 0)}" fill="${d.ink}"/>`;
-  const notes = d.notes ? note(70, 92, -24, 1, "#0f9d65") + note(1120, 110, 21, 1.15, "#17d089") + note(120, 560, 17, 1.2, "#17d089") + note(1090, 566, -19, 1, "#0f9d65") : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="${d.inside}"/>${liner(d.liner, d.ink, id, 1, w, h)}<g transform="translate(${w / 2} ${middle}) skewY(${d.tilt})">${wide ? mark(-478, 0, 25, d.ink) + side("intodreef.xyz", 474) : ""}<path d="${across}" fill="${d.ink}"/></g>${sheet(d, shape, "top", id)}${sheet(d, shape, "bottom", id)}${notes}</svg>`;
+  return {
+    ground: `<rect width="${w}" height="${h}" fill="${d.inside}"/>${liner(d.liner, d.ink, id, 1, w, h)}`,
+    money: `<g transform="translate(${w / 2} ${middle}) skewY(${d.tilt})">${wide ? mark(-478, 0, 25, d.ink) + side("intodreef.xyz", 474) : ""}<path d="${across}" fill="${d.ink}"/></g>`,
+    top: sheet(d, shape, "top", id),
+    bottom: sheet(d, shape, "bottom", id),
+    notes: d.notes ? note(18, 58, -24, 0.86, "#0f9d65") + note(1168, 66, 21, 0.95, "#17d089") + note(14, 604, 17, 0.9, "#17d089") + note(1186, 588, -19, 0.86, "#0f9d65") : "",
+  };
+}
+
+/** One drawing the size of the card, as an SVG document. */
+export const onCard = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CARD_WIDTH} ${CARD_HEIGHT}" width="${CARD_WIDTH}" height="${CARD_HEIGHT}">${body}</svg>`;
+
+/** The whole card, 1200 by 630, as an SVG document. `id` keeps two on one page apart. */
+export function cardSvg(d: Design, says: CardSays, id = "p"): string {
+  const p = cardPieces(d, says, id);
+  return onCard(p.ground + p.money + p.top + p.bottom + p.notes);
 }
 
 /** The two sheets of the page a link opens on, at the size of the screen, and the pattern behind them. */
-export function pagePoster(d: Design, w: number, h: number, said = w > h ? d.wide : d.tall): { top: string; bottom: string; liner: string; topAt: number } {
-  const phone = w <= h;
-  // Said again further down, so a tall screen never runs out of words.
-  const words = [...said, ...said];
-  const k = w / 390;
-  const caps = phone ? words.map((_, i) => (i === 0 ? 300 : 215) * k) : words.map((_, i) => (i === 0 ? 0.62 : 0.5) * h);
-  const topAt = Math.round(phone ? Math.min(h * 0.17, 150) : h * 0.24);
-  const shape = { w, h, words, caps, split: Math.min(0.5, (topAt + 26) / caps[0]!) };
+export function pagePoster(d: Design, w: number, h: number): { top: string; bottom: string; liner: string; topAt: number } {
+  // A wide screen has room for all of it on one line, above the tear.
+  const said = w > h ? [d.wide.join(" ")] : d.tall;
+  const topAt = Math.round(w <= h ? Math.min(h * 0.17, 150) : h * 0.24);
+  // The lower sheet is drawn past the foot of the screen: what is inside may be longer than that.
   return {
-    top: sheet(d, { ...shape, top: topAt, bottom: 0 }, "top", "claimt"),
+    top: sheet(d, { w, h, words: said, top: topAt, bottom: 0 }, "top", "claimt"),
     // drawn with its edge 60 px down, so the tear's own shape has room above it
-    bottom: sheet(d, { ...shape, top: 0, bottom: SHEET_ROOM }, "bottom", "claimb"),
+    bottom: sheet(d, { w, h: h + 700, words: said, top: 0, bottom: SHEET_ROOM }, "bottom", "claimb"),
     liner: liner(d.liner, d.ink, "claiml", Math.max(0.62, Math.min(1, w / 900)), w, h * 2),
     topAt,
   };

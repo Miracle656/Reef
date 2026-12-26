@@ -34,3 +34,29 @@ export function CopyButton({ value, className = "" }: { value: string; className
     </button>
   );
 }
+
+/** The same, where copying is the thing to do: large, with a word on it. */
+export function CopyPill({ value, label }: { value: string; /** what it copies, for a screen reader */ label: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      aria-label={copied ? "Copied" : label}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(value);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1800);
+        } catch {
+          /* clipboard blocked: the text itself can be held and copied */
+        }
+      }}
+      className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-ink px-4 text-[15px] font-bold text-on-ink transition-transform active:scale-95"
+    >
+      <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={copied ? 3 : 2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        {copied ? <path d="M20 6 9 17l-5-5" /> : <path d="M11 9h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />}
+      </svg>
+      <span aria-hidden>{copied ? "Copied" : "Copy"}</span>
+    </button>
+  );
+}

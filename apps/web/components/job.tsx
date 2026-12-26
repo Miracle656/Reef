@@ -1,8 +1,9 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type PointerEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type PointerEvent, type ReactNode, type RefObject } from "react";
 import Link from "next/link";
-import { ems, fill } from "@/lib/big-type";
+import { cashout } from "@umbra/core";
+import { SMALL, ems, fill } from "@/lib/big-type";
 import { TONE, type Tone } from "@/lib/tones";
 import { cn } from "@/lib/utils";
 import { AppShell } from "./app-shell";
@@ -26,15 +27,19 @@ export interface FrameValue {
   close?: () => void;
   /** starts pulling the pop-up down by its top */
   pull?: (e: PointerEvent) => void;
+  /** what this place showed last, so the next thing in it starts at its top */
+  at?: RefObject<string | null>;
 }
 export const Frame = createContext<FrameValue>({});
 
 /** A page that is one job. */
 export function JobPage({ href = "/wallet", children }: { href?: string; children: ReactNode }) {
+  const at = useRef<string | null>(null);
+  const frame = useMemo(() => ({ href, at }), [href]);
   return (
     <AppShell bare flush>
       <div className="md:p-5">
-        <Frame.Provider value={{ href }}>{children}</Frame.Provider>
+        <Frame.Provider value={frame}>{children}</Frame.Provider>
       </div>
     </AppShell>
   );
@@ -54,6 +59,9 @@ export const GLYPH = {
   shop: "M4 9.5 5.5 4h13L20 9.5M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0M5.5 12.5V20h13v-7.5M10 20v-4.5h4V20",
   note: "M12 8v5M12 16.5v.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
 } as const;
+
+/** The step of a job that is still loading. */
+const LOADING = "loading";
 
 const ROUND = "grid h-11 w-11 shrink-0 place-items-center rounded-full bg-black/10 transition-transform active:scale-90";
 
@@ -95,30 +103,36 @@ export function Job({
   const popup = Boolean(frame.close);
   const Title = popup ? "h2" : "h1";
   const alone = children === undefined || children === null;
+  const box = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const seen = useRef(step);
+  const own = useRef<string | null>(null);
+  const at = frame.at ?? own;
   useEffect(() => {
-    if (seen.current === step) return;
-    seen.current = step;
+    const was = at.current;
+    at.current = step;
+    // The first thing shown is at its top already, and so is what a grey one turns into.
+    if (was === null || was === LOADING || was === step) return;
     const el = heading.current;
     for (let up = el?.parentElement; up; up = up.parentElement) if (up.scrollTop > 0) up.scrollTop = 0;
-    el?.focus({ preventScroll: true });
-  }, [step]);
+    // Unless something in the new step has asked for the focus itself (the tabs on Receive).
+    if (!box.current?.contains(document.activeElement)) el?.focus({ preventScroll: true });
+  }, [at, step]);
   const arrow = <Glyph d={GLYPH.back} />;
 
   return (
-    <div className="@container">
+    <div ref={box} className="@container">
       <div className={alone ? "" : `@3xl:grid ${list ? "@3xl:grid-cols-[minmax(0,0.78fr)_minmax(0,1fr)]" : "@3xl:grid-cols-[minmax(0,1.14fr)_minmax(0,1fr)]"}`}>
         <section
           className={cn(
-            "on-tint relative flex flex-col overflow-hidden rounded-b-[34px] px-4 pb-5 pt-4 transition-[background-color] duration-500",
+            // clip, not hidden: a hidden box can still be scrolled sideways by what is focused in it
+            "on-tint relative flex flex-col overflow-clip rounded-b-[34px] px-4 pb-5 pt-4 transition-[background-color] duration-500",
             popup ? "md:rounded-[30px] md:px-6 md:pb-6" : "md:rounded-[34px] md:px-7 md:pb-7 md:pt-6",
             alone
               ? popup
                 ? "min-h-[min(560px,80dvh)]"
                 : full
-                  ? "-mb-28 min-h-dvh max-md:rounded-none md:mb-0 md:min-h-[calc(100dvh-74px)]"
-                  : "min-h-[calc(100dvh-7rem)] md:min-h-[calc(100dvh-74px)]"
+                  ? "mb-[calc(var(--foot,0px)*-1)] min-h-dvh max-md:rounded-none md:mb-0 md:min-h-[calc(100dvh-74px)]"
+                  : "min-h-[calc(100dvh-var(--foot,7rem))] md:min-h-[calc(100dvh-74px)]"
               : popup
                 ? "@3xl:sticky @3xl:top-2.5 @3xl:min-h-[min(620px,calc(94dvh-20px))] @3xl:self-start"
                 : "@3xl:sticky @3xl:top-5 @3xl:min-h-[calc(100dvh-74px)] @3xl:self-start",
@@ -147,7 +161,7 @@ export function Job({
           </div>
         </section>
         {alone ? null : (
-          <div key={step} className={cn("job-in relative flex flex-col px-4 pb-6 pt-6", popup ? "md:px-5 @3xl:pb-4" : "md:px-1 @3xl:pb-2 @3xl:pl-8 @3xl:pr-2", seam ? (popup ? "@3xl:pt-20" : "@3xl:pt-[88px]") : popup ? "@3xl:pt-[70px]" : "@3xl:pt-2")}>
+          <div key={step} className={cn("job-in relative flex flex-col px-4 pb-6 pt-6", popup ? "md:px-5 @3xl:pb-4" : "md:px-1 @3xl:pb-2 @3xl:pr-2", seam ? "@3xl:pl-12" : popup ? "" : "@3xl:pl-8", seam ? (popup ? "@3xl:pt-20" : "@3xl:pt-[88px]") : popup ? "@3xl:pt-[70px]" : "@3xl:pt-2")}>
             {seam ? <div className="absolute left-1/2 top-0 z-10 -translate-x-1/2 -translate-y-1/2 @3xl:left-0 @3xl:top-[212px]">{seam}</div> : null}
             {children}
           </div>
@@ -172,27 +186,7 @@ export const JobEnd = ({ children, className = "" }: { children: ReactNode; clas
 
 // ---- big things ----------------------------------------------------------------
 
-/** How large the small part of a big line is: cents, or a coin's ticker. */
-const SMALL = 0.42;
-
-/** Big type set close, with room left after a point or a comma. */
-export const Tight = ({ text }: { text: string }) => text.split(/([.,])/).map((part, i) => (i % 2 ? <span key={i} className="tracking-normal">{part}</span> : part));
-
-/** One line, as large as its space allows. `small` follows it at under half the size. */
-export function Big({ text, small = "", max = 150, className = "" }: { text: string; small?: string; max?: number; className?: string }) {
-  return (
-    <span className={cn("block w-full @container", className)}>
-      <span className="block whitespace-nowrap font-black leading-[0.98] tracking-[-0.045em]" style={{ fontSize: fill(ems(text) + ems(small) * SMALL, max) }}>
-        <Tight text={text} />
-        {small ? (
-          <span className="tracking-[-0.045em]" style={{ fontSize: `${SMALL}em` }}>
-            <Tight text={small} />
-          </span>
-        ) : null}
-      </span>
-    </span>
-  );
-}
+export { Big, Tight } from "./big";
 
 /**
  * A dollar balance, as large as its space allows, whose digits roll to it:
@@ -206,7 +200,7 @@ export function BigBalance({ text, from, hidden = false, max = 300 }: { text: st
   return (
     <span className="block w-full @container">
       <span className="sr-only">{hidden ? "Balance hidden" : `$${text}`}</span>
-      <span aria-hidden className="block whitespace-nowrap font-black leading-none tracking-[-0.045em]" style={{ fontSize: fill(width, max) }}>
+      <span aria-hidden className="block whitespace-nowrap font-black leading-none tracking-[-0.018em]" style={{ fontSize: fill(width, max) }}>
         <RollingText text={`$${show(whole)}`} from={hidden ? undefined : `$${wholeFrom}`} />
         <span style={{ fontSize: `${SMALL}em` }}>
           <RollingText text={`.${show(cents)}`} from={hidden || !centsFrom ? undefined : `.${centsFrom}`} />
@@ -221,6 +215,13 @@ export function bigCoin(stable: boolean, symbol: string, amount: string): { text
   if (!stable) return { text: amount, small: ` ${symbol}` };
   const [whole, cents] = amount.split(".");
   return { text: `$${whole}`, small: cents ? `.${cents}` : "" };
+}
+
+/** Naira split for `Big`: the kobo small. */
+export function bigNaira(amount: string): { text: string; small: string } {
+  const text = cashout.formatNgn(amount);
+  const dot = text.lastIndexOf(".");
+  return { text: text.slice(0, dot), small: text.slice(dot) };
 }
 
 /** An amount being typed, as large as its space allows: it gives way as it gets longer, and never wraps. */
@@ -248,7 +249,7 @@ export function BigInput({
   const own = ems(shown) + shown.length * 0.012 + 0.12;
   return (
     <label className="block w-full cursor-text border-b-[3px] border-black/15 pb-1.5 transition-colors @container focus-within:border-[#15151a]">
-      <span className="flex items-baseline whitespace-nowrap font-black leading-[0.98] tracking-[-0.045em] transition-[font-size] duration-200 motion-reduce:transition-none" style={{ fontSize: fill(ems(prefix) + own + (suffix ? ems(` ${suffix}`) * SMALL : 0), max) }}>
+      <span className="flex items-baseline whitespace-nowrap font-black leading-[0.98] tracking-[-0.018em] transition-[font-size] duration-200 motion-reduce:transition-none" style={{ fontSize: fill(ems(prefix) + own + (suffix ? ems(` ${suffix}`) * SMALL : 0), max) }}>
         {prefix ? (
           <span aria-hidden className={value ? "" : "opacity-40"}>
             {prefix}
@@ -267,7 +268,7 @@ export function BigInput({
           {...rest}
         />
         {suffix ? (
-          <span aria-hidden className="ml-[0.12em] tracking-[-0.045em]" style={{ fontSize: `${SMALL}em` }}>
+          <span aria-hidden className="ml-[0.12em] tracking-[-0.018em]" style={{ fontSize: `${SMALL}em` }}>
             {suffix}
           </span>
         ) : null}
@@ -317,6 +318,61 @@ export function Choice<T extends string>({ label, options, value, onChange, clas
   );
 }
 
+/** The two or three sides of one job, side by side on its colour. */
+export function Tabs<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  hold = false,
+}: {
+  label: string;
+  options: readonly { value: T; show: ReactNode }[];
+  value: T;
+  onChange: (value: T) => void;
+  /** just switched: the keyboard stays on the choice, though what holds it is new */
+  hold?: boolean;
+}) {
+  const chosen = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (hold) chosen.current?.focus({ preventScroll: true });
+    // only as it appears
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div className="flex rounded-full bg-black/10 p-1" role="tablist" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          ref={value === o.value ? chosen : undefined}
+          type="button"
+          role="tab"
+          aria-selected={value === o.value}
+          onClick={() => value !== o.value && onChange(o.value)}
+          className={cn("h-11 flex-1 rounded-full px-3 text-[15px] font-bold transition-colors", value === o.value && "bg-ink text-on-ink")}
+        >
+          {o.show}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** On or off, with what it does beside it. */
+export function Switch({ on, onChange, title, children }: { on: boolean; onChange: (on: boolean) => void; title: string; children?: ReactNode }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className="flex min-h-[68px] w-full items-center justify-between gap-4 rounded-[22px] bg-[color:var(--field)] px-4 py-3 text-left">
+      <span className="min-w-0">
+        <span className="block text-[17px] font-black leading-tight tracking-[-0.02em]">{title}</span>
+        {children ? <span className="mt-0.5 block text-[14.5px] leading-snug text-ink-soft">{children}</span> : null}
+      </span>
+      <span aria-hidden className={cn("relative h-9 w-[60px] shrink-0 rounded-full transition-colors duration-300", on ? "bg-ink" : "bg-ink/20")}>
+        <span className={cn("absolute top-1 h-7 w-7 rounded-full transition-[left,background-color] duration-300 ease-[cubic-bezier(.22,1,.36,1)]", on ? "left-7 bg-on-ink" : "left-1 bg-surface")} />
+      </span>
+    </button>
+  );
+}
+
 /** What a field is for. */
 export const Name = ({ children, aside }: { children: ReactNode; aside?: ReactNode }) => (
   <span className="mb-2 flex items-baseline justify-between gap-3">
@@ -337,6 +393,23 @@ export function Fact({ label, children, note }: { label: string; children: React
     </div>
   );
 }
+
+/** What happens, in order. */
+export const Numbered = ({ tone, items }: { tone: Tone; items: readonly (readonly [title: string, body: ReactNode])[] }) => (
+  <ol className="space-y-4">
+    {items.map(([title, body], n) => (
+      <li key={title} className="flex gap-4">
+        <span className="on-tint grid h-11 w-11 shrink-0 place-items-center rounded-full text-[20px] font-black" style={{ background: TONE[tone] }}>
+          {n + 1}
+        </span>
+        <span className="text-[16px] leading-snug text-ink-soft">
+          <b className="block text-[18px] font-black tracking-[-0.02em] text-ink">{title}</b>
+          {body}
+        </span>
+      </li>
+    ))}
+  </ol>
+);
 
 /** Something the person has to know before going on: said where it can't be missed. */
 export function Notice({ children, tone = "plain" }: { children: ReactNode; tone?: Tone }) {
@@ -376,7 +449,7 @@ export function JobSkeleton({ tone, title }: { tone: Tone; title: string }) {
     <Job
       tone={tone}
       title={title}
-      step="loading"
+      step={LOADING}
       top={
         <div role="status" aria-label="Loading">
           <Bone className="h-[104px] w-[62%] rounded-[28px] md:h-[136px]" />
@@ -408,7 +481,7 @@ export function JobStuck({ tone, title, children, body, onRetry, action }: { ton
       step="stuck"
       top={
         <div className="mt-auto max-w-[680px]">
-          <p className="text-[38px] font-black leading-[1] tracking-[-0.045em] [text-wrap:balance] md:text-[60px]">{children}</p>
+          <p className="text-[38px] font-black leading-[1] tracking-[-0.03em] [text-wrap:balance] md:text-[60px]">{children}</p>
           {body ? <div className="mt-4 max-w-[560px] text-[17px] font-medium leading-snug">{body}</div> : null}
           {onRetry ? (
             <Button size="lg" className="mt-6" onClick={onRetry}>

@@ -1,18 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { cashout, onramp, wallet } from "@umbra/core";
 import { walletConfig } from "@/lib/config";
 import { activeOnrampOrder, OnrampApiError, OnrampLockedError, useOnrampApi, useOnrampInfo, type OnrampInfo } from "@/lib/onramp";
+import { TONE } from "@/lib/tones";
 import { sendErrorMessage, useWalletOwner } from "@/lib/wallet";
-import { AppShell } from "./app-shell";
-import { CopyButton } from "./copy-button";
-import { FormSkeleton } from "./skeleton";
-import { Button, Card, Input, Spinner } from "./ui";
+import { BankBadge } from "./bank-picker";
+import { CoinIcon } from "./coin-icon";
+import { CopyPill } from "./copy-button";
+import { Big, BigInput, BigTick, Fact, GoLink, Job, JobEnd, JobPage, JobSkeleton, JobStuck, Name, Notice, Numbered, Pill, Wrong, bigNaira } from "./job";
+import { Button, Input, Spinner } from "./ui";
 import { noteJustNow } from "./wallet-done";
+
+const TITLE = "Add money";
+/** A sentence as large as a number. */
+const SAID = "font-black leading-[0.96] tracking-[-0.03em] [text-wrap:balance]";
 
 type LiveInfo = Extract<OnrampInfo, { available: true }>;
 type Order = onramp.OnrampOrderView;
@@ -38,27 +43,6 @@ function clock(ms: number): string {
   return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-start justify-between gap-4 py-2.5">
-      <span className="shrink-0 text-sm text-ink-soft">{label}</span>
-      <span className="min-w-0 text-right text-sm font-semibold text-ink">{children}</span>
-    </div>
-  );
-}
-
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <label className="mt-4 block">
-      <span className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-ink-faint">
-        <span>{label}</span>
-        {hint ? <span className="normal-case tracking-normal">{hint}</span> : null}
-      </span>
-      <span className="mt-1.5 block">{children}</span>
-    </label>
-  );
-}
-
 const STATUS_TEXT: Record<onramp.OnrampStatus, { title: string; body: string }> = {
   awaiting_payment: { title: "Waiting for your transfer", body: "Bank transfers usually land within a few minutes. You can leave this page; the dollars arrive by themselves." },
   processing: { title: "Transfer received", body: "Your naira arrived. The dollars are on their way to this wallet." },
@@ -79,34 +63,23 @@ export function WalletAddMoney() {
   const info = useOnrampInfo(address);
   const keep = mounted && viewOnly ? window.location.search : "";
 
-  let body: React.ReactNode;
-  if (!mounted || !walletConfig || !address || info.isLoading) body = <FormSkeleton />;
-  else if (!info.data?.available) {
-    body = (
-      <Card className="p-5">
-        <h2 className="text-[20px] font-black leading-tight tracking-tight">Adding money by bank transfer isn&apos;t available yet</h2>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">{info.data?.reason ?? "Try again later."} Until then, anyone can pay you in dollars at your address.</p>
-        <Link href={`/wallet/receive${keep}`} className="mt-4 inline-block text-sm font-bold text-accent underline-offset-4 hover:underline">
-          Show my address
-        </Link>
-      </Card>
-    );
-  } else body = <AddMoney address={address} info={info.data} viewOnly={viewOnly} onHome={() => router.push(`/wallet${keep}`)} />;
-
   return (
-    <AppShell bare>
-      <div className="mx-auto max-w-xl space-y-4 pb-4">
-        <div className="relative flex h-11 items-center justify-center">
-          <Link href={`/wallet${keep}`} aria-label="Back to wallet" className="absolute left-0 grid h-11 w-11 place-items-center rounded-full border border-[color:var(--glass-border)] bg-surface text-ink">
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 12H5M11 18l-6-6 6-6" />
-            </svg>
-          </Link>
-          <h1 className="text-[17px] font-bold">Add money</h1>
-        </div>
-        <div className="reef-rise">{body}</div>
-      </div>
-    </AppShell>
+    <JobPage href={`/wallet${keep}`}>
+      {!mounted || !walletConfig || !address || info.isLoading ? (
+        <JobSkeleton tone="add" title={TITLE} />
+      ) : !info.data?.available ? (
+        <JobStuck
+          tone="add"
+          title={TITLE}
+          body={`${info.data?.reason ?? "Try again later."} Until then, anyone can pay you in dollars at your address.`}
+          action={<GoLink href={`/wallet/receive${keep}`}>Show my address</GoLink>}
+        >
+          Adding money by bank transfer isn&apos;t available yet
+        </JobStuck>
+      ) : (
+        <AddMoney address={address} info={info.data} viewOnly={viewOnly} onHome={() => router.push(`/wallet${keep}`)} />
+      )}
+    </JobPage>
   );
 }
 
@@ -146,7 +119,7 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
     cents = null;
   }
   const amountOk = cents !== null && cents >= min && cents <= max;
-  const estimate = cents !== null && cents > 0n && info.rate ? formatNgn(cashout.fromHundredths(cashout.koboForCents(cents, info.rate))) : null;
+  const estimate = cents !== null && cents > 0n && cents <= max && info.rate ? cashout.fromHundredths(cashout.koboForCents(cents, info.rate)) : null;
 
   const order = step.name === "pay" || step.name === "status" ? step.order : null;
   const live = order !== null && !onramp.isOnrampTerminal(order.status);
@@ -253,69 +226,74 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
     setStep({ name: "amount" });
   };
 
-  const rehearsal =
-    info.mode === "mock" ? (
-      <p className="mb-4 rounded-2xl bg-surface-muted px-3.5 py-2.5 text-[13px] font-semibold text-ink">Rehearsal: these bank details are made up. Don&apos;t send money to them.</p>
-    ) : null;
+  /** A step back, with what was typed still there. */
+  const back = () => {
+    setError(null);
+    setStep({ name: "amount" });
+  };
+
+  const rehearsal = info.mode === "mock" ? <Notice>Rehearsal: these bank details are made up. Don&apos;t send money to them.</Notice> : null;
 
   // ---- status ----
   if (step.name === "status") {
     const o = step.order;
     const text = STATUS_TEXT[o.status];
     const done = o.status === "delivered";
+    const over = onramp.isOnrampTerminal(o.status);
     return (
-      <Card className="p-6 text-center">
-        {rehearsal}
-        {done ? (
-          <span className="reef-tick mx-auto grid h-16 w-16 place-items-center rounded-full bg-[#16c784] text-white">
-            <svg className="h-8 w-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M20 6 9 17l-5-5" pathLength={1} />
-            </svg>
-          </span>
-        ) : onramp.isOnrampTerminal(o.status) ? null : (
-          <Spinner className="mx-auto h-8 w-8 text-accent" />
-        )}
-        <h2 aria-live="polite" className="mt-4 text-[22px] font-black leading-tight tracking-tight">
-          {done ? `${usd(o)} added` : text.title}
-        </h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">{text.body}</p>
-        <div className="mt-4 divide-y divide-[color:var(--glass-border)] text-left">
-          <Row label="You transfer">{formatNgn(o.amountNgn)}</Row>
-          <Row label="You get">{usd(o)} USDC</Row>
-          {onramp.isOnrampTerminal(o.status) ? null : (
-            <Row label="To">
-              {o.bankName} · <span className="font-mono">{o.accountNumber}</span>
-            </Row>
-          )}
-        </div>
-        {paused ? (
-          <Button variant="outline" className="mt-4 w-full" disabled={busy} onClick={() => run(async () => void (await api(address, { action: "get", orderId: o.id }).then((r) => (setPaused(false), setStep({ name: "status", order: r.order })))))}>
-            Confirm it&apos;s you to keep following this
-          </Button>
-        ) : null}
-        {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
-        <div className="mt-5 space-y-2">
-          <Button
-            size="lg"
-            className="w-full"
-            onClick={() => {
-              if (done) noteJustNow(`Added ${usd(o)} just now`);
-              onHome();
-            }}
-          >
-            {done ? "Done" : "Back to wallet"}
-          </Button>
-          {o.status === "awaiting_payment" ? (
-            <button type="button" className="text-sm font-semibold text-ink-soft underline underline-offset-4" onClick={() => setStep({ name: "pay", order: o })}>
-              Show the bank details again
-            </button>
-          ) : onramp.isOnrampTerminal(o.status) ? (
-            <button type="button" className="text-sm font-semibold text-accent underline-offset-4 hover:underline" onClick={again}>
-              Add more
-            </button>
-          ) : null}
-        </div>
-      </Card>
+      <Job
+        tone="add"
+        title={TITLE}
+        step={`status-${o.id}`}
+        top={
+          <div className="my-auto grid gap-8 @3xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] @3xl:items-center @3xl:gap-14">
+            <div aria-live="polite">
+              {done ? <BigTick className="mb-6 h-24 w-24 @3xl:h-[168px] @3xl:w-[168px]" /> : over ? null : <OnItsWay bank={o.bankName} arrived={o.status === "processing"} />}
+              <h2 className={`${SAID} text-[44px] @3xl:text-[76px]`}>{done ? `${usd(o)} added` : text.title}</h2>
+              <p className="mt-3 max-w-[520px] text-[17px] font-medium leading-snug">{text.body}</p>
+            </div>
+            <div>
+              {rehearsal}
+              <dl className={rehearsal ? "mt-2" : ""}>
+                <Fact label="You transfer">{formatNgn(o.amountNgn)}</Fact>
+                <Fact label="You get">{usd(o)} USDC</Fact>
+                {over ? null : (
+                  <Fact label="To" note={o.bankName}>
+                    <span className="font-mono">{o.accountNumber}</span>
+                  </Fact>
+                )}
+              </dl>
+              <div className="mt-5 space-y-3">
+                {paused ? (
+                  <Button size="lg" variant="outline" className="w-full" disabled={busy} onClick={() => run(async () => void (await api(address, { action: "get", orderId: o.id }).then((r) => (setPaused(false), setStep({ name: "status", order: r.order })))))}>
+                    Confirm it&apos;s you to keep following this
+                  </Button>
+                ) : null}
+                {error ? <Wrong>{error}</Wrong> : null}
+                <Button
+                  size="lg"
+                  className="w-full"
+                  onClick={() => {
+                    if (done) noteJustNow(`Added ${usd(o)} just now`);
+                    onHome();
+                  }}
+                >
+                  {done ? "Done" : "Back to wallet"}
+                </Button>
+                {o.status === "awaiting_payment" ? (
+                  <Button size="lg" variant="outline" className="w-full" onClick={() => setStep({ name: "pay", order: o })}>
+                    Show the bank details again
+                  </Button>
+                ) : over ? (
+                  <Button size="lg" variant="outline" className="w-full" onClick={again}>
+                    Add more
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        }
+      />
     );
   }
 
@@ -324,52 +302,65 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
     const o = step.order;
     const left = o.expiresAtMs - nowMs;
     const late = left <= 0;
+    const share = Math.max(0, Math.min(1, left / Math.max(1, o.expiresAtMs - o.createdAtMs)));
+    const giveUp = () => (activeOnrampOrder.set(address, null), again());
     return (
-      <Card className="p-5">
-        {rehearsal}
-        <p className="text-center font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">Transfer exactly</p>
-        <p className="mt-1 flex items-center justify-center gap-2 text-[38px] font-black leading-none tracking-tight">
-          {formatNgn(o.amountNgn)}
-          <CopyButton value={o.amountNgn} />
-        </p>
-        <p className="mt-2 text-center text-sm text-ink-soft">
-          from your banking app, and <b className="text-ink">{usd(o)} USDC</b> lands in this wallet.
-        </p>
-
-        <div className="mt-4 rounded-2xl bg-surface-muted px-4 py-1">
-          <div className="divide-y divide-[color:var(--glass-border)]">
-            <Row label="Bank">{o.bankName}</Row>
-            <Row label="Account number">
-              <span className="inline-flex items-center gap-2">
-                <span className="font-mono text-[17px] tracking-wide">{o.accountNumber}</span>
-                <CopyButton value={o.accountNumber} />
-              </span>
-            </Row>
-            <Row label="Account name">{o.accountName}</Row>
+      <Job
+        tone="add"
+        title={TITLE}
+        step="pay"
+        top={
+          <>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[17px] font-bold">Transfer exactly</p>
+              <CopyPill value={o.amountNgn} label="Copy the amount" />
+            </div>
+            <Big {...bigNaira(o.amountNgn)} max={190} className="mt-2" />
+            <p className="mt-3 text-[17px] font-medium leading-snug">
+              from your banking app, and <b className="font-black">{usd(o)} USDC</b> lands in this wallet.
+            </p>
+            {/* the time that is left, running out */}
+            <div role="timer" className={`relative mt-5 h-12 overflow-hidden rounded-full ${late || left < 120_000 ? "bg-[#86150b] text-[#f6f5f1]" : "bg-black/10"}`}>
+              {late ? null : <span aria-hidden className="absolute inset-y-0 left-0 bg-black/15 transition-[width] duration-1000 ease-linear motion-reduce:transition-none" style={{ width: `${(share * 100).toFixed(1)}%` }} />}
+              <span className="relative flex h-full items-center px-5 text-[16px] font-black tabular-nums">{late ? "Time ran out" : `Pay within ${clock(left)}`}</span>
+            </div>
+          </>
+        }
+      >
+        <Name>To this account</Name>
+        <div className="rounded-[24px] bg-[color:var(--field)] p-4">
+          <div className="flex items-center justify-between gap-3">
+            <p className="min-w-0 text-[clamp(26px,8.6vw,38px)] font-black leading-none tracking-[-0.02em]">{o.accountNumber}</p>
+            <CopyPill value={o.accountNumber} label="Copy the account number" />
+          </div>
+          <div className="mt-4 flex items-center gap-3">
+            <Bank name={o.bankName} size={44} />
+            <div className="min-w-0">
+              <p className="break-words text-[17px] font-black leading-tight tracking-[-0.02em]">{o.accountName}</p>
+              <p className="mt-0.5 text-[15px] leading-snug text-ink-soft">{o.bankName}</p>
+            </div>
           </div>
         </div>
-
-        <div className="mt-3 divide-y divide-[color:var(--glass-border)]">
-          <Row label="Rate">$1 = {formatNgn(Number(o.rate).toFixed(2))}</Row>
-          {Number(o.feeNgn) > 0 ? <Row label="Fee, included">{formatNgn(o.feeNgn)}</Row> : null}
-          <Row label={late ? "Time left" : "Pay within"}>
-            <span className={late || left < 120_000 ? "text-danger" : ""}>{late ? "Ran out" : clock(left)}</span>
-          </Row>
-        </div>
-
-        <p className="mt-3 text-[13px] leading-relaxed text-ink-soft">
+        <p className={`mt-3 text-[15px] leading-snug ${late ? "font-bold text-danger" : "text-ink-soft"}`}>
           {late
             ? "This order has run out of time. Don't pay it now: start a new one."
             : "Send the exact amount, once, before the time runs out. This account is for this order only: don't save it or reuse it."}
         </p>
-        {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
-        <Button size="lg" className="mt-4 w-full" disabled={late} onClick={() => setStep({ name: "status", order: o })}>
-          I&apos;ve made the transfer
-        </Button>
-        <button type="button" className="mt-3 block w-full text-center text-sm font-semibold text-ink-soft underline underline-offset-4" onClick={() => (activeOnrampOrder.set(address, null), again())}>
-          {late ? "Start a new one" : "Cancel, I haven't paid"}
-        </button>
-      </Card>
+        <JobEnd>
+          {rehearsal}
+          {error ? <Wrong>{error}</Wrong> : null}
+          <Button size="lg" className="w-full" disabled={late} onClick={() => setStep({ name: "status", order: o })}>
+            I&apos;ve made the transfer
+          </Button>
+          <Button size="lg" variant="outline" className="w-full" onClick={giveUp}>
+            {late ? "Start a new one" : "Cancel, I haven't paid"}
+          </Button>
+        </JobEnd>
+        <dl className="mt-4">
+          <Fact label="Rate">{formatNgn(Number(o.rate).toFixed(2))} per $1</Fact>
+          {Number(o.feeNgn) > 0 ? <Fact label="Fee, included">{formatNgn(o.feeNgn)}</Fact> : null}
+        </dl>
+      </Job>
     );
   }
 
@@ -377,47 +368,72 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
   if (step.name === "details") {
     const ready = firstName.trim().length >= 2 && lastName.trim().length >= 2 && /^\S+@\S+\.\S+$/.test(email.trim()) && onramp.tidyPhone(phone) !== null;
     return (
-      <Card className="p-5">
-        <p className="font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">Step 1 of 2 · once only</p>
-        <h2 className="mt-1.5 text-[22px] font-black leading-tight tracking-tight">Who is paying?</h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">Our payment partner has to know who a bank transfer comes from. ReeF passes these on and doesn&apos;t keep them.</p>
+      <Job
+        tone="add"
+        title={TITLE}
+        step="details"
+        onBack={busy ? undefined : back}
+        right={<Once step={1} />}
+        top={
+          <>
+            <h2 className={`${SAID} text-[56px] md:text-[88px]`}>Who is paying?</h2>
+            <p className="mt-3 max-w-[520px] text-[17px] font-medium leading-snug">Our payment partner has to know who a bank transfer comes from. ReeF passes these on and doesn&apos;t keep them.</p>
+          </>
+        }
+      >
         <div className="grid grid-cols-2 gap-3">
-          <Field label="First name">
+          <label className="block min-w-0">
+            <Name>First name</Name>
             <Input autoComplete="given-name" value={firstName} maxLength={60} onChange={(e) => (setFirstName(e.target.value), setError(null))} />
-          </Field>
-          <Field label="Last name">
+          </label>
+          <label className="block min-w-0">
+            <Name>Last name</Name>
             <Input autoComplete="family-name" value={lastName} maxLength={60} onChange={(e) => (setLastName(e.target.value), setError(null))} />
-          </Field>
+          </label>
         </div>
-        <Field label="Email">
+        <p className="mt-2.5 text-[15px] leading-snug text-ink-soft">Use the names on your NIN, as the next step checks it.</p>
+        <label className="mt-5 block">
+          <Name>Email</Name>
           <Input type="email" autoComplete="email" autoCapitalize="off" placeholder="you@example.com" value={email} maxLength={120} onChange={(e) => (setEmail(e.target.value), setError(null))} />
-        </Field>
-        <Field label="Phone number">
+        </label>
+        <label className="mt-5 block">
+          <Name>Phone number</Name>
           <Input type="tel" inputMode="tel" autoComplete="tel" placeholder="0803 123 4567" value={phone} maxLength={20} onChange={(e) => (setPhone(e.target.value), setError(null))} />
-        </Field>
-        <p className="mt-3 text-[13px] text-ink-soft">Use the names on your NIN, as the next step checks it.</p>
-        {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
-        <Button size="lg" className="mt-4 w-full" disabled={busy || viewOnly || !ready} onClick={saveDetails}>
-          {busy ? <Spinner className="border-on-ink" /> : null}
-          {busy ? "Saving…" : "Continue"}
-        </Button>
-        <button type="button" className="mt-3 block w-full text-center text-sm font-semibold text-ink-soft underline underline-offset-4" disabled={busy} onClick={again}>
-          Back
-        </button>
-      </Card>
+        </label>
+        <JobEnd>
+          {error ? <Wrong>{error}</Wrong> : null}
+          <Button size="lg" className="w-full" disabled={busy || viewOnly || !ready} onClick={saveDetails}>
+            {busy ? <Spinner className="border-on-ink" /> : null}
+            {busy ? "Saving…" : "Continue"}
+          </Button>
+          <Button size="lg" variant="outline" className="w-full" disabled={busy} onClick={back}>
+            Back
+          </Button>
+        </JobEnd>
+      </Job>
     );
   }
 
   // ---- the identity check (first time only) ----
   if (step.name === "check") {
     return (
-      <Card className="p-5">
-        <p className="font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">Step 2 of 2 · once only</p>
-        <h2 className="mt-1.5 text-[22px] font-black leading-tight tracking-tight">Confirm it&apos;s you</h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
-          Enter your National Identification Number (NIN). Our payment partner checks it once, as the rules for bank transfers require. ReeF doesn&apos;t store it.
-        </p>
-        <Field label="NIN" hint="11 digits">
+      <Job
+        tone="add"
+        title={TITLE}
+        step="check"
+        onBack={busy ? undefined : back}
+        right={<Once step={2} />}
+        top={
+          <>
+            <h2 className={`${SAID} text-[56px] md:text-[88px]`}>Confirm it&apos;s you</h2>
+            <p className="mt-3 max-w-[520px] text-[17px] font-medium leading-snug">
+              Enter your National Identification Number (NIN). Our payment partner checks it once, as the rules for bank transfers require. ReeF doesn&apos;t store it.
+            </p>
+          </>
+        }
+      >
+        <label className="block">
+          <Name aside="11 digits">NIN</Name>
           <Input
             inputMode="numeric"
             autoComplete="off"
@@ -425,88 +441,118 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
             value={nin}
             maxLength={11}
             onChange={(e) => (setNin(e.target.value.replace(/\D/g, "")), setError(null))}
-            className="font-mono tracking-widest"
+            className="font-mono text-[22px] font-bold tracking-[0.12em]"
           />
-        </Field>
-        <p className="mt-3 text-[13px] text-ink-soft">Dial *346# on the phone line linked to your NIN to see it. A NIN works for one account only.</p>
-        {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
-        <Button size="lg" className="mt-4 w-full" disabled={busy || viewOnly || !onramp.isNin(nin)} onClick={check}>
-          {busy ? <Spinner className="border-on-ink" /> : null}
-          {busy ? "Checking, this can take half a minute…" : "Check and continue"}
-        </Button>
-        <button type="button" className="mt-3 block w-full text-center text-sm font-semibold text-ink-soft underline underline-offset-4" disabled={busy} onClick={again}>
-          Back
-        </button>
-      </Card>
+        </label>
+        <p className="mt-2.5 text-[15px] leading-snug text-ink-soft">Dial *346# on the phone line linked to your NIN to see it. A NIN works for one account only.</p>
+        <JobEnd>
+          {error ? <Wrong>{error}</Wrong> : null}
+          <Button size="lg" className="w-full" disabled={busy || viewOnly || !onramp.isNin(nin)} onClick={check}>
+            {busy ? <Spinner className="border-on-ink" /> : null}
+            {busy ? "Checking, up to half a minute…" : "Check and continue"}
+          </Button>
+          <Button size="lg" variant="outline" className="w-full" disabled={busy} onClick={back}>
+            Back
+          </Button>
+        </JobEnd>
+      </Job>
     );
   }
 
   // ---- the amount ----
   const quick = [10n, 20n, 50n, 100n].map((n) => n * 100n).filter((c) => c >= min && c <= max);
+  const wrong = cents !== null && cents > 0n && cents < min ? `The smallest amount is ${dollars(min)}.` : cents !== null && cents > max ? `The most you can add at once is ${dollars(max)}.` : null;
   return (
-    <Card className="p-5">
-      {rehearsal}
-      <h2 className="text-[22px] font-black leading-tight tracking-tight">Add money from your bank</h2>
-      <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">Pay naira by bank transfer and get dollars (USDC) in this wallet, usually within minutes.</p>
-
-      {resumable ? (
-        <button type="button" disabled={busy} onClick={resume} className="mt-4 flex w-full items-center justify-between gap-3 rounded-2xl border border-[color:var(--glass-border)] bg-surface-muted px-4 py-3 text-left">
-          <span>
-            <span className="block text-sm font-bold text-ink">You have a transfer in progress</span>
-            <span className="block text-[13px] text-ink-soft">See its bank details and where it is.</span>
-          </span>
-          {busy ? <Spinner /> : <span className="text-sm font-bold text-accent">Open</span>}
-        </button>
-      ) : null}
-
-      <Field label="Dollars to add" hint={`${dollars(min)} to ${dollars(max)}`}>
-        <span className="relative block">
-          <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[22px] font-black text-ink-soft">$</span>
-          <Input inputMode="decimal" autoComplete="off" placeholder="0.00" value={amount} onChange={(e) => (setAmount(e.target.value), setError(null))} className="h-14 pl-9 font-mono text-[22px] font-bold" />
-        </span>
-      </Field>
-      {quick.length ? (
-        <div className="mt-2 flex flex-wrap gap-2">
-          {quick.map((c) => {
-            const on = cents === c;
-            return (
-              <button
-                key={c.toString()}
-                type="button"
-                aria-pressed={on}
-                onClick={() => (setAmount(cashout.fromHundredths(c)), setError(null))}
-                className={`rounded-full px-3.5 py-1.5 text-[13px] font-bold transition-[background-color,color,transform] active:scale-95 ${on ? "bg-ink text-on-ink" : "bg-surface-muted text-ink"}`}
-              >
-                ${(c / 100n).toString()}
-              </button>
-            );
-          })}
+    <Job
+      tone="add"
+      title={TITLE}
+      step="amount"
+      top={
+        <>
+          <p className="text-[17px] font-bold">You get</p>
+          <BigInput label="Dollars to add" prefix="$" max={170} value={amount} onValue={(v) => (setAmount(v), setError(null))} />
+          <p aria-live="polite" className="mt-3 text-[15px] font-bold">
+            {wrong ? <span className="text-danger">{wrong}</span> : `From ${dollars(min)} to ${dollars(max)}, as USDC in this wallet`}
+          </p>
+          {quick.length ? (
+            <div className="mt-3 flex gap-2">
+              {quick.map((c) => (
+                <Pill key={c.toString()} on={cents === c} aria-pressed={cents === c} onClick={() => (setAmount(cashout.fromHundredths(c)), setError(null))} className="min-w-0 flex-1">
+                  ${(c / 100n).toString()}
+                </Pill>
+              ))}
+            </div>
+          ) : null}
+          {info.rate ? (
+            <div aria-live="polite">
+              <p className="mt-6 text-[17px] font-bold">{estimate ? "You transfer about" : "Today, $1 costs about"}</p>
+              <Big {...bigNaira(estimate ?? info.rate.toFixed(2))} max={150} />
+              <p className="mt-2 text-[15px] font-medium leading-snug">{estimate ? "Plus a small fee. The exact amount is on the next screen." : "Pay naira by bank transfer. The dollars usually land within minutes."}</p>
+            </div>
+          ) : null}
+        </>
+      }
+    >
+      {rehearsal || resumable ? (
+        <div className="mb-6 space-y-3">
+          {rehearsal}
+          {resumable ? (
+            <div className="on-tint flex flex-wrap items-center justify-between gap-3 rounded-[22px] p-4" style={{ background: TONE.add }}>
+              <div>
+                <p className="text-[17px] font-black leading-tight tracking-[-0.015em]">You have a transfer in progress</p>
+                <p className="mt-0.5 text-[15px] leading-snug">See its bank details and where it is.</p>
+              </div>
+              <Button disabled={busy} onClick={resume}>
+                {busy ? <Spinner className="border-on-ink" /> : null} Open
+              </Button>
+            </div>
+          ) : null}
         </div>
       ) : null}
-
-      <p className="mt-3 min-h-5 text-sm text-ink-soft">
-        {cents !== null && cents > 0n && cents < min
-          ? `The smallest amount is ${dollars(min)}.`
-          : cents !== null && cents > max
-            ? `The most you can add at once is ${dollars(max)}.`
-            : estimate
-              ? `About ${estimate} to transfer, plus a small fee. The exact amount is on the next screen.`
-              : info.rate
-                ? `Today: $1 costs about ${formatNgn(info.rate.toFixed(2))}.`
-                : ""}
-      </p>
-
-      {viewOnly ? <p className="mt-3 text-sm font-medium text-ink-soft">Preview only: sign in on the live site to add money.</p> : null}
-      {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
-      <Button size="lg" className="mt-4 w-full" disabled={busy || viewOnly || !amountOk} onClick={start}>
-        {busy ? <Spinner className="border-on-ink" /> : null}
-        {busy ? "One moment…" : amountOk ? `Add ${dollars(cents!)}` : "Continue"}
-      </Button>
-      <ol className="mt-5 space-y-2 text-[13px] leading-snug text-ink-soft">
-        <li>1. The first time, you give your name and NIN. Once only.</li>
-        <li>2. You get a bank account to transfer to, good for that one payment.</li>
-        <li>3. The dollars arrive in this wallet by themselves.</li>
-      </ol>
-    </Card>
+      <div className="@max-3xl:order-last @max-3xl:mt-8">
+        <Numbered
+          tone="add"
+          items={[
+            ["Say who you are", "The first time, you give your name and NIN. Once only."],
+            ["Transfer the naira", "You get a bank account to transfer to, good for that one payment."],
+            ["That's it", "The dollars arrive in this wallet by themselves."],
+          ]}
+        />
+      </div>
+      <JobEnd className="@max-3xl:mt-0">
+        {viewOnly ? <p className="text-[15px] font-bold">Preview only: sign in on the live site to add money.</p> : null}
+        {error ? <Wrong>{error}</Wrong> : null}
+        <Button size="lg" className="w-full" disabled={busy || viewOnly || !amountOk} onClick={start}>
+          {busy ? <Spinner className="border-on-ink" /> : null}
+          {busy ? "One moment…" : amountOk ? `Add ${dollars(cents!)}` : "Continue"}
+        </Button>
+      </JobEnd>
+    </Job>
   );
 }
+
+/** Which of the two first-time steps this is. */
+const Once = ({ step }: { step: 1 | 2 }) => <span className="inline-flex h-11 items-center rounded-full bg-black/10 px-4 text-[15px] font-bold">{step} of 2, once only</span>;
+
+/** A bank by its own sign when it is one ReeF knows, or a plain one. */
+function Bank({ name, size }: { name: string; size: number }) {
+  const is = name.toLowerCase();
+  const bank = cashout.BANKS.find((b) => is.includes(b.name.toLowerCase()));
+  if (bank) return <BankBadge bank={bank} size={size} />;
+  return (
+    <span aria-hidden className="grid shrink-0 place-items-center rounded-full bg-[#15151a] text-[#f6f5f1]" style={{ width: size, height: size }}>
+      <svg className="h-1/2 w-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 9.500 12 4l9 5.500H3zM5.500 9.500V17M10 9.500V17M14 9.500V17M18.500 9.500V17M3.500 20h17" />
+      </svg>
+    </span>
+  );
+}
+
+/** Naira on its way to being dollars: the bank, the coin, and what is moving between them. */
+const OnItsWay = ({ bank, arrived }: { bank: string; arrived: boolean }) => (
+  <span aria-hidden className="mb-7 flex w-full max-w-[340px] items-center gap-3">
+    <Bank name={bank} size={72} />
+    <span className={`way flex-1 ${arrived ? "way-fast" : ""}`} />
+    <CoinIcon symbol="USDC" size={72} />
+  </span>
+);

@@ -67,14 +67,16 @@ export function WalletActionBody({ action, address, viewOnly }: { action: Wallet
   const loading = <JobSkeleton tone={action} title={TITLE[action]} />;
 
   if (action === "receive") return <WalletReceive address={address} config={walletConfig} />;
-  if (balances.isError) {
-    return (
+  // A refresh that fails keeps what was read before: a form being filled in must not vanish.
+  if (!balances.data) {
+    return balances.isError ? (
       <JobStuck tone={action} title={TITLE[action]} onRetry={() => void balances.refetch()}>
         Couldn&apos;t load your wallet.
       </JobStuck>
+    ) : (
+      loading
     );
   }
-  if (!balances.data) return loading;
   if (action === "send") return <WalletSend address={address} config={walletConfig} balances={balances.data} viewOnly={viewOnly} />;
   if (action === "swap") {
     return canSwap ? (

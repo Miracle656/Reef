@@ -26,6 +26,8 @@ export const SHOP_MAX_READERS = 5;
 export const ORDER_MAX_LINES = 30;
 export const ORDER_MAX_QTY = 99;
 export const ORDER_NOTE_MAX = 60;
+/** The newest sales a shop is shown; older ones are kept. */
+export const SALES_SHOWN = 200;
 /** An order nobody paid stops being payable after this long. */
 export const ORDER_OPEN_MS = 7 * 24 * 3600_000;
 

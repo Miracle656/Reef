@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { earn, wallet } from "@umbra/core";
 import { CoinIcon } from "./coin-icon";
-import { Big, BigBalance, BigInput, Fact, Job, JobEnd, JobPage, JobSkeleton, JobStuck, Pill, Wrong, bigCoin } from "./job";
+import { Big, BigBalance, BigInput, Fact, Job, JobEnd, JobPage, JobSkeleton, JobStuck, Numbered, Pill, Wrong, bigCoin } from "./job";
 import { Bone } from "./skeleton";
 import { Button, Spinner } from "./ui";
 import { WalletDone } from "./wallet-done";
@@ -59,31 +59,19 @@ function Risks() {
 }
 
 /** The three things that happen, in order. */
-function HowItWorks() {
-  const steps = [
-    ["You deposit dollars", "They leave your wallet and are lent out on NAVI."],
-    ["Borrowers pay you", "What they pay is the rate. It is added to your deposit as it goes."],
-    ["Take it back when you like", "Your deposit and what it earned return to this wallet."],
-  ] as const;
-  return (
-    <section className="px-1">
-      <h2 className="text-[28px] font-black leading-none tracking-[-0.045em]">How it works</h2>
-      <ol className="mt-4 space-y-4">
-        {steps.map(([title, body], n) => (
-          <li key={title} className="flex gap-4">
-            <span className="on-tint grid h-11 w-11 shrink-0 place-items-center rounded-full text-[20px] font-black" style={{ background: TONE.earn }}>
-              {n + 1}
-            </span>
-            <span className="text-[16px] leading-snug text-ink-soft">
-              <b className="block text-[18px] font-black tracking-[-0.02em] text-ink">{title}</b>
-              {body}
-            </span>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
+const HowItWorks = () => (
+  <section className="px-1">
+    <h2 className="mb-4 text-[28px] font-black leading-none tracking-[-0.03em]">How it works</h2>
+    <Numbered
+      tone="earn"
+      items={[
+        ["You deposit dollars", "They leave your wallet and are lent out on NAVI."],
+        ["Borrowers pay you", "What they pay is the rate. It is added to your deposit as it goes."],
+        ["Take it back when you like", "Your deposit and what it earned return to this wallet."],
+      ]}
+    />
+  </section>
+);
 
 /** What `amount` (6-decimal dollars) earns in a year at `apy` percent, as "$12.40" or "less than $0.01". */
 function yearly(amount: bigint, apy: number | undefined): string | null {
@@ -304,7 +292,7 @@ export function WalletEarn() {
           </>
         ) : (
           <>
-            <p className="text-[50px] font-black leading-[0.94] tracking-[-0.05em] [text-wrap:balance] @3xl:text-[76px]">Let your dollars earn while they sit.</p>
+            <p className="text-[50px] font-black leading-[0.94] tracking-[-0.03em] [text-wrap:balance] @3xl:text-[76px]">Let your dollars earn while they sit.</p>
             <p className="mt-4 max-w-[460px] text-[18px] font-bold leading-snug">
               {best && yearly(held(best.coin.symbol), best.apy)
                 ? `Your ${text(best.coin, held(best.coin.symbol))} would earn about ${yearly(held(best.coin.symbol), best.apy)} a year at today's rate.`
@@ -336,7 +324,7 @@ export function WalletEarn() {
                 <CoinIcon symbol={coin.symbol} size={48} />
                 <h2 className="min-w-0 flex-1 text-[20px] font-black leading-tight tracking-[-0.025em]">{coin.name}</h2>
                 <p className="text-right leading-none">
-                  {info.isLoading ? <Bone className="h-8 w-24" /> : <span className="text-[34px] font-black tracking-[-0.045em]">{rateText(r)}</span>}
+                  {info.isLoading ? <Bone className="h-8 w-24" /> : <span className="text-[34px] font-black tracking-[-0.018em]">{rateText(r)}</span>}
                   <span className="mt-0.5 block text-[14px] font-medium text-ink-soft">a year</span>
                 </p>
               </div>
@@ -346,7 +334,7 @@ export function WalletEarn() {
                 <div className="on-tint mt-3 rounded-[20px] px-4 py-3.5" style={{ background: TONE.earn }}>
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="text-[15px] font-medium">You have deposited</span>
-                    <span className="text-[20px] font-black tracking-[-0.03em]">{text(coin, dep)}</span>
+                    <span className="text-[20px] font-black tracking-[-0.018em]">{text(coin, dep)}</span>
                   </div>
                   {does ? <p className="mt-1 text-right text-[14.5px] font-bold">earning about {does} a year</p> : null}
                 </div>

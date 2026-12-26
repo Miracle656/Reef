@@ -19,6 +19,7 @@ export const LAND_ICONS = {
   check: "M5 12.5l4.5 4.5L19 7.5",
   back: "M19 12H5M11 18l-6-6 6-6",
   go: "M5 12h14M13 6l6 6-6 6",
+  shop: "M4 9.5 5.5 4h13L20 9.5M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0M5.5 12.5V20h13v-7.5M10 20v-4.5h4V20",
   scan: "M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M4 12h16",
 } as const;
 
@@ -61,7 +62,7 @@ function Screen({ tint, title, big, under, children }: { tint: string; title: st
           </span>
           {title}
         </span>
-        <span className="mt-2 block whitespace-nowrap font-black leading-[0.95] tracking-[-0.055em]">{big}</span>
+        <span className="mt-2 block whitespace-nowrap font-black leading-[0.95] tracking-[-0.018em]">{big}</span>
         {under}
       </div>
       <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-3">{children}</div>
@@ -193,7 +194,7 @@ export function HomeScreen() {
       <div className="shrink-0 rounded-b-[30px] px-4 pb-4 pt-[14px]" style={{ background: TONE.home }}>
         <span className="block pl-2.5 text-[11.5px] font-bold">9:41</span>
         <span className="mt-6 block text-[14px] font-bold">You have</span>
-        <span className="block font-black leading-[0.95] tracking-[-0.055em]">
+        <span className="block font-black leading-[0.95] tracking-[-0.018em]">
           <span className="text-[78px]">$248</span>
           <span className="text-[34px]">.50</span>
         </span>

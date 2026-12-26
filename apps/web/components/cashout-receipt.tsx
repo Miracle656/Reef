@@ -47,7 +47,7 @@ function Slip({ order }: { order: cashout.CashoutOrderView }) {
           <span className="text-[13.5px] text-ink-faint">{r.date}</span>
         </div>
         <div className="relative mt-7 text-center">
-          <p className="text-[52px] font-black leading-none tracking-[-0.045em]">
+          <p className="text-[52px] font-black leading-none tracking-[-0.018em]">
             <Tight text={r.nairaWhole} />
             <span className="text-[0.5em] tracking-normal text-ink-faint">{r.nairaKobo}</span>
           </p>

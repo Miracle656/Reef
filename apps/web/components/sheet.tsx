@@ -42,8 +42,14 @@ export function Sheet({ open, onClose, label, wide = false, children }: { open: 
 
   const close = useRef(onClose);
   close.current = onClose;
+  // Opened again, it starts afresh.
+  const at = useRef<string | null>(null);
+  useEffect(() => {
+    if (!open) at.current = null;
+  }, [open]);
   const frame = useMemo(
     () => ({
+      at,
       close: () => close.current(),
       /** Pulling it down by its top: it follows the finger, and past a point, or with a flick, it goes. */
       pull: (e: ReactPointerEvent) => {

@@ -9,43 +9,15 @@ import { useNewestActivity } from "@/lib/pay-request";
 import { createOrder, orderAction, useMyShop, useOrder } from "@/lib/shop";
 import { sendErrorMessage, walletClient } from "@/lib/wallet";
 import { CoinIcon } from "./coin-icon";
-import { Big, BigInput, BigTick, Choice, GLYPH, Glyph, Job, JobEnd, Name, ToneLink, Wrong, bigCoin } from "./job";
+import { Big, BigInput, BigTick, Choice, GLYPH, Glyph, Job, JobEnd, Name, Tabs, ToneLink, Wrong, bigCoin } from "./job";
 import { ReefMark } from "./reef-mark";
 import { Button, Input, Spinner } from "./ui";
 
 type Mode = "address" | "request";
-
-/** Which of the two it shows, on the colour. */
-function Modes({ mode, onMode, hold }: { mode: Mode; onMode: (m: Mode) => void; /** just switched: the keyboard stays on the choice, though what holds it is new */ hold: boolean }) {
-  const chosen = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (hold) chosen.current?.focus({ preventScroll: true });
-    // only as it appears
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return (
-    <div className="flex rounded-full bg-black/10 p-1" role="tablist" aria-label="How to get paid">
-      {(
-        [
-          ["address", "My address"],
-          ["request", "Request an amount"],
-        ] as const
-      ).map(([key, name]) => (
-        <button
-          key={key}
-          ref={mode === key ? chosen : undefined}
-          type="button"
-          role="tab"
-          aria-selected={mode === key}
-          onClick={() => mode !== key && onMode(key)}
-          className={`h-11 flex-1 rounded-full px-3 text-[15px] font-bold transition-colors ${mode === key ? "bg-ink text-on-ink" : ""}`}
-        >
-          {name}
-        </button>
-      ))}
-    </div>
-  );
-}
+const MODES = [
+  { value: "address", show: "My address" },
+  { value: "request", show: "Request an amount" },
+] as const;
 
 /** A code as large as the colour allows. Always dark on white, whatever the theme, so every scanner reads it. */
 function Code({ value, label, small = false }: { value: string; label: string; /** leaves more of a phone's screen for what is under it */ small?: boolean }) {
@@ -95,7 +67,7 @@ export function WalletReceive({ address, config }: { address: string; config: wa
     setSwitched(true);
     setMode(m);
   };
-  const modes = <Modes mode={mode} onMode={pick} hold={switched} />;
+  const modes = <Tabs label="How to get paid" options={MODES} value={mode} onChange={pick} hold={switched} />;
   return mode === "address" ? <AddressPanel address={address} config={config} modes={modes} /> : <RequestPanel address={address} config={config} modes={modes} />;
 }
 

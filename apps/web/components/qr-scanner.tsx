@@ -95,7 +95,7 @@ export function QrScanner({ onClose, onFound, onRequest }: { onClose: () => void
 
       {state === "blocked" || state === "none" ? (
         <div className="on-tint absolute inset-0 flex flex-col justify-end px-5 pb-10 md:items-center md:justify-center md:text-center" style={{ background: "#93abff" }}>
-          <p className="max-w-[620px] text-[44px] font-black leading-[0.98] tracking-[-0.045em] md:text-[64px]">{state === "blocked" ? "The camera is blocked for this site" : "No camera was found"}</p>
+          <p className="max-w-[620px] text-[44px] font-black leading-[0.98] tracking-[-0.03em] md:text-[64px]">{state === "blocked" ? "The camera is blocked for this site" : "No camera was found"}</p>
           <p className="mt-4 max-w-[520px] text-[17px] font-medium leading-snug">
             {state === "blocked"
               ? "Allow the camera for intodreef.xyz in your browser's site settings, then try again. It is only used while this screen is open."

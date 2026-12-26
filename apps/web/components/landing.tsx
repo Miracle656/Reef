@@ -1,17 +1,19 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { useQuery } from "@tanstack/react-query";
 import { claimLink } from "@umbra/core";
 import { useDirectory } from "@/lib/apps";
 import { appRelease } from "@/lib/app-release";
-import { blockWord, type Design } from "@/lib/claim-art/poster";
+import { ems } from "@/lib/big-type";
+import type { Banner } from "@/lib/claim-art/poster";
 import type { SignInStep } from "@/lib/passkey-sign-in";
 import { TONE } from "@/lib/tones";
+import { Tight } from "./big";
 import { ClaimCard } from "./claim-card";
-import { CashScreen, HomeScreen, KeyScreen, LandIcon, LendScreen, LinkScreen, Phone, RIDGES, SendScreen, type LAND_ICONS } from "./landing-phone";
+import { CashScreen, HomeScreen, KeyScreen, LAND_ICONS, LandIcon, LendScreen, LinkScreen, Phone, RIDGES, SendScreen } from "./landing-phone";
 import { PasskeySignIn } from "./passkey-sign-in";
 import { ReefMark } from "./reef-mark";
 import { Tear, useNear } from "./tear";
@@ -19,7 +21,9 @@ import { Tear, useNear } from "./tear";
 /**
  * The page people see before they have a wallet. It is made of the same things
  * as the wallet and the links people send: flat colour, one per job
- * (lib/tones.ts), words set as solid blocks, and posters that tear open.
+ * (lib/tones.ts), one very large thing at a time with room around it, and
+ * posters that tear open. Type is made larger or smaller, never pulled into a
+ * box: the owner saw a stretched headline here and it looked squeezed.
  *
  * It keeps this one look whatever the app's theme is. Every claim on it has to
  * be true of the live app; the table near the end says what isn't live yet.
@@ -29,32 +33,51 @@ const ANDROID = appRelease.android;
 const PAPER = "#f6f5f1";
 const INK = "#15151a";
 const WIDE = "mx-auto w-full max-w-[1480px] px-4 md:px-10";
-const BIG = "font-black leading-[0.92] tracking-[-0.045em] [text-wrap:balance]";
+const BIG = "font-black leading-[0.94] tracking-[-0.03em] [text-wrap:balance]";
 const LEAD = "text-[16.5px] font-medium leading-[1.42] md:text-[20px]";
 
 /** What the dollars can do, one at a time: the word, the colour of the whole screen, and the wallet's own screen for it. */
 const CAN: { word: string; tint: string; line: string; icon: keyof typeof LAND_ICONS; screen: ReactNode }[] = [
-  { word: "SEND", tint: TONE.send, line: "To anyone on Sui. The network fee is $0.", icon: "send", screen: <SendScreen /> },
-  { word: "CASH OUT", tint: TONE.cashout, line: "As naira, into your own bank account.", icon: "bank", screen: <CashScreen /> },
-  { word: "GIFT", tint: TONE.link, line: "In a link, to someone with no wallet at all.", icon: "gift", screen: <LinkScreen /> },
-  { word: "LEND", tint: TONE.earn, line: "For a rate that moves. Take them back when you like.", icon: "lend", screen: <LendScreen /> },
-  { word: "HOLD", tint: TONE.home, line: "In a wallet only your fingerprint or face opens.", icon: "hold", screen: <HomeScreen /> },
+  { word: "send", tint: TONE.send, line: "To anyone on Sui. The network fee is $0.", icon: "send", screen: <SendScreen /> },
+  { word: "cash out", tint: TONE.cashout, line: "As naira, into your own bank account.", icon: "bank", screen: <CashScreen /> },
+  { word: "gift", tint: TONE.link, line: "In a link, to someone with no wallet at all.", icon: "gift", screen: <LinkScreen /> },
+  { word: "lend", tint: TONE.earn, line: "For a rate that moves. Take them back when you like.", icon: "lend", screen: <LendScreen /> },
+  { word: "hold", tint: TONE.home, line: "In a wallet only your fingerprint or face opens.", icon: "hold", screen: <HomeScreen /> },
 ];
 
 /** What it says instead while someone is opening their wallet: the step they are on. */
 const STEP: Record<Exclude<SignInStep["name"], "choose">, { lead: string; word: string; tint: string; line: string; screen: ReactNode }> = {
-  made: { lead: "Your passkey is", word: "SAVED", tint: TONE.receive, line: "Now check it opens your wallet.", screen: <KeyScreen tint={TONE.receive} /> },
-  picked: { lead: "Your passkey is", word: "FOUND", tint: TONE.home, line: "Your wallet is one tap away.", screen: <KeyScreen tint={TONE.home} /> },
+  made: { lead: "Your passkey is", word: "saved", tint: TONE.receive, line: "Now check it opens your wallet.", screen: <KeyScreen tint={TONE.receive} /> },
+  picked: { lead: "Your passkey is", word: "found", tint: TONE.home, line: "Your wallet is one tap away.", screen: <KeyScreen tint={TONE.home} /> },
 };
 
-/** One line of words as a solid block of type, always the same size whatever it says. */
-function Block({ text, w = 1000, h = 420, children }: { text: string; w?: number; h?: number; children?: ReactNode }) {
-  const d = useMemo(() => blockWord(text, w, h), [text, w, h]);
+/** The size at which `text` fills its column, or `tall` hundredths of the window if that is less. */
+const room = (text: string, tall: number) => `min(${(98 / ems(text)).toFixed(1)}cqw, ${tall}vh)`;
+
+/** The word that changes. All of them are the size the longest allows, and each comes up from behind its line, a letter at a time. */
+const LONGEST = "cash out";
+function Word({ text }: { text: string }) {
   return (
-    <svg aria-hidden viewBox={`0 0 ${w} ${h}`} className="block h-auto w-full overflow-visible">
-      <path d={d} fill="currentColor" />
-      {children}
-    </svg>
+    <span className="block @container">
+      <span className="land-rise" style={{ fontSize: room(LONGEST, 31) }}>
+        {[...text].map((c, i) => (
+          <span key={i} style={{ animationDelay: `${i * 28}ms` }}>
+            {c === " " ? "\u00a0" : c}
+          </span>
+        ))}
+      </span>
+    </span>
+  );
+}
+
+/** A number the screen is about. Whoever can't see it gets it in the words beside it. */
+function Figure({ text, tall }: { text: string; tall: number }) {
+  return (
+    <span aria-hidden className="block @container">
+      <span className="-ml-[0.025em] block whitespace-nowrap pb-[0.08em] font-black leading-[0.86] tracking-[-0.018em]" style={{ fontSize: room(text, tall) }}>
+        <Tight text={text} />
+      </span>
+    </span>
   );
 }
 
@@ -107,13 +130,13 @@ function Hero() {
       <div className={`${WIDE} grid lg:min-h-[calc(100svh-92px)] lg:grid-cols-[minmax(0,1.42fr)_minmax(0,1fr)] lg:gap-10`}>
         <div className="relative z-10 flex flex-col justify-center pt-2 md:pt-4 lg:pb-14 lg:pt-0">
           <h1 className="sr-only">Dollars you can send, cash out, gift, lend and hold</h1>
-          <p aria-hidden className="mb-3 text-[31px] font-black leading-none tracking-[-0.04em] md:mb-5 md:text-[60px]">
+          <p aria-hidden className="text-[32px] font-black leading-none tracking-[-0.03em] md:mb-2 md:text-[60px]">
             {now.lead}
           </p>
-          <div aria-hidden key={now.word} className="land-word lg:max-w-[min(100%,112vh)]">
-            <Block text={now.word} />
-          </div>
-          <p key={now.line} className="land-word mt-4 min-h-[2.4em] text-[18px] font-bold leading-[1.2] tracking-[-0.015em] md:mt-6 md:min-h-0 md:text-[27px]" style={{ animationDelay: "60ms" }}>
+          <p aria-hidden key={now.word}>
+            <Word text={now.word} />
+          </p>
+          <p key={now.line} className="land-word mt-4 min-h-[2.4em] text-[18px] [text-wrap:balance] font-bold leading-[1.2] tracking-[-0.015em] md:mt-6 md:min-h-0 md:text-[27px]" style={{ animationDelay: "60ms" }}>
             {now.line}
           </p>
           <div ref={start} id="start" onClick={() => setStill(true)} className="mt-3 max-w-[560px] scroll-mt-[100vh] md:mt-7">
@@ -124,7 +147,7 @@ function Hero() {
         <div className="mt-7 flex flex-col items-center gap-5 md:mt-10 md:gap-8 lg:mt-0 lg:flex-row-reverse lg:justify-start lg:gap-7 lg:pb-8">
           <div role="group" aria-label="What dollars can do here" className={`relative z-10 flex items-center gap-1 rounded-full bg-[#15151a] p-1.5 text-[#f6f5f1] lg:flex-col ${step === "choose" ? "" : "invisible"}`}>
             {CAN.map((c, i) => (
-              <button key={c.word} type="button" aria-label={c.word.toLowerCase()} aria-pressed={i === at} onClick={() => (setAt(i), setStill(true))} className={`grid h-11 w-11 place-items-center rounded-full transition-colors duration-300 ${i === at ? "text-[#15151a]" : "hover:bg-white/15"}`} style={i === at ? { background: c.tint } : undefined}>
+              <button key={c.word} type="button" aria-label={c.word} aria-pressed={i === at} onClick={() => (setAt(i), setStill(true))} className={`grid h-11 w-11 place-items-center rounded-full transition-colors duration-300 ${i === at ? "text-[#15151a]" : "hover:bg-white/15"}`} style={i === at ? { background: c.tint } : undefined}>
                 <LandIcon name={c.icon} />
               </button>
             ))}
@@ -151,11 +174,11 @@ function Hero() {
 
 // ---- the four posters -------------------------------------------------------------
 
-const POSTER: Record<"send" | "cashout" | "link" | "shop", Design> = {
-  send: { wide: ["SEND", "MONEY"], tall: ["SEND", "MONEY"], sheet: "#0a84ff", words: PAPER, inside: TONE.send, ink: INK, edge: "cut", liner: "drops", tilt: -5 },
-  cashout: { wide: ["CASH", "OUT"], tall: ["CASH", "OUT"], sheet: INK, words: "#ff8a5b", inside: TONE.cashout, ink: INK, edge: "torn", liner: "drops", tilt: 4 },
-  link: { wide: ["MONEY", "IN A LINK"], tall: ["MONEY", "IN A", "LINK"], sheet: "#e8437f", words: PAPER, inside: TONE.link, ink: INK, edge: "zigzag", liner: "drops", tilt: -4 },
-  shop: { wide: ["OPEN", "A SHOP"], tall: ["OPEN", "A SHOP"], sheet: "#0a3bb0", words: "#ffd166", inside: TONE.shop, ink: INK, edge: "holes", liner: "drops", tilt: 4 },
+const POSTER: Record<"send" | "cashout" | "link" | "shop", Banner> = {
+  send: { says: ["Send", "money"], icon: LAND_ICONS.send, sheet: "#0a84ff", words: PAPER, inside: TONE.send, edge: "cut", tilt: -5 },
+  cashout: { says: ["Cash", "out"], icon: LAND_ICONS.bank, sheet: INK, words: "#ff8a5b", inside: TONE.cashout, edge: "torn", tilt: 4 },
+  link: { says: ["Money", "links"], icon: LAND_ICONS.gift, sheet: "#e8437f", words: PAPER, inside: TONE.link, edge: "zigzag", tilt: -4 },
+  shop: { says: ["Open", "a shop"], icon: LAND_ICONS.shop, sheet: "#0a3bb0", words: "#ffd166", inside: TONE.shop, edge: "holes", tilt: 4 },
 };
 
 function SendPart() {
@@ -163,7 +186,7 @@ function SendPart() {
     <Tear id="send" design={POSTER.send} z={9}>
       <div className={`${WIDE} grid flex-1 content-center gap-x-14 gap-y-5 pb-[68px] pt-[60px] md:pt-[70px] lg:grid-cols-[1.12fr_1fr] lg:items-center lg:py-24`}>
         <div className="max-w-[360px] pb-4 md:max-w-[560px] md:pb-8 lg:max-w-none lg:pb-0">
-          <Block text="$0" w={1000} h={760} />
+          <Figure text="$0" tall={78} />
         </div>
         <div>
           <h2 className={`${BIG} text-[44px] md:text-[84px]`}>
@@ -174,7 +197,7 @@ function SendPart() {
             <span className="flex items-center gap-3">
               <span className="grid h-11 w-11 place-items-center rounded-full bg-[#ff9d70] text-[18px] font-black">A</span>
               <span className="flex-1 text-[18px] font-black tracking-[-0.02em]">amaka.sui</span>
-              <span className="text-[24px] font-black tracking-[-0.03em]">$20.00</span>
+              <span className="text-[24px] font-black tracking-[-0.018em]">$20.00</span>
             </span>
             <span className="mt-3 flex justify-between border-t border-black/10 pt-3 text-[15px] font-bold">
               <span>Network fee</span>
@@ -231,15 +254,8 @@ function CashPart() {
             </span>
           </p>
         ) : null}
-        {/* The font's outlines have no naira sign, so it is an N with its two bars. */}
-        <div className="md:hidden">
-          <Naira text={figure ? `N${figure}` : "NAIRA"} bars={Boolean(figure)} h={470} />
-        </div>
-        <div className="max-md:hidden">
-          <Naira text={figure ? `N${figure}` : "NAIRA"} bars={Boolean(figure)} h={226} />
-        </div>
-        {/* The comma hangs below the line: the words keep clear of it. */}
-        <div className={`grid gap-x-14 gap-y-4 lg:grid-cols-[1.12fr_1fr] lg:items-end ${figure ? "mt-[13%] md:mt-[6.4%]" : "mt-6 md:mt-9"}`}>
+        <Figure text={figure ? `₦${figure}` : "Naira"} tall={40} />
+        <div className="mt-5 grid gap-x-14 gap-y-4 md:mt-8 lg:grid-cols-[1.12fr_1fr] lg:items-end">
           <h2 className={`${BIG} text-[44px] md:text-[84px]`}>Naira, in your own bank account.</h2>
           <div>
             <p className={`${LEAD} max-w-[540px]`}>Pick your bank and type the amount. You see the rate and what you will get before you say yes, and you can follow it until it lands. Need dollars instead? Add money from the same bank.</p>
@@ -253,22 +269,6 @@ function CashPart() {
       </div>
     </Tear>
   );
-}
-
-function Naira({ text, bars, h }: { text: string; bars: boolean; h: number }) {
-  const w = 1000;
-  // How wide the N stands in this line, so its bars reach just past it on both sides.
-  const n = useMemo(() => (bars ? firstLetter(text, w, h) : 0), [text, bars, h]);
-  return (
-    <Block text={text} w={w} h={h}>
-      {bars ? <path d={`M0 ${h * 0.4}H${n * 1.07}M0 ${h * 0.6}H${n * 1.07}`} stroke="currentColor" strokeWidth={h * 0.055} /> : null}
-    </Block>
-  );
-}
-/** How far right the first letter of a line goes, read from the drawing itself. */
-function firstLetter(text: string, w: number, h: number): number {
-  const first = blockWord(text, w, h).split("Z")[0]!;
-  return Math.max(...[...first.matchAll(/([\d.-]+)[ ,][\d.-]+/g)].map((m) => Number(m[1])));
 }
 
 /** Each card with an amount that suits it. The colour is the card's own inside, as on the page it opens. */
@@ -333,7 +333,7 @@ function Till() {
           <path d="M3 12.5 9.5 19 21.5 5.5" />
         </svg>
       </div>
-      <p className="mt-3 text-[34px] font-black leading-none tracking-[-0.045em] md:mt-5 md:text-[60px]">$29.00</p>
+      <p className="mt-3 text-[34px] font-black leading-none tracking-[-0.018em] md:mt-5 md:text-[60px]">$29.00</p>
       <p className="mt-1.5 text-[13px] font-bold md:text-[17px]">{paid ? "Paid. It is in your wallet" : "Waiting for the customer"}</p>
     </div>
   );

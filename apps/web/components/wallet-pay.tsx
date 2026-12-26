@@ -273,7 +273,7 @@ function PayBody({ ask: req, address, viewOnly, config, keep, onPaid }: { ask: A
         <JobEnd>
           <Notice>This is your own request. Send the link to whoever is paying you; you can&apos;t pay yourself.</Notice>
         </JobEnd>
-      ) : balances.isError ? (
+      ) : balances.isError && !balances.data ? (
         <JobEnd>
           <Wrong>Couldn&apos;t load your wallet.</Wrong>
           <Button size="lg" className="w-full" onClick={() => balances.refetch()}>
