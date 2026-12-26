@@ -29,22 +29,25 @@ const spaceMono = Space_Mono({
   display: "swap",
 });
 
+const SHARE_TITLE = "ReeF: dollars you can send, cash out, gift and lend";
+const SHARE_TEXT = "A dollar wallet on Sui that opens with your fingerprint or face. No network fee to send dollars, and naira goes to your own bank account.";
+
 export const metadata: Metadata = {
   // Absolute base for the link-preview image URLs (og/twitter file convention): the address people really use.
   metadataBase: new URL(NETWORK === "mainnet" ? "https://intodreef.xyz" : "https://reef-web-one.vercel.app"),
   title: "ReeF",
-  description: "A Sui-native decentralized social superapp.",
+  description: SHARE_TEXT,
   openGraph: {
-    title: "ReeF — the social layer of Sui",
-    description: "Own your identity, your posts and your audience. Walletless, gasless, on Sui.",
+    title: SHARE_TITLE,
+    description: SHARE_TEXT,
     siteName: "ReeF",
     type: "website",
     url: "/",
   },
   twitter: {
     card: "summary_large_image",
-    title: "ReeF — the social layer of Sui",
-    description: "Own your identity, your posts and your audience. Walletless, gasless, on Sui.",
+    title: SHARE_TITLE,
+    description: SHARE_TEXT,
   },
 };
 

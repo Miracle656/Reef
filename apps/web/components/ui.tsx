@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 // ---- Button ----------------------------------------------------------------
 
-type ButtonVariant = "primary" | "accent" | "outline" | "ghost" | "danger";
+type ButtonVariant = "primary" | "accent" | "outline" | "tint" | "ghost" | "danger";
 type ButtonSize = "sm" | "md" | "lg";
 
 const variants: Record<ButtonVariant, string> = {
@@ -11,6 +11,8 @@ const variants: Record<ButtonVariant, string> = {
   accent: "lift bg-accent text-on-accent shadow-[var(--shadow-glass)]",
   outline: "lift bg-surface-glass backdrop-blur-xl border border-[color:var(--glass-border)] text-ink shadow-[var(--shadow-glass)]",
   danger: "lift bg-danger text-white shadow-[var(--shadow-glass)]",
+  /** the quieter button on a job's colour: a shade of that colour */
+  tint: "bg-black/10 text-ink transition-transform active:scale-[0.97]",
   ghost: "text-ink hover:bg-surface-muted transition-colors",
 };
 

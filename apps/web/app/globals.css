@@ -411,3 +411,46 @@ select {
 @keyframes apps-in { from { opacity: 0; transform: translateY(18px) scale(0.96); } }
 .apps-in { animation: apps-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
 @media (prefers-reduced-motion: reduce) { .apps-in { animation: none; } .apps-hero { transition: none !important; } }
+
+/* ---- the job colours (lib/tones.ts): everything on one is ink, whatever the theme ---- */
+.on-tint {
+  --ink: #15151a;
+  --ink-soft: #2b2b32;
+  --ink-faint: rgba(21, 21, 26, 0.68);
+  --on-ink: #f6f5f1;
+  --surface: #f6f5f1;
+  --surface-glass: rgba(21, 21, 26, 0.1);
+  --surface-muted: rgba(21, 21, 26, 0.1);
+  --border: rgba(21, 21, 26, 0.16);
+  --glass-border: rgba(21, 21, 26, 0.16);
+  --accent: #15151a;
+  --on-accent: #f6f5f1;
+  --danger: #86150b;
+  --glass-shadow: none;
+  --glass-shadow-lg: none;
+  --shadow-glass: none;
+  --shadow-glass-lg: none;
+  color: var(--ink);
+}
+
+/* ---- the landing page ---- */
+@keyframes land-word { from { opacity: 0; transform: translateY(26px); } }
+.land-word { animation: land-word 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes land-screen { from { opacity: 0; transform: translateY(34px); } }
+.land-screen { animation: land-screen 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes land-slide { to { transform: translateX(-50%); } }
+.land-slide { animation: land-slide var(--for, 60s) linear infinite; }
+.land-slide:hover { animation-play-state: paused; }
+/* a full screen that opens as the page moves (components/tear.tsx): this much scrolling tears it */
+.tear-pull { height: 78vh; }
+.tear-open { top: 78vh; }
+/* the fingerprint draws itself when it is reached */
+@keyframes land-ridge { from { stroke-dashoffset: 1; opacity: 0; } 12% { opacity: 1; } to { stroke-dashoffset: 0; } }
+.land-ridge { stroke-dasharray: 1; }
+.land-drawn .land-ridge { animation: land-ridge 0.9s cubic-bezier(0.45, 0, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .land-word, .land-screen, .land-slide, .land-drawn .land-ridge { animation: none; }
+  .land-hero { transition: none !important; }
+  .tear-pull { height: 0; }
+  .tear-open { top: 0; }
+}

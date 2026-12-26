@@ -74,6 +74,8 @@ export const NEUTRAL: Design = faded({ ...DESIGNS.cash, wide: ["REEF", "REEF"], 
 const rowsOf = new Map<string, number[]>();
 const ROWS = Math.round(CAP / 5);
 
+/** Straight pieces a curve is drawn with. Ten is smooth on a card; a word that fills a screen asks for more. */
+let fine = 10;
 function outline(ch: string): [number, number][][] {
   const paths: [number, number][][] = [];
   const d = GLYPHS[ch]!.d;
@@ -90,8 +92,8 @@ function outline(ch: string): [number, number][][] {
     const [x1, y1, x2, y2, x, y] = d.slice(i, i + 6) as number[];
     i += 6;
     const [x0, y0] = at;
-    for (let n = 1; n <= 10; n++) {
-      const t = n / 10;
+    for (let n = 1; n <= fine; n++) {
+      const t = n / fine;
       const u = 1 - t;
       paths.at(-1)!.push([u ** 3 * x0 + 3 * u * u * t * x1! + 3 * u * t * t * x2! + t ** 3 * x!, u ** 3 * y0 + 3 * u * u * t * y1! + 3 * u * t * t * y2! + t ** 3 * y!]);
     }
@@ -194,6 +196,19 @@ function letters(text: string, x: number, y: number, size: number, capPx?: numbe
   return out.join("");
 }
 
+/**
+ * One line of text as a solid block: its letters grown to fill `w` by `h`
+ * exactly, whatever it says. As path data, its top left corner at 0, 0.
+ */
+export function blockWord(text: string, w: number, h: number): string {
+  // A little more air than on a card: at this size two letters that nearly touch look stuck together.
+  const air = -4;
+  fine = 22;
+  const d = letters(text, 0, h, sizeFor(text, w, air), h, air);
+  fine = 10;
+  return d;
+}
+
 /** The size at which `text` is `px` wide. */
 const sizeFor = (text: string, px: number, tight = TIGHT) => (px / widthOf(text, tight)) * 1000;
 const centred = (text: string, x: number, y: number, size: number, tight = TIGHT) => letters(text, x - (widthOf(text, tight) * size) / 2000, y, size, undefined, tight);
@@ -283,8 +298,12 @@ export interface PosterShape {
   split?: number;
 }
 
-/** One sheet of the poster with its words on it: the part above the tear, or the part below. As SVG markup. */
-export function sheet(d: Design, s: PosterShape, half: "top" | "bottom", id: string): string {
+/**
+ * One sheet of the poster with its words on it: the part above the tear, or the
+ * part below. As SVG markup. `light` is for a page that moves several of these
+ * while it is scrolled: finer curves, and a shadow without a blur.
+ */
+export function sheet(d: Design, s: PosterShape, half: "top" | "bottom", id: string, light = false): string {
   const { w } = s;
   const k = w / 1200;
   const lead = 20 * k;
@@ -292,6 +311,8 @@ export function sheet(d: Design, s: PosterShape, half: "top" | "bottom", id: str
   const far = Math.max(s.h, 1200) * 1.6;
   const line = edgeLine(d.edge, w, Math.max(k, 0.55));
   const body = half === "top" ? `M${line}L${w} ${-far}L${-w} ${-far}Z` : `M${line}L${w} ${far}L${-w} ${far}Z`;
+  // On a page the words fill a screen, and a curve drawn for a card would show its corners.
+  if (light) fine = 26;
   // Lines run on from the tear: the first is cut by it, the rest follow below. A gap at the top is filled with the last line again.
   let base = s.caps[0]! * (1 - (s.split ?? 0.5));
   const lines = s.words.map((text, i) => {
@@ -303,12 +324,18 @@ export function sheet(d: Design, s: PosterShape, half: "top" | "bottom", id: str
     const over = -s.caps[0]! * (s.split ?? 0.5) - lead;
     if (s.top + over > -40) lines.push(letters(s.words[last]!, (-w * 1.03) / 2, over, sizeFor(s.words[last]!, w * 1.03), s.caps[last]!));
   }
+  fine = 10;
   const curl = 70 * Math.max(k, 0.55);
   const shade =
     half === "top"
       ? `<linearGradient id="${id}s${half}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${-curl * 1.7}" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".55" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient>`
       : `<linearGradient id="${id}s${half}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="${curl * 1.5}"><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset=".3" stop-color="#000" stop-opacity=".07"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>`;
   const lift = half === "top" ? 15 * Math.max(k, 0.6) : -3 * Math.max(k, 0.6);
+  if (light) {
+    const deep = (half === "top" ? 46 : -20) * Math.max(k, 0.6);
+    return `<defs><clipPath id="${id}c${half}"><path d="${body}"/></clipPath>${shade}<linearGradient id="${id}d${half}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="${deep}"><stop offset="0" stop-color="#000" stop-opacity="${half === "top" ? 0.3 : 0.14}"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient></defs>
+<g transform="translate(${w / 2} ${y}) skewY(${d.tilt})"><path d="M${line}L${w} ${deep}L${-w} ${deep}Z" fill="url(#${id}d${half})"/><path d="${body}" fill="${d.sheet}" pointer-events="auto"/><g clip-path="url(#${id}c${half})"><path d="${lines.join("")}" fill="${d.words}"/><rect x="${-w}" y="${half === "top" ? -curl * 1.7 : 0}" width="${2 * w}" height="${curl * 1.7}" fill="url(#${id}s${half})"/></g>${d.edge === "torn" ? `<path d="M${line}" fill="none" stroke="#fffdf8" stroke-width="${7 * k}" stroke-linejoin="round"/>` : ""}</g>`;
+  }
   return `<defs><clipPath id="${id}c${half}"><path d="${body}"/></clipPath>${shade}<filter id="${id}f${half}" x="-10%" y="-20%" width="120%" height="140%"><feGaussianBlur stdDeviation="${(half === "top" ? 13 : 7) * Math.max(k, 0.6)}"/></filter></defs>
 <g transform="translate(${w / 2} ${y}) skewY(${d.tilt})"><path d="${body}" transform="translate(0 ${lift})" fill="#000" opacity="${half === "top" ? 0.42 : 0.22}" filter="url(#${id}f${half})"/><path d="${body}" fill="${d.sheet}"/><g clip-path="url(#${id}c${half})"><path d="${lines.join("")}" fill="${d.words}"/><rect x="${-w}" y="${half === "top" ? -curl * 1.7 : 0}" width="${2 * w}" height="${curl * 1.7}" fill="url(#${id}s${half})"/></g>${d.edge === "torn" ? `<path d="M${line}" fill="none" stroke="#fffdf8" stroke-width="${7 * k}" stroke-linejoin="round"/>` : ""}</g>`;
 }

@@ -1,7 +1,8 @@
 "use client";
 
+import { useEffect } from "react";
 import { passkeyRpId } from "@/lib/passkey";
-import { usePasskeySignIn } from "@/lib/passkey-sign-in";
+import { usePasskeySignIn, type SignInStep } from "@/lib/passkey-sign-in";
 import { OpenOutside } from "./open-outside";
 import { toast } from "./toaster";
 import { Button, Spinner, type ButtonProps } from "./ui";
@@ -11,8 +12,23 @@ import { Button, Spinner, type ButtonProps } from "./ui";
  * this device already belongs to. The steps are `usePasskeySignIn`; each
  * passkey prompt gets its own tap.
  */
-export function PasskeySignIn({ size = "md" }: { size?: ButtonProps["size"] }) {
+export function PasskeySignIn({
+  size = "md",
+  look = "card",
+  onStep,
+}: {
+  size?: ButtonProps["size"];
+  /** "open": straight on a colour, larger, for a page that says the step's name itself (the landing page) */
+  look?: "card" | "open";
+  /** told which step it is on: choosing, a new passkey "made", an old one "picked" */
+  onStep?: (step: SignInStep["name"]) => void;
+}) {
   const { blocker, step, doing, error, create, check, find, open, startOver } = usePasskeySignIn(() => toast("Your wallet is ready ✓"));
+  useEffect(() => onStep?.(step.name), [onStep, step.name]);
+  const onColour = look === "open";
+  const title = onColour ? "sr-only" : "text-[15px] font-bold";
+  const words = onColour ? "text-[16px] font-medium leading-[1.45] text-ink md:text-[17px]" : "text-sm leading-relaxed text-ink-soft";
+  const go = onColour ? "max-sm:w-full" : "";
 
   if (blocker === "unknown") return <div className="h-11" aria-hidden />;
   if (blocker === "in-app") return <OpenOutside why="Your wallet opens with your fingerprint or face, and" />;
@@ -49,18 +65,18 @@ export function PasskeySignIn({ size = "md" }: { size?: ButtonProps["size"] }) {
   if (step.name === "made") {
     return (
       <div className="space-y-3">
-        <h3 className="text-[15px] font-bold">Passkey saved</h3>
-        <p className="text-sm leading-relaxed text-ink-soft">
+        <h3 className={title}>Passkey saved</h3>
+        <p className={words}>
           One more tap checks that it works, before any money goes in. Keep this passkey: if it is ever deleted, nobody can open the wallet again,
           not even ReeF.
         </p>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <div className="flex flex-wrap items-center gap-3">
-          <Button size={size} disabled={busy} onClick={check}>
+          <Button size={size} className={go} disabled={busy} onClick={check}>
             {doing === "check" ? spinner : null}
             {doing === "check" ? "Checking…" : step.signature ? "Try the check again" : "Check my passkey"}
           </Button>
-          <button type="button" disabled={busy} onClick={startOver} className="text-sm font-medium text-ink-soft hover:text-ink disabled:opacity-50">
+          <button type="button" disabled={busy} onClick={startOver} className={`text-sm font-medium text-ink-soft hover:text-ink disabled:opacity-50 ${onColour ? "h-11 px-2 max-sm:w-full" : ""}`}>
             Start over
           </button>
         </div>
@@ -71,18 +87,18 @@ export function PasskeySignIn({ size = "md" }: { size?: ButtonProps["size"] }) {
   if (step.name === "picked") {
     return (
       <div className="space-y-3">
-        <h3 className="text-[15px] font-bold">Passkey found</h3>
-        <p className="text-sm leading-relaxed text-ink-soft">
+        <h3 className={title}>Passkey found</h3>
+        <p className={words}>
           Confirm with the same passkey once more to open your wallet. It takes two taps because ReeF keeps nothing about you: the second one pins
           down which wallet is yours.
         </p>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <div className="flex flex-wrap items-center gap-3">
-          <Button size={size} disabled={busy} onClick={open}>
+          <Button size={size} className={go} disabled={busy} onClick={open}>
             {doing === "open" ? spinner : null}
             {doing === "open" ? "Opening…" : "Open my wallet"}
           </Button>
-          <button type="button" disabled={busy} onClick={startOver} className="text-sm font-medium text-ink-soft hover:text-ink disabled:opacity-50">
+          <button type="button" disabled={busy} onClick={startOver} className={`text-sm font-medium text-ink-soft hover:text-ink disabled:opacity-50 ${onColour ? "h-11 px-2 max-sm:w-full" : ""}`}>
             Start over
           </button>
         </div>
@@ -92,12 +108,12 @@ export function PasskeySignIn({ size = "md" }: { size?: ButtonProps["size"] }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-3">
+      <div className={onColour ? "grid gap-2.5 sm:grid-cols-2" : "flex flex-wrap gap-3"}>
         <Button size={size} disabled={busy} onClick={create}>
           {doing === "create" ? spinner : null}
           Create my wallet
         </Button>
-        <Button size={size} variant="outline" disabled={busy} onClick={find}>
+        <Button size={size} variant={onColour ? "tint" : "outline"} disabled={busy} onClick={find}>
           {doing === "find" ? <Spinner /> : null}
           I already have a wallet
         </Button>
