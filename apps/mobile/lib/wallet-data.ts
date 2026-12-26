@@ -62,3 +62,15 @@ export function useHistory(address: string | null, limit = 8) {
     queryFn: async () => (await getJson<{ items: HistoryItem[] }>(`/api/activity?owner=${address}`)).items.filter((i) => i.kind !== "fee").slice(0, limit),
   });
 }
+
+/** The sender's `.sui` name, if they have set one. Names are a mainnet thing here. */
+export function useSenderName(address: string | null) {
+  return useQuery({
+    queryKey: ["sui-name", address],
+    enabled: walletConfig?.network === "mainnet" && address !== null,
+    staleTime: Infinity,
+    // no name is not worth an error: the short address says who it was
+    retry: false,
+    queryFn: async () => (await getJson<{ name?: string | null }>(`/api/wrapped/who?q=${address}`)).name ?? null,
+  });
+}

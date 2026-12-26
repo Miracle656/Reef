@@ -11,13 +11,15 @@ import { useAuth } from "@/lib/auth";
 import { takeJustNow, useRolling } from "@/lib/just-now";
 import { walletConfig } from "@/lib/config";
 import { useBalances, useHistory, usePrices } from "@/lib/wallet-data";
-import { cardStyle, toggleWalletTheme, useWalletTheme } from "@/lib/wallet-theme";
+import { cardStyle, toggleWalletTheme, underwater, useWalletTheme } from "@/lib/wallet-theme";
 import { ActivityRow } from "@/components/activity-row";
 import { toast } from "@/components/toaster";
 import { MONO } from "@/components/ui";
 import { Bone, RowsSkeleton } from "@/components/skeleton";
 import { NAV_SPACE, WalletNav } from "@/components/wallet-nav";
 import { Waves } from "@/components/waves";
+import { useMotionAllowed } from "@/lib/motion";
+import { SeaLife } from "@/components/sea-life";
 
 const ICON: Record<string, number> = { USDC: require("../assets/usdc.png"), USDSUI: require("../assets/usdc.png"), SUI: require("../assets/sui.png") };
 
@@ -35,7 +37,8 @@ export function WalletScreen() {
   const { address } = useAuth();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const t = useWalletTheme();
+  const solid = useWalletTheme();
+  const t = underwater(solid, useMotionAllowed());
   // The balance card runs up behind the status bar on purpose. Once it has scrolled away, what
   // follows must not slide under the clock: a strip of the page's own colour covers that area.
   const [heroHeight, setHeroHeight] = useState(0);
@@ -77,6 +80,7 @@ export function WalletScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.background }}>
+      <SeaLife />
       <StatusBar style={pastHero && !t.dark ? "dark" : "light"} />
       <ScrollView
         scrollEventThrottle={16}
@@ -202,7 +206,7 @@ export function WalletScreen() {
                       </View>
                       {b.coin.symbol === "USDSUI" ? (
                         // Sui Dollar: the dollar logo with a small Sui badge at its base
-                        <View style={{ position: "absolute", right: -3, bottom: -3, width: 21, height: 21, borderRadius: 11, backgroundColor: "#fff", borderWidth: 2, borderColor: t.card, alignItems: "center", justifyContent: "center" }}>
+                        <View style={{ position: "absolute", right: -3, bottom: -3, width: 21, height: 21, borderRadius: 11, backgroundColor: "#fff", borderWidth: 2, borderColor: solid.card, alignItems: "center", justifyContent: "center" }}>
                           <Image source={ICON.SUI} style={{ width: 10, height: 10, resizeMode: "contain" }} />
                         </View>
                       ) : null}

@@ -49,7 +49,7 @@ function Shell({ name, icon, host, minimized, children }: { name: string; icon: 
       aria-label={name}
       className={`fixed z-40 flex flex-col overflow-hidden border border-[color:var(--glass-border)] bg-background shadow-[0_30px_80px_-20px_rgba(0,0,0,0.55)] ${
         minimized
-          ? "bottom-24 right-3 h-[60px] w-[min(340px,calc(100vw-24px))] rounded-[22px] md:bottom-4 md:right-6"
+          ? "bottom-36 right-3 h-[60px] w-[min(340px,calc(100vw-24px))] rounded-[22px] md:bottom-4 md:right-6"
           : "inset-0 md:inset-auto md:bottom-4 md:right-6 md:top-4 md:w-[420px] md:rounded-[26px]"
       }`}
     >

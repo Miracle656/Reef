@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SideRail, MobileNav } from "./side-rail";
+import { SeaLife } from "./sea-life";
 
 function Sparkle() {
   return (
@@ -49,9 +50,10 @@ export function AppShell({
 }) {
   return (
     <div className={`mx-auto flex h-dvh max-w-[1320px] gap-6 md:px-6 md:py-4 ${bare ? "" : "px-3 py-4"}`}>
+      <SeaLife />
       <SideRail />
       <section
-        className={`flex min-w-0 flex-1 flex-col overflow-hidden md:rounded-[22px] md:border md:border-[color:var(--glass-border)] md:bg-surface-glass md:backdrop-blur-md ${
+        className={`reef-glass flex min-w-0 flex-1 flex-col overflow-hidden md:rounded-[22px] md:border md:border-[color:var(--glass-border)] md:bg-surface-glass md:backdrop-blur-md ${
           bare ? "" : "rounded-[22px] border border-[color:var(--glass-border)] bg-surface-glass backdrop-blur-md"
         }`}
       >
@@ -72,7 +74,7 @@ export function AppShell({
             {header}
           </div>
         ) : null}
-        <div className={`min-h-0 flex-1 overflow-y-auto pb-28 md:pb-0 ${flush ? "" : bare ? "px-4 py-4 md:px-6 md:py-5" : "px-6 py-5"}`}>{children}</div>
+        <div className={`min-h-0 flex-1 overflow-y-auto pb-36 md:pb-0 ${flush ? "" : bare ? "px-4 py-4 md:px-6 md:py-5" : "px-6 py-5"}`}>{children}</div>
       </section>
       {right ? <aside className="hidden w-[348px] shrink-0 overflow-y-auto pb-2 lg:block">{right}</aside> : null}
       <MobileNav />

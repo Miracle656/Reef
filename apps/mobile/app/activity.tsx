@@ -5,11 +5,13 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
 import { WALLET_API_URL, walletConfig } from "@/lib/config";
 import type { HistoryItem } from "@/lib/wallet-data";
-import { cardStyle, useWalletTheme } from "@/lib/wallet-theme";
+import { cardStyle, underwater, useWalletTheme } from "@/lib/wallet-theme";
 import { ActivityRow, dayOf } from "@/components/activity-row";
 import { MONO, Spinner } from "@/components/ui";
 import { RowsSkeleton } from "@/components/skeleton";
 import { NAV_SPACE, WalletNav } from "@/components/wallet-nav";
+import { useMotionAllowed } from "@/lib/motion";
+import { SeaLife } from "@/components/sea-life";
 
 const timeOf = (at: number | null) => (at === null ? "" : new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }));
 
@@ -20,7 +22,7 @@ const timeOf = (at: number | null) => (at === null ? "" : new Date(at).toLocaleT
  */
 export default function Activity() {
   const insets = useSafeAreaInsets();
-  const t = useWalletTheme();
+  const t = underwater(useWalletTheme(), useMotionAllowed());
   const { address } = useAuth();
 
   const history = useInfiniteQuery({
@@ -42,6 +44,7 @@ export default function Activity() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.background, paddingTop: insets.top }}>
+      <SeaLife />
       <StatusBar style={t.dark ? "light" : "dark"} />
       <ScrollView
         contentContainerStyle={{ paddingTop: 10, paddingHorizontal: 16, paddingBottom: insets.bottom + NAV_SPACE, gap: 14 }}

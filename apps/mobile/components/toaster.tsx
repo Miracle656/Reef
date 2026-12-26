@@ -36,7 +36,7 @@ export function Toaster() {
   return (
     <View
       pointerEvents="none"
-      style={{ position: "absolute", left: 16, right: 16, bottom: bottom + 88, alignItems: "center", gap: 8 }}
+      style={{ position: "absolute", left: 16, right: 16, bottom: bottom + 132, alignItems: "center", gap: 8 }}
     >
       {items.map((i) => (
         <ToastRow key={i.id} msg={i.msg} />
