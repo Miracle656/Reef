@@ -217,7 +217,7 @@ on-chain registry for the app list.
 | [`apps/web`](apps/web) | Next.js 15 web app, on Vercel. Also holds the feed's server (`/api/social`), cash-out, add money, shops, money links, reviews and the mini app host. |
 | [`apps/mobile`](apps/mobile) | Expo SDK 54 app: wallet, feed, and the browser for Sui apps. |
 | [`packages/move`](packages/move) | The feed's Move contracts, with 16 tests. |
-| [`packages/core`](packages/core) | Everything both apps share: the Sui client, transaction builders, passkey, wallet, swap, money links, shops, the rules for naira in and out, apps and reviews. 504 tests. |
+| [`packages/core`](packages/core) | Everything both apps share: the Sui client, transaction builders, passkey, wallet, swap, money links, shops, the rules for naira in and out, apps and reviews. 511 tests. |
 | [`packages/ui`](packages/ui) | Design tokens and the Tailwind v4 theme. |
 | [`packages/creator-coin`](packages/creator-coin) | A creator-coin template. |
 | [`services/indexer`](services/indexer) | The feed's server as a standalone service for local work: events into Postgres, a tRPC API, the sponsor endpoint. 32 tests. |

@@ -18,20 +18,21 @@ const GRAPHQL = "https://graphql.mainnet.sui.io/graphql";
 const MVR = "https://mainnet.mvr.mystenlabs.com/v1/reverse-resolution/bulk";
 /** Sui's own packages (0x1 std, 0x2 framework, 0x3 system): calling them isn't "using an app". */
 const FRAMEWORK = /^0x0{62}0[123]$/;
+const SYSTEM = normalizeSuiAddress("0x3");
 
 /** One transaction the address sent, cut down. */
 export interface WrappedRow {
   /** when, in ms */
   t: number;
   ok: boolean;
-  /** net gas paid, in MIST (can be negative: a storage rebate) */
+  /** net gas paid, in MIST (can be negative: a storage rebate); 0 when somebody else paid it */
   gas: number;
   /** distinct `package::module::function` calls outside Sui's own packages, in order */
   calls: string[];
   /** symbols of the coins whose balance changed (e.g. SUI, USDC) */
   coins: string[];
-  /** "ptb", or what else it was (e.g. "publish" when it published a package) */
-  kind: "ptb" | "publish" | "other";
+  /** "ptb", or what else it was (e.g. "publish" when it published a package, "stake" when it staked SUI or took it back) */
+  kind: "ptb" | "publish" | "stake" | "other";
 }
 
 export interface WrappedPage {
@@ -41,6 +42,8 @@ export interface WrappedPage {
 }
 
 interface RawTx {
+  sender?: { address?: string | null } | null;
+  gasInput?: { gasSponsor?: { address?: string | null } | null } | null;
   effects?: {
     status?: string | null;
     timestamp?: string | null;
@@ -54,15 +57,30 @@ const QUERY = `query Wrapped($a: SuiAddress!, $before: String) {
   transactions(last: 50, before: $before, filter: { sentAddress: $a }) {
     pageInfo { startCursor hasPreviousPage }
     nodes {
+      sender { address }
+      gasInput { gasSponsor { address } }
       effects { status timestamp gasEffects { gasSummary { computationCost storageCost storageRebate } } balanceChanges(first: 6) { nodes { coinType { repr } } } }
       kind { __typename ... on ProgrammableTransaction { commands(first: 10) { nodes { __typename ... on MoveCallCommand { function { name module { name package { address } } } } } } } }
     }
   }
 }`;
 
+/** Coins Wormhole brought over are all called `…::coin::COIN`. These are its known ones, by package; the dollars get a "w", to stand apart from Sui's own. */
+const WORMHOLE: Record<string, string> = {
+  "0x5d4b302506645c37ff133b98c4b50a5ae14841659738d6d733d59d0d217a93bf": "wUSDC",
+  "0xc060006111016b8a020ad5b33834984a437aaa7d3c74c18e09a95d48aceab08c": "wUSDT",
+  "0xaf8cd5edc19c4512f4259f0bee101a40d41ebed738ade5874359610ef8eeced5": "WETH",
+  "0x027792d9fed7f9844eb4839566001bb6f6cb4804f66aa2da6fe1ee242d896881": "WBTC",
+  "0xb7844e289a8410e50fb3ca48d69eb9cf29e27d223ef90353fe1bd8e27ff8f3f8": "wSOL",
+  "0xb848cce11ef3a8f62eccea6eb5b35a12c4c2b1ee1af7755d02d7bd6218e8226f": "WBNB",
+  "0x1e8b532cca6569cab9f9b9ebc73f8c13885012ade714729aa3b450e0339ac766": "WAVAX",
+};
+
 /** `0x2::sui::SUI` → `SUI`; a coin type's last name is what people call it. */
 export function coinSymbol(type: string): string {
-  const last = type.split("<")[0]!.split("::").pop() ?? type;
+  const [pkg = "", module, last = type] = type.split("<")[0]!.split("::");
+  // Two bridged coins nobody has named are two coins, not one called COIN.
+  if (module === "coin" && last === "COIN") return WORMHOLE[normalizeSuiAddress(pkg)] ?? `COIN ${pkg.slice(0, 6)}`;
   return last.length > 12 ? `${last.slice(0, 11)}…` : last;
 }
 
@@ -70,7 +88,10 @@ export function rowFrom(raw: RawTx): WrappedRow | null {
   const at = raw.effects?.timestamp ? Date.parse(raw.effects.timestamp) : NaN;
   if (!Number.isFinite(at)) return null;
   const g = raw.effects?.gasEffects?.gasSummary;
-  const gas = Number(g?.computationCost ?? 0) + Number(g?.storageCost ?? 0) - Number(g?.storageRebate ?? 0);
+  // An app may pay the fee: then it cost this wallet nothing.
+  const sponsor = raw.gasInput?.gasSponsor?.address;
+  const treated = Boolean(sponsor && raw.sender?.address && normalizeSuiAddress(sponsor) !== normalizeSuiAddress(raw.sender.address));
+  const gas = treated ? 0 : Number(g?.computationCost ?? 0) + Number(g?.storageCost ?? 0) - Number(g?.storageRebate ?? 0);
   const commands = raw.kind?.commands?.nodes ?? [];
   const calls: string[] = [];
   for (const c of commands) {
@@ -81,13 +102,14 @@ export function rowFrom(raw: RawTx): WrappedRow | null {
   }
   const coins = [...new Set((raw.effects?.balanceChanges?.nodes ?? []).map((b) => b.coinType?.repr).filter((r): r is string => Boolean(r)).map(coinSymbol))];
   const publish = commands.some((c) => c.__typename === "PublishCommand" || c.__typename === "UpgradeCommand");
+  const stake = commands.some((c) => c.function?.module?.name === "sui_system" && /^request_(add|withdraw)_stake/.test(c.function.name ?? "") && normalizeSuiAddress(c.function.module.package?.address ?? "0x0") === SYSTEM);
   return {
     t: at,
     ok: raw.effects?.status === "SUCCESS",
     gas: Number.isFinite(gas) ? gas : 0,
     calls,
     coins,
-    kind: publish ? "publish" : raw.kind?.__typename === "ProgrammableTransaction" ? "ptb" : "other",
+    kind: publish ? "publish" : stake ? "stake" : raw.kind?.__typename === "ProgrammableTransaction" ? "ptb" : "other",
   };
 }
 
@@ -218,18 +240,20 @@ export interface WrappedSummary {
   longestStreak: number;
   /** 12 counts, January first, in the viewer's time zone */
   months: number[];
+  /** the one month with the most, or null when none stands out */
   busiestMonth: number | null;
+  /** the same for a day */
   busiestDay: { at: number; count: number } | null;
   /** counts by time of day, in the viewer's time zone: 5–12, 12–18, 18–24 and 0–5 */
   rhythm: { morning: number; afternoon: number; evening: number; night: number };
-  /** net gas paid over the year, in MIST */
+  /** net gas this wallet paid over the year, in MIST */
   gas: number;
   /** distinct contracts (packages) called */
   contracts: number;
   /** apps by number of transactions, most used first */
   apps: WrappedApp[];
-  /** the app most used in each month that had one, January first */
-  eras: { month: number; app: string }[];
+  /** the app most used in each month that had one, and how often, January first */
+  eras: { month: number; app: string; count: number }[];
   /** coins by number of transactions they moved in, most first */
   coins: { symbol: string; count: number }[];
   /** the year's first transaction, in ms */
@@ -242,18 +266,33 @@ const TRADE = /swap|order|trade|route|fill|liquidat|flash|perp|position|market/i
 const FARM = /deposit|supply|borrow|repay|stake|unstake|claim|harvest|lend|withdraw|reward|vault|farm/i;
 const COLLECT = /mint|nft|kiosk|collect|buy|list|auction|bid|claim_nft/i;
 
-/** An hour of the day and a "year-month-day" key, in a time zone that is `offsetMinutes` ahead of UTC. */
-function local(t: number, offsetMinutes: number) {
-  const d = new Date(t + offsetMinutes * 60_000);
-  return { month: d.getUTCMonth(), hour: d.getUTCHours(), day: Math.floor((t + offsetMinutes * 60_000) / 86_400_000) };
+/**
+ * An hour of the day, a month and a day's number, in a time zone that is
+ * `offsetMinutes` ahead of UTC. The year read is UTC's, so its first and last
+ * hours can fall in the year beside it where the viewer is: those count for
+ * the year's first or last day, not for the wrong end of the chart.
+ */
+function local(t: number, offsetMinutes: number, year: number) {
+  const here = t + offsetMinutes * 60_000;
+  const d = new Date(Math.min(Math.max(here, Date.UTC(year, 0, 1)), Date.UTC(year + 1, 0, 1) - 1));
+  return { month: d.getUTCMonth(), hour: new Date(here).getUTCHours(), day: Math.floor(d.getTime() / 86_400_000) };
+}
+
+/** What stands alone at the top, or null when several share it or nothing happened more than once. */
+function alone<K>(counts: Iterable<readonly [K, number]>): readonly [K, number] | null {
+  const [first, second] = [...counts].sort((a, b) => b[1] - a[1]);
+  return first && first[1] > 1 && first[1] !== second?.[1] ? first : null;
 }
 
 /**
  * Every number the story shows. `offsetMinutes` is how far the viewer is ahead
  * of UTC (Lagos: 60), so "night" and "busiest day" are theirs, not Greenwich's.
+ * Where the clocks change it depends on the time: pass a function then.
  */
-export function summarise(rows: readonly WrappedRow[], names: Readonly<Record<string, string>> = {}, options: { offsetMinutes?: number; capped?: boolean; year?: number } = {}): WrappedSummary {
-  const offset = options.offsetMinutes ?? 0;
+export function summarise(rows: readonly WrappedRow[], names: Readonly<Record<string, string>> = {}, options: { offsetMinutes?: number | ((t: number) => number); capped?: boolean; year?: number } = {}): WrappedSummary {
+  const given = options.offsetMinutes ?? 0;
+  const offset = typeof given === "function" ? given : () => given;
+  const year = options.year ?? WRAPPED_YEAR;
   const months = new Array<number>(12).fill(0);
   const rhythm = { morning: 0, afternoon: 0, evening: 0, night: 0 };
   const days = new Map<number, number>();
@@ -271,7 +310,7 @@ export function summarise(rows: readonly WrappedRow[], names: Readonly<Record<st
   let plain = 0;
 
   for (const r of rows) {
-    const at = local(r.t, offset);
+    const at = local(r.t, offset(r.t), year);
     months[at.month]!++;
     days.set(at.day, (days.get(at.day) ?? 0) + 1);
     if (at.hour < 5) rhythm.night++;
@@ -283,7 +322,7 @@ export function summarise(rows: readonly WrappedRow[], names: Readonly<Record<st
     if (r.kind === "publish") published++;
     if (first === null || r.t < first) first = r.t;
     for (const c of r.coins) coins.set(c, (coins.get(c) ?? 0) + 1);
-    if (!r.calls.length) plain++;
+    if (!r.calls.length && r.kind !== "stake") plain++;
 
     // One transaction counts once for each app it touched.
     const touched = new Set<string>();
@@ -305,6 +344,7 @@ export function summarise(rows: readonly WrappedRow[], names: Readonly<Record<st
       byApp.get(key)!.count++;
       if (byApp.get(key)!.name) monthApps[at.month]!.set(byApp.get(key)!.name!, (monthApps[at.month]!.get(byApp.get(key)!.name!) ?? 0) + 1);
     }
+    if (!kind && r.kind === "stake") kind = "farm";
     if (kind === "trade") trade++;
     else if (kind === "farm") farm++;
     else if (kind === "collect") collect++;
@@ -323,14 +363,14 @@ export function summarise(rows: readonly WrappedRow[], names: Readonly<Record<st
     run = i > 0 && d === sortedDays[i - 1]! + 1 ? run + 1 : 1;
     if (run > longestStreak) longestStreak = run;
   });
-  const busiest = [...days].sort((a, b) => b[1] - a[1])[0];
+  const busiest = alone(days);
   const total = rows.length;
-  const maxMonth = Math.max(...months);
   const namedApps = apps.filter((a) => a.name).length;
 
   let persona: Persona;
   if (published > 0) persona = "builder";
-  else if (total === 0) persona = "drifter";
+  // One or two transactions say nothing about a habit.
+  else if (total < 3) persona = "drifter";
   else if (trade >= total * 0.35) persona = "trader";
   else if (farm >= total * 0.35) persona = "farmer";
   else if (collect >= total * 0.3) persona = "collector";
@@ -343,21 +383,24 @@ export function summarise(rows: readonly WrappedRow[], names: Readonly<Record<st
   else persona = total < 10 ? "drifter" : "explorer";
 
   return {
-    year: options.year ?? WRAPPED_YEAR,
+    year,
     total,
     failed,
     capped: Boolean(options.capped),
     activeDays: days.size,
     longestStreak,
     months,
-    busiestMonth: maxMonth > 0 ? months.indexOf(maxMonth) : null,
+    busiestMonth: alone(months.entries())?.[0] ?? null,
     // Midday of that local day, so formatting it in any nearby zone gives the same date.
-    busiestDay: busiest ? { at: busiest[0] * 86_400_000 - offset * 60_000 + 43_200_000, count: busiest[1] } : null,
+    busiestDay: busiest ? { at: busiest[0] * 86_400_000 - offset(busiest[0] * 86_400_000) * 60_000 + 43_200_000, count: busiest[1] } : null,
     rhythm,
     gas,
     contracts: pkgs.size,
     apps,
-    eras: monthApps.map((m, month) => ({ month, app: top(m) })).filter((e): e is { month: number; app: string } => e.app !== null),
+    eras: monthApps.flatMap((m, month) => {
+      const app = top(m);
+      return app === null ? [] : [{ month, app, count: m.get(app)! }];
+    }),
     coins: [...coins].map(([symbol, count]) => ({ symbol, count })).sort((a, b) => b.count - a.count),
     first,
     published,

@@ -3,6 +3,9 @@
 
 /* `dark:` follows the .dark class on <html> (set before paint in layout.tsx), not the device alone. */
 @custom-variant dark (&:where(.dark, .dark *));
+/* a computer, or a phone on its side: room for a picture beside the words */
+@custom-variant wide (@media (min-width: 640px) and (min-aspect-ratio: 5/4));
+@custom-variant low (@media (max-height: 500px) and (min-width: 640px));
 
 /* ---- the wallet in dark: true black behind, cards with no outline, lit from their edges ---- */
 .dark {

@@ -269,7 +269,7 @@ export default function PitchPage() {
         <div className="grid gap-x-14 gap-y-9 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.3fr)] lg:items-center">
           <ul className="space-y-5 lg:space-y-[calc(var(--u)*1.8)]">
             {[
-              ["552", "automated tests: 504 in the shared core, 32 in the server, 16 in Move."],
+              ["559", "automated tests: 511 in the shared core, 32 in the server, 16 in Move."],
               ["29", "design decisions written down with their reasons, in the open repo."],
             ].map(([n, line]) => (
               <li key={n}>

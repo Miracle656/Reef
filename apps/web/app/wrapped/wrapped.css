@@ -1,0 +1,49 @@
+/* The story of a year (app/wrapped). Every size follows the card, not the window, so it fits a small phone and a short laptop alike. */
+.sw-stage { container-type: size; }
+.sw-slide {
+  --pad: clamp(20px, 5.4cqw, 104px);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 3cqh;
+  padding: 1.5cqh var(--pad) 2.5cqh;
+}
+.sw-say:only-child { margin-block: auto; }
+/* one line: as wide as the card, and no taller than it is allowed */
+.sw-giant { font-size: min(calc((100cqw - 2 * var(--pad)) * 0.985 / var(--ems)), calc(var(--tall) * 1cqh)); }
+.sw-head { font-size: min(14.6cqw, 10cqh); }
+.sw-line { font-size: clamp(16px, min(5cqw, 2.9cqh), 30px); }
+.sw-note { font-size: clamp(13px, min(3.9cqw, 2.1cqh), 20px); }
+.sw-row { font-size: calc(min(8.4cqw, 5.2cqh) * var(--size, 1)); }
+/* a fact on the last card: as large as its column takes, which holds this many of its ems */
+.sw-fact { --size: clamp(0.4, 3.6 / var(--ems), 0.8); }
+
+@media (min-width: 640px) and (min-aspect-ratio: 5/4) {
+  /* centred with margins, so what is taller than the window can still be scrolled to */
+  .sw-slide { flex-direction: row; gap: 6cqw; }
+  .sw-say { flex: 1.1 1 0; min-width: 0; margin-block: auto; }
+  .sw-show { flex: 1 1 0; min-width: 0; margin-block: auto; }
+  .sw-giant { font-size: min(calc((100cqw - 2 * var(--pad)) * var(--part) * 0.985 / var(--ems)), calc(var(--high) * 1cqh)); }
+  .sw-head { font-size: min(7cqw, 15cqh); }
+  .sw-line { font-size: clamp(15px, min(1.9cqw, 3.8cqh), 38px); }
+  .sw-note { font-size: clamp(13px, min(1.35cqw, 2.8cqh), 25px); }
+  .sw-row { font-size: calc(min(4cqw, 8.4cqh) * var(--size, 1)); }
+  .sw-fact { --size: clamp(0.4, 2.35 / var(--ems), 0.8); }
+}
+
+/* a phone on its side, with the browser's bars taking what height there is */
+@media (max-height: 500px) and (min-width: 640px) {
+  .sw-row { font-size: max(12px, calc(min(4cqw, 8.4cqh) * var(--size, 1))); }
+}
+
+@keyframes sw-grow { from { transform: scaleY(0); } }
+@keyframes sw-fill { from { transform: scaleX(0); } }
+@keyframes sw-drift { 50% { transform: translateY(-2.4%) rotate(-1.4deg); } }
+.sw-grow { transform-origin: bottom; animation: sw-grow 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.sw-fill { transform-origin: left; animation: sw-fill 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.sw-drift { animation: sw-drift 5s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .sw-grow, .sw-fill, .sw-drift { animation: none; }
+}
