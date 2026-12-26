@@ -9,6 +9,7 @@ import { useNewestActivity } from "@/lib/pay-request";
 import { createOrder, orderAction, useMyShop, useOrder } from "@/lib/shop";
 import { sendErrorMessage, walletClient } from "@/lib/wallet";
 import { CoinIcon } from "./coin-icon";
+import { CopyWide } from "./copy-button";
 import { Big, BigInput, BigTick, Choice, GLYPH, Glyph, Job, JobEnd, Name, Tabs, ToneLink, Wrong, bigCoin } from "./job";
 import { ReefMark } from "./reef-mark";
 import { Button, Input, Spinner } from "./ui";
@@ -29,30 +30,6 @@ function Code({ value, label, small = false }: { value: string; label: string; /
         <ReefMark tone="current" size={100} className="h-auto w-full" />
       </span>
     </div>
-  );
-}
-
-/** Copies a text, and says so on the button for a moment. */
-function CopyWide({ value, children, variant }: { value: string; children: ReactNode; variant?: "outline" }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <Button
-      size="lg"
-      variant={variant}
-      className="flex-1"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(value);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        } catch {
-          /* clipboard blocked */
-        }
-      }}
-    >
-      {copied ? <Glyph d={GLYPH.check} width={3} /> : null}
-      {copied ? "Copied" : children}
-    </Button>
   );
 }
 

@@ -1,32 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { apps } from "@umbra/core";
-import { AppShell } from "@/components/app-shell";
-import { AppReviews } from "@/components/app-reviews";
+import { AppReviews, RatingChip } from "@/components/app-reviews";
+import { Big, Fact, Glyph, GoLink, Job, JobPage, JobSkeleton, JobStuck, Notice } from "@/components/job";
 import { MiniAppIcon } from "@/components/miniapp-grid";
-import { PageSkeleton } from "@/components/skeleton";
+import { Sign } from "@/components/shopfront";
 import { Button } from "@/components/ui";
-import { useDirectory } from "@/lib/apps";
+import { KIND, lineOf, pageTint } from "@/lib/app-looks";
+import { useAppRatings, useDirectory } from "@/lib/apps";
 import { fetchMiniApp } from "@/lib/miniapp";
 import { noteVisit, openMiniApp, openSite } from "@/lib/miniapp-panel";
+import { TONE } from "@/lib/tones";
 
-const label = "font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint";
-const card = "rounded-[28px] border border-[color:var(--glass-border)] bg-surface p-5";
-
-interface Shown {
-  name: string;
-  description: string;
-  iconUrl: string | null;
-  /** what sits under the name */
-  facts: string[];
-  /** a mini app opens inside ReeF; anything else opens its own site */
-  open: { inside: string } | { site: string };
-  iconFor: { name: string; iconUrl: string | null };
-  host: string;
-}
+/** An app's web address, at the size of a sentence: the way out to it. */
+const Out = ({ href, solid, onClick, children }: { href: string; solid: boolean; onClick: () => void; children: ReactNode }) => (
+  <a href={href} onClick={onClick} target="_blank" rel="noreferrer noopener" className={`inline-flex h-14 items-center justify-center gap-2.5 rounded-full px-7 text-base font-bold transition-transform active:scale-[0.97] ${solid ? "bg-ink text-on-ink" : "bg-black/10"}`}>
+    {children}
+    <Glyph d="M8 16 16 8M9 8h7v7" className="h-[18px] w-[18px]" />
+  </a>
+);
 
 /** One app: what it is, a way to open it, and its reviews. /apps/app?id=llama:suilend */
 export default function AppPage() {
@@ -39,27 +34,8 @@ export default function AppPage() {
 
   const origin = id ? apps.originForAppId(id) : null;
   const directory = useDirectory();
+  const rating = useAppRatings().get(id ?? "");
   const mini = useQuery({ queryKey: ["miniapp", origin], queryFn: () => fetchMiniApp(origin!), enabled: Boolean(origin), staleTime: 5 * 60_000, retry: 1 });
-
-  let shown: Shown | null = null;
-  if (origin && mini.data) {
-    const m = mini.data;
-    shown = {
-      name: m.name,
-      description: m.description,
-      iconUrl: m.iconUrl,
-      facts: ["Mini app", ...(m.developer ? [`by ${m.developer}`] : [])],
-      open: { inside: m.origin },
-      iconFor: m,
-      host: new URL(m.origin).host,
-    };
-  } else if (id && !origin) {
-    const d = directory.data?.find((a) => a.id === id);
-    if (d) {
-      const tvl = apps.formatTvl(d.tvlUsd);
-      shown = { name: d.name, description: d.description, iconUrl: d.iconUrl, facts: [d.category, ...(tvl ? [`${tvl} held on Sui`] : [])], open: { site: d.url }, iconFor: d, host: new URL(d.url).host };
-    }
-  }
   // A listed app that isn't a mini app can still open here if its site allows a frame.
   const frame = useQuery({
     queryKey: ["apps", "frame", id],
@@ -68,78 +44,120 @@ export default function AppPage() {
     staleTime: 30 * 60_000,
     retry: 0,
   });
+
+  const m = origin ? mini.data : undefined;
+  const d = origin ? undefined : directory.data?.find((a) => a.id === id);
   const loading = id === undefined || (origin ? mini.isLoading : directory.isLoading);
 
-  return (
-    <AppShell title={shown?.name ?? "App"} back="/apps" bare>
-      <div className="max-w-3xl space-y-4 pb-4">
-        {loading ? (
-          <PageSkeleton />
-        ) : !id || !shown ? (
-          <div className={card}>
-            <p className="text-sm text-ink-soft">{!id ? "That isn't an app ReeF knows." : "This app can't be found right now."}</p>
-            <Link href="/apps" className="mt-3 inline-block text-sm font-bold text-accent hover:underline">
-              Back to Apps
-            </Link>
-          </div>
-        ) : (
-          <>
-            <section className={card}>
-              <div className="flex items-start gap-4">
-                <MiniAppIcon app={shown} size={72} />
-                <div className="min-w-0 flex-1">
-                  <h2 className="truncate text-[24px] font-black leading-tight tracking-tight">{shown.name}</h2>
-                  <p className="mt-0.5 text-[13px] text-ink-soft">{shown.facts.join(" · ")}</p>
-                  <p className="mt-0.5 truncate font-mono text-[11.5px] text-ink-faint">{shown.host}</p>
-                </div>
-              </div>
-              {shown.description ? <p className="mt-4 text-sm leading-relaxed text-ink-soft">{shown.description}</p> : null}
-              <div className="mt-4">
-                {"inside" in shown.open ? (
-                  <Button size="lg" onClick={() => openMiniApp((shown!.open as { inside: string }).inside)}>
-                    Open
-                  </Button>
-                ) : (
-                  <>
-                    <div className="flex flex-wrap items-center gap-2">
-                    {frame.data ? (
-                      <Button
-                        size="lg"
-                        onClick={() => {
-                          noteVisit(id!);
-                          openSite({ id: id!, name: shown!.name, iconUrl: shown!.iconFor.iconUrl, url: frame.data! });
-                        }}
-                      >
-                        Open here
-                      </Button>
-                    ) : null}
-                    <a href={shown.open.site} onClick={() => noteVisit(id!)} target="_blank" rel="noreferrer noopener" className={`inline-flex h-14 items-center justify-center gap-2 rounded-full px-7 text-base font-semibold ${frame.data ? "border border-[color:var(--glass-border)] text-ink" : "bg-ink text-background"}`}>
-                      Open site
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                        <path d="M8 16 16 8M9 8h7v7" />
-                      </svg>
-                    </a>
-                    </div>
-                    <p className="mt-2.5 text-[12px] leading-relaxed text-ink-faint">
-                      {frame.data
-                        ? `"Open here" shows ${shown.host} in a panel beside ReeF, without your ReeF wallet: this app hasn't added ReeF yet. `
-                        : frame.isLoading
-                          ? ""
-                          : `${shown.host} doesn't allow being shown inside another site, so it opens in a new tab. `}
-                      ReeF lists this app but didn&apos;t make it and hasn&apos;t checked it.
-                    </p>
-                  </>
-                )}
-              </div>
-            </section>
+  if (loading) {
+    return (
+      <JobPage href="/apps">
+        <JobSkeleton tone="plain" title="App" />
+      </JobPage>
+    );
+  }
+  if (!id || (!m && !d)) {
+    const failed = origin ? mini.isError : directory.isError;
+    return (
+      <JobPage href="/apps">
+        <JobStuck tone="plain" title="App" onRetry={id && failed ? () => void (origin ? mini.refetch() : directory.refetch()) : undefined} action={<GoLink href="/apps" quiet={Boolean(id && failed)}>Back to Apps</GoLink>}>
+          {!id ? "That isn't an app ReeF knows." : "This app can't be found right now."}
+        </JobStuck>
+      </JobPage>
+    );
+  }
 
-            <section className={card}>
-              <p className={`${label} mb-3`}>Reviews</p>
-              <AppReviews app={id} />
-            </section>
+  const app = m ?? d!;
+  const host = new URL(m ? m.origin : d!.url).host;
+  const held = d ? apps.formatTvl(d.tvlUsd) : "";
+  const about = app.description.trim();
+
+  return (
+    <JobPage href="/apps">
+      <Job
+        tone={d ? pageTint(d) : TONE.home}
+        title={app.name}
+        kicker={d ? <Link href={`/apps#${encodeURIComponent(d.category)}`}>{KIND[d.category].name}</Link> : "Mini app"}
+        right={<RatingChip rating={rating} />}
+        step="app"
+        top={
+          <>
+            <div className="@container">
+              <span className="block w-[46cqw] max-w-[250px] drop-shadow-[0_18px_30px_rgba(0,0,0,0.22)]">
+                <MiniAppIcon app={app} size="fill" />
+              </span>
+            </div>
+            <div aria-hidden className="mt-5">
+              <Sign text={app.name} tall={62} max={210} />
+            </div>
+            <p className="mt-3 max-w-[560px] text-[19px] font-bold leading-[1.15] tracking-[-0.015em] [text-wrap:balance] md:text-[26px] md:font-black md:tracking-[-0.03em]">{d ? lineOf(d) : about || "Opens inside ReeF, with your wallet ready."}</p>
+            <div className="mt-6 flex flex-wrap gap-2.5">
+              {m ? (
+                <Button size="lg" onClick={() => openMiniApp(m.origin)}>
+                  Open
+                </Button>
+              ) : (
+                <>
+                  {frame.data ? (
+                    <Button
+                      size="lg"
+                      onClick={() => {
+                        noteVisit(id);
+                        openSite({ id, name: app.name, iconUrl: app.iconUrl, url: frame.data! });
+                      }}
+                    >
+                      Open here
+                    </Button>
+                  ) : null}
+                  <Out href={d!.url} solid={!frame.data} onClick={() => noteVisit(id)}>
+                    Open site
+                  </Out>
+                </>
+              )}
+            </div>
           </>
-        )}
-      </div>
-    </AppShell>
+        }
+      >
+        {held ? (
+          <div className="mb-2">
+            <p className="text-[16px] font-bold">Held on Sui</p>
+            <Big text={held} max={132} />
+          </div>
+        ) : null}
+        <dl>
+          <Fact label="Web address">
+            <span className="[overflow-wrap:anywhere]">{host}</span>
+          </Fact>
+          {m?.developer ? <Fact label="Made by">{m.developer}</Fact> : null}
+          <Fact label="Opens">{m ? "Inside ReeF, with your wallet" : frame.isLoading ? "…" : frame.data ? "Beside ReeF, or in its own tab" : "In its own tab"}</Fact>
+          {m ? <Fact label="Network">{m.networks.includes("mainnet") ? "Sui" : "Sui testnet, test money"}</Fact> : null}
+        </dl>
+        {about && d ? (
+          <div className="mt-5">
+            <h2 className="text-[18px] font-black tracking-[-0.02em]">What it is</h2>
+            <p className="mt-1.5 text-[17px] leading-snug text-ink-soft [overflow-wrap:anywhere]">{about}</p>
+            <p className="mt-1.5 text-[14px] text-ink-soft">{held ? "These words and the dollar figure come" : "These words come"} from DefiLlama.</p>
+          </div>
+        ) : null}
+        <div className="mt-5">
+          <Notice>
+            {d ? "ReeF lists this app but didn't make it and hasn't checked it." : "ReeF didn't make this app and hasn't checked it."}{" "}
+            <span className="font-medium">
+              {d
+                ? frame.data
+                  ? `"Open here" shows ${host} in a window beside ReeF, without your ReeF wallet: this app hasn't added ReeF yet.`
+                  : frame.isLoading
+                    ? ""
+                    : `${host} doesn't allow being shown inside another site, so it opens in a new tab.`
+                : "It can't move anything: every transaction needs your approval."}
+            </span>
+          </Notice>
+        </div>
+        <section className="mt-9">
+          <h2 className="mb-4 text-[28px] font-black leading-none tracking-[-0.03em]">Reviews</h2>
+          <AppReviews app={id} />
+        </section>
+      </Job>
+    </JobPage>
   );
 }

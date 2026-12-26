@@ -7,15 +7,17 @@ import { fetchMiniApp, type MiniApp } from "@/lib/miniapp";
 import { openMiniApp, useYourApps } from "@/lib/miniapp-panel";
 import { Card } from "./ui";
 
-export function MiniAppIcon({ app, size = 56 }: { app: Pick<MiniApp, "name" | "iconUrl">; size?: number }) {
+/** An app's icon, `size` pixels wide, or as wide as what it is in. */
+export function MiniAppIcon({ app, size = 56 }: { app: Pick<MiniApp, "name" | "iconUrl">; size?: number | "fill" }) {
   const [broken, setBroken] = useState(false);
-  const box = { width: size, height: size, borderRadius: Math.round(size * 0.28) };
+  const fills = size === "fill";
+  const box = fills ? { width: "100%", aspectRatio: 1, borderRadius: "28%" } : { width: size, height: size, borderRadius: Math.round(size * 0.28) };
   return app.iconUrl && !broken ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={app.iconUrl} alt="" onError={() => setBroken(true)} style={box} className="shrink-0 border border-[color:var(--glass-border)] bg-surface object-cover" />
   ) : (
-    <span style={{ ...box, fontSize: size * 0.4 }} className="grid shrink-0 place-items-center bg-surface-muted font-black">
-      {app.name.slice(0, 1).toUpperCase()}
+    <span style={{ ...box, fontSize: fills ? undefined : size * 0.4 }} className={`grid shrink-0 place-items-center bg-surface-muted font-black ${fills ? "@container" : ""}`}>
+      {fills ? <span className="text-[44cqw] leading-none">{app.name.slice(0, 1).toUpperCase()}</span> : app.name.slice(0, 1).toUpperCase()}
     </span>
   );
 }

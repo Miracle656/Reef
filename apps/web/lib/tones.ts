@@ -17,6 +17,7 @@ export const TONE = {
   activity: "#e3c9a4",
   profile: "#b9c8f5",
   safe: "#a5e6b2",
+  quantum: "#d3e96b",
   plain: "#d9d3c6",
 } as const;
 

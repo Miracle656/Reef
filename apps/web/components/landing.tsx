@@ -13,7 +13,8 @@ import type { SignInStep } from "@/lib/passkey-sign-in";
 import { TONE } from "@/lib/tones";
 import { Tight } from "./big";
 import { ClaimCard } from "./claim-card";
-import { CashScreen, HomeScreen, KeyScreen, LAND_ICONS, LandIcon, LendScreen, LinkScreen, Phone, RIDGES, SendScreen } from "./landing-phone";
+import { Fingerprint } from "./fingerprint";
+import { CashScreen, HomeScreen, KeyScreen, LAND_ICONS, LandIcon, LendScreen, LinkScreen, Phone, SendScreen } from "./landing-phone";
 import { PasskeySignIn } from "./passkey-sign-in";
 import { ReefMark } from "./reef-mark";
 import { Tear, useNear } from "./tear";
@@ -499,15 +500,14 @@ function More() {
   );
 }
 
-function Fingerprint() {
-  const here = useRef<SVGSVGElement>(null);
+/** The fingerprint, drawn once it is on the screen. */
+function Print() {
+  const here = useRef<HTMLDivElement>(null);
   const seen = useNear(here, "0px");
   return (
-    <svg ref={here} aria-hidden viewBox="2 0 236 276" className={`mt-8 w-[196px] md:mt-14 md:w-[330px] ${seen ? "land-drawn" : ""}`} fill="none" stroke="currentColor" strokeWidth="12.5" strokeLinecap="round">
-      {RIDGES.map((d, i) => (
-        <path key={d} d={d} pathLength={1} className="land-ridge" style={{ animationDelay: `${0.25 + i * 0.11}s` }} />
-      ))}
-    </svg>
+    <div ref={here} className="mt-8 md:mt-14">
+      <Fingerprint drawn={seen} className="block w-[196px] md:w-[330px]" />
+    </div>
   );
 }
 
@@ -524,7 +524,7 @@ function Safe() {
         <div className={`${WIDE} relative grid gap-x-12 gap-y-9 py-12 md:py-24 lg:grid-cols-[1.15fr_1fr]`}>
           <div>
             <h2 className={`${BIG} text-[54px] md:text-[128px]`}>Only you can move your money.</h2>
-            <Fingerprint />
+            <Print />
           </div>
           <ul className="space-y-8 self-end md:space-y-12">
             {SAFE.map(([t, d]) => (

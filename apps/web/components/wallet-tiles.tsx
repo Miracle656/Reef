@@ -2,14 +2,12 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
-import type { ReactNode } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { TONE, type Tone } from "@/lib/tones";
 import { cn } from "@/lib/utils";
 import { CoinIcon } from "./coin-icon";
 import { Big, GLYPH, Glyph } from "./job";
 import { Spark, type Points } from "./sui-price";
+import { Tile, type Go } from "./tile";
 
 /**
  * What else the wallet does, under its balance: a tile for each, in the colour
@@ -19,31 +17,6 @@ import { Spark, type Points } from "./sui-price";
 
 // The card's drawing brings ReeF's lettering with it: after the page, not before.
 const ClaimCard = dynamic(() => import("./claim-card").then((m) => m.ClaimCard), { ssr: false });
-
-type Go = { href: string } | { onClick: () => void; disabled?: boolean };
-
-function Tile({ tone, name, aside, line, go, className = "", children }: { tone: Tone; name: string; aside?: ReactNode; line?: ReactNode; go: Go; className?: string; children?: ReactNode }) {
-  const look = cn("on-tint group relative flex w-full flex-col overflow-hidden rounded-[28px] p-4 text-left transition-transform duration-200 active:scale-[0.98] disabled:opacity-60 @3xl:p-5", className);
-  const inner = (
-    <>
-      <span className="relative z-10 flex items-start justify-between gap-2">
-        <span className="text-[24px] font-black leading-none tracking-[-0.04em] @3xl:text-[28px]">{name}</span>
-        {aside ?? <Glyph d={GLYPH.go} className="h-6 w-6 shrink-0 transition-transform duration-300 group-hover:translate-x-1" width={2.6} />}
-      </span>
-      {line ? <span className="relative z-10 mt-2 block text-[14.5px] font-medium leading-[1.25] @3xl:text-[15.5px]">{line}</span> : null}
-      {children}
-    </>
-  );
-  return "href" in go ? (
-    <Link href={go.href} className={look} style={{ background: TONE[tone] }}>
-      {inner}
-    </Link>
-  ) : (
-    <button type="button" onClick={go.onClick} disabled={go.disabled} className={look} style={{ background: TONE[tone] }}>
-      {inner}
-    </button>
-  );
-}
 
 const BANKS = ["058", "100004", "090405", "090267", "044"];
 

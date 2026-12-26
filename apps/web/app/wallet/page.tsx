@@ -9,9 +9,9 @@ import { AppShell } from "@/components/app-shell";
 import { CoinIcon } from "@/components/coin-icon";
 import { CopyButton } from "@/components/copy-button";
 import { BigBalance, GLYPH, Glyph, Job } from "@/components/job";
-import { PasskeySignIn } from "@/components/passkey-sign-in";
 import { ReefMark } from "@/components/reef-mark";
 import { Sheet } from "@/components/sheet";
+import { SignedOut } from "@/components/signed-out";
 import { Bone, RowsSkeleton } from "@/components/skeleton";
 import { useSuiPrices } from "@/components/sui-price";
 import { Badge } from "@/components/ui";
@@ -238,35 +238,9 @@ export default function WalletPage() {
   }
   if (!address) {
     return (
-      <AppShell bare flush>
-        <div className="md:p-5">
-          <Job
-            tone="home"
-            title="Your wallet"
-            quiet
-            full
-            top={
-              <>
-                <p className="flex items-center gap-2.5 text-[24px] font-black tracking-[-0.03em]">
-                  <ReefMark size={34} tone="current" /> ReeF
-                </p>
-                <div className="mt-auto pt-10">
-                  <p aria-hidden className="text-[clamp(64px,19vw,150px)] font-black leading-[0.86] tracking-[-0.018em]">
-                    Your
-                    <br />
-                    wallet
-                  </p>
-                  <p className="mt-5 max-w-[560px] text-[19px] font-bold leading-snug">Create a wallet, or open yours, to get paid and send money.</p>
-                  {test ? <p className="mt-1 text-[15px] font-medium">Test money on Sui testnet</p> : null}
-                  <div className="mt-5 max-w-[560px]">
-                    <PasskeySignIn size="lg" look="open" />
-                  </div>
-                </div>
-              </>
-            }
-          />
-        </div>
-      </AppShell>
+      <SignedOut tone="home" title="Your wallet" words={["Your", "wallet"]} note={test ? "Test money on Sui testnet" : undefined}>
+        Create a wallet, or open yours, to get paid and send money.
+      </SignedOut>
     );
   }
 

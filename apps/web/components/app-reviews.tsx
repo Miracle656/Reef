@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { apps } from "@umbra/core";
 import { useSignedInAddress } from "@/lib/account";
 import { useAppReviews, useSubmitReview } from "@/lib/apps";
+import { TONE } from "@/lib/tones";
 import { shortAddr, timeAgo } from "@/lib/utils";
+import { GLYPH, Glyph, GoLink, Pill, Wrong } from "./job";
 import { RowsSkeleton } from "./skeleton";
-import { Button, Spinner } from "./ui";
+import { Button, Spinner, Textarea } from "./ui";
 
 const STAR = "M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z";
 
@@ -20,9 +21,9 @@ function Star({ fill, size }: { fill: boolean; size: number }) {
 }
 
 /** Five stars, filled to the nearest whole one. */
-export function Stars({ value, size = 14 }: { value: number; size?: number }) {
+export function Stars({ value, size = 18 }: { value: number; size?: number }) {
   return (
-    <span className="inline-flex items-center gap-px text-[#e8a11c]" role="img" aria-label={`${value} out of 5`}>
+    <span className="inline-flex items-center gap-0.5" role="img" aria-label={`${value} out of 5`}>
       {[1, 2, 3, 4, 5].map((n) => (
         <Star key={n} fill={value >= n - 0.5} size={size} />
       ))}
@@ -30,32 +31,24 @@ export function Stars({ value, size = 14 }: { value: number; size?: number }) {
   );
 }
 
-/** "4.5 (12)" beside one star, for a row in a list. Nothing when the app has no reviews. */
+/** One star with "4.5 (12)" beside it. Nothing when the app has no reviews. */
 export function RatingChip({ rating }: { rating?: apps.AppRating }) {
   if (!rating?.count) return null;
   return (
-    <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-ink-soft">
-      <span className="text-[#e8a11c]">
-        <Star fill size={13} />
-      </span>
+    <span className="inline-flex shrink-0 items-center gap-1 text-[15px] font-bold">
+      <Star fill size={16} />
       {rating.average.toFixed(1)}
-      <span className="font-normal text-ink-faint">({rating.count})</span>
+      <span className="font-medium text-ink-soft">({rating.count})</span>
     </span>
   );
 }
 
-function UsedBadge() {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-[color:var(--accent-soft,rgba(0,150,110,0.12))] px-2 py-0.5 text-[11px] font-bold text-[#0a8a5b]" title="The Sui network shows this wallet using the app's contracts">
-      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M5 12.5l4.5 4.5L19 7.5" />
-      </svg>
-      Used this app
-    </span>
-  );
-}
-
-const label = "font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint";
+const UsedBadge = () => (
+  <span className="on-tint inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[13px] font-bold" style={{ background: TONE.safe }} title="The Sui network shows this wallet using the app's contracts">
+    <Glyph d={GLYPH.check} className="h-3.5 w-3.5" width={3.2} />
+    Used this app
+  </span>
+);
 
 /**
  * An app's reviews, and the signed-in wallet's own. Writing one is one tap on
@@ -99,94 +92,104 @@ export function AppReviews({ app }: { app: string }) {
   }
 
   if (data.isLoading) return <RowsSkeleton rows={3} />;
-  if (data.error || !data.data) return <p className="text-sm text-ink-soft">Reviews can&apos;t be read right now.</p>;
+  if (!data.data) {
+    return (
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <p className="text-[17px] font-bold">Reviews can&apos;t be read right now.</p>
+        <Pill className="px-5" onClick={() => void data.refetch()}>
+          Try again
+        </Pill>
+      </div>
+    );
+  }
   const { rating: total, reviews, off } = data.data;
-  if (off) return <p className="text-sm text-ink-soft">Reviews aren&apos;t switched on here yet.</p>;
+  if (off) return <p className="text-[17px] text-ink-soft">Reviews aren&apos;t switched on here yet.</p>;
   const writing = address && (!mine || editing);
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        {total.count ? (
-          <>
-            <span className="text-[34px] font-black leading-none tracking-tight">{total.average.toFixed(1)}</span>
-            <span>
-              <Stars value={total.average} size={16} />
-              <span className="block text-[12.5px] text-ink-soft">
-                {total.count} {total.count === 1 ? "review" : "reviews"}
-                {total.usedCount ? `, ${total.usedCount} from ${total.usedCount === 1 ? "a wallet" : "wallets"} that used it` : ""}
-              </span>
+    <div>
+      {total.count ? (
+        <div className="flex items-end gap-5">
+          <span aria-hidden className="text-[96px] font-black leading-[0.8] tracking-[-0.018em]">
+            {total.average.toFixed(1)}
+          </span>
+          <span>
+            <Stars value={total.average} size={26} />
+            <span className="mt-1 block text-[15px] font-bold leading-snug">
+              {total.count} {total.count === 1 ? "review" : "reviews"}
             </span>
-          </>
-        ) : (
-          <p className="text-sm text-ink-soft">No reviews yet. Be the first.</p>
-        )}
-      </div>
+            {total.usedCount ? <span className="block text-[15px] leading-snug text-ink-soft">{total.usedCount} from {total.usedCount === 1 ? "a wallet" : "wallets"} that used it</span> : null}
+          </span>
+        </div>
+      ) : (
+        <p className="text-[22px] font-black leading-tight tracking-[-0.025em]">No reviews yet. Be the first.</p>
+      )}
 
       {!address ? (
-        <p className="rounded-2xl bg-surface-muted px-4 py-3 text-sm text-ink-soft">
-          <Link href="/" className="font-bold text-accent hover:underline">
-            Sign in
-          </Link>{" "}
-          to leave a review. It is signed by your wallet, so every review comes from a real account.
-        </p>
+        <div className="mt-5 rounded-[24px] bg-[color:var(--field)] p-4">
+          <p className="text-[16px] leading-snug">Open your wallet to leave a review. It is signed by your wallet, so every review comes from a real account.</p>
+          <GoLink href="/" className="mt-4 w-full">
+            Open your wallet
+          </GoLink>
+        </div>
       ) : writing ? (
-        <div className="rounded-2xl border border-[color:var(--glass-border)] bg-background p-4">
-          <p className={label}>{mine ? "Change your review" : "Your review"}</p>
-          <div className="mt-2 flex items-center gap-1 text-[#e8a11c]" role="radiogroup" aria-label="Rating">
+        <div className="mt-5 rounded-[28px] bg-surface-muted p-4">
+          <h3 className="text-[20px] font-black leading-tight tracking-[-0.025em]">{mine ? "Change your review" : "Your review"}</h3>
+          <div className="-ml-1.5 mt-2 flex" role="radiogroup" aria-label="Rating">
             {[1, 2, 3, 4, 5].map((n) => (
-              <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={`${n} ${n === 1 ? "star" : "stars"}`} onClick={() => setRating(n)} className="rounded-md p-0.5 transition-transform hover:scale-110">
-                <Star fill={rating >= n} size={30} />
+              <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={`${n} ${n === 1 ? "star" : "stars"}`} onClick={() => setRating(n)} className={`grid h-12 w-12 place-items-center rounded-full transition-[transform,opacity] active:scale-90 ${rating >= n ? "" : "opacity-50"}`}>
+                <Star fill={rating >= n} size={36} />
               </button>
             ))}
           </div>
-          <textarea
-            value={text}
-            onChange={(e) => setText(e.target.value.slice(0, apps.REVIEW_MAX_TEXT))}
-            rows={3}
-            placeholder="What was it like to use? (optional)"
-            aria-label="Your review"
-            className="mt-3 w-full resize-none rounded-2xl border border-[color:var(--glass-border)] bg-surface px-4 py-3 text-sm outline-none focus:border-accent"
-          />
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Button onClick={() => run("post")} disabled={!rating || busy !== null}>
-              {busy === "post" ? <Spinner /> : null}
-              {mine ? "Save review" : "Post review"}
-            </Button>
+          <Textarea value={text} onChange={(e) => setText(e.target.value.slice(0, apps.REVIEW_MAX_TEXT))} rows={3} placeholder="What was it like to use? (optional)" aria-label="Your review" className="mt-3" />
+          <p className="mt-2 flex justify-between gap-4 text-[14px] leading-snug text-ink-soft">
+            Your passkey signs the review. It is public, with your wallet address.
+            <span className="shrink-0 tabular-nums">
+              {text.length}/{apps.REVIEW_MAX_TEXT}
+            </span>
+          </p>
+          <div className="mt-4 flex gap-2.5">
             {mine ? (
-              <Button variant="ghost" onClick={() => setEditing(false)} disabled={busy !== null}>
+              <Button size="lg" variant="outline" className="flex-1" onClick={() => setEditing(false)} disabled={busy !== null}>
                 Cancel
               </Button>
             ) : null}
-            <span className="ml-auto font-mono text-[11px] text-ink-faint">
-              {text.length}/{apps.REVIEW_MAX_TEXT}
-            </span>
+            <Button size="lg" className="flex-1" onClick={() => run("post")} disabled={!rating || busy !== null}>
+              {busy === "post" ? <Spinner /> : null}
+              {mine ? "Save review" : "Post review"}
+            </Button>
           </div>
-          <p className="mt-2 text-[12px] leading-relaxed text-ink-faint">Your passkey signs the review. It is public, with your wallet address.</p>
         </div>
       ) : null}
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {error ? (
+        <div className="mt-3">
+          <Wrong>{error}</Wrong>
+        </div>
+      ) : null}
 
       {reviews.length ? (
-        <ul className="divide-y divide-[color:var(--glass-border)]">
+        <ul className="mt-6 divide-y divide-[color:var(--glass-border)]">
           {reviews.map((r) => (
-            <li key={r.owner} className="py-3.5">
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <li key={r.owner} className="py-5 first:pt-0">
+              <div className="flex items-center justify-between gap-3">
                 <Stars value={r.rating} />
-                <span className="font-mono text-[12px] text-ink-soft">{r.owner === address ? "You" : shortAddr(r.owner)}</span>
-                {r.used ? <UsedBadge /> : null}
-                <span className="ml-auto text-[12px] text-ink-faint">{timeAgo(r.updatedAtMs)}</span>
+                <span className="text-[14px] text-ink-soft">{timeAgo(r.updatedAtMs)}</span>
               </div>
-              {r.text ? <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed">{r.text}</p> : null}
+              {r.text ? <p className="mt-2 whitespace-pre-wrap text-[18px] font-medium leading-snug [overflow-wrap:anywhere]">{r.text}</p> : null}
+              <div className="mt-2.5 flex flex-wrap items-center gap-2.5 text-[15px] font-bold">
+                {r.owner === address ? "You" : shortAddr(r.owner)}
+                {r.used ? <UsedBadge /> : null}
+              </div>
               {r.owner === address && !editing ? (
-                <div className="mt-2 flex gap-4 text-[12.5px] font-bold">
-                  <button type="button" onClick={() => setEditing(true)} disabled={busy !== null} className="text-accent hover:underline">
+                <div className="mt-3 flex gap-2">
+                  <Pill className="px-5" onClick={() => setEditing(true)} disabled={busy !== null}>
                     Change
-                  </button>
-                  <button type="button" onClick={() => run("remove")} disabled={busy !== null} className="inline-flex items-center gap-1.5 text-ink-soft hover:underline">
+                  </Pill>
+                  <Pill className="px-5" onClick={() => run("remove")} disabled={busy !== null}>
                     {busy === "remove" ? <Spinner /> : null}
                     Remove
-                  </button>
+                  </Pill>
                 </div>
               ) : null}
             </li>

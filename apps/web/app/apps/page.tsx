@@ -8,6 +8,7 @@ import { AppShell } from "@/components/app-shell";
 import { RatingChip } from "@/components/app-reviews";
 import { MiniAppIcon } from "@/components/miniapp-grid";
 import { Bone, RowsSkeleton } from "@/components/skeleton";
+import { FEATURED, KIND, tileTint } from "@/lib/app-looks";
 import { useAppRatings, useDirectory } from "@/lib/apps";
 import { ManifestError, fetchMiniApp, listedMiniApps, miniAppOrigin } from "@/lib/miniapp";
 import { openMiniApp, useVisited, useYourApps } from "@/lib/miniapp-panel";
@@ -15,15 +16,6 @@ import { openMiniApp, useVisited, useYourApps } from "@/lib/miniapp-panel";
 const GUIDE = "https://github.com/Miracle656/Reef/blob/main/docs/miniapps.md";
 type App = apps.DirectoryApp;
 
-/** Apps shown large, picked by hand, each with a line of our own that says only what the app does. `em` is how wide its name is, so it can fill the card. */
-const FEATURED: { id: string; name: string; line: string; tint: string; em: number }[] = [
-  { id: "llama:suilend", name: "Suilend", line: "Lend what you hold, or borrow against it.", tint: "#8cb0ff", em: 2.84 },
-  { id: "llama:magma", name: "Magma", line: "Swap one coin for another.", tint: "#ff8f5c", em: 2.94 },
-  { id: "llama:cetus-clmm", name: "Cetus", line: "One of the first places to swap on Sui.", tint: "#5fe3b8", em: 2.1 },
-  { id: "llama:haedal-protocol", name: "Haedal", line: "Stake SUI and keep using it.", tint: "#edc497", em: 2.67 },
-  { id: "llama:bluefin-spot", name: "Bluefin", line: "Buy and sell coins, first time or pro.", tint: "#8fa9ff", em: 2.71 },
-  { id: "llama:scallop-lend", name: "Scallop", line: "Lend your coins and earn interest.", tint: "#efb3a4", em: 2.75 },
-];
 /** For someone who hasn't opened anything yet: a thing to do, and one app that does it. */
 const START: { id: string; doing: string; name: string }[] = [
   { id: "llama:bluefin-spot", doing: "Swap", name: "Bluefin" },
@@ -31,34 +23,6 @@ const START: { id: string; doing: string; name: string }[] = [
   { id: "llama:navi-lending", doing: "Borrow", name: "NAVI" },
   { id: "llama:portal", doing: "Move", name: "Portal" },
 ];
-/** What each kind of app is for, in plain words, and its colour. */
-const KIND: Record<apps.AppCategory, { name: string; line: string; tint: string }> = {
-  Trading: { name: "Trading", line: "Swap one coin for another", tint: "#ffb796" },
-  Lending: { name: "Lending", line: "Lend or borrow coins", tint: "#a9c1ff" },
-  Staking: { name: "Staking", line: "Help run Sui and earn for it", tint: "#edc9a0" },
-  Yield: { name: "Yield", line: "Deposit coins and aim to earn", tint: "#d5c4fb" },
-  Derivatives: { name: "Derivatives", line: "Bet on price moves. High risk", tint: "#9fe3ce" },
-  Stablecoins: { name: "Stablecoins", line: "Coins that hold a dollar", tint: "#f3d58a" },
-  Prediction: { name: "Prediction", line: "Take a view on what happens", tint: "#a8dcf5" },
-  Bridge: { name: "Bridge", line: "Move coins between networks", tint: "#a5e6b2" },
-  RWA: { name: "Real world", line: "Funds and assets from outside crypto", tint: "#c3cdf6" },
-  Launchpad: { name: "Launchpad", line: "New coins, early", tint: "#f6bfd3" },
-  Games: { name: "Games", line: "Play", tint: "#d0e08c" },
-  Other: { name: "Other", line: "Everything else", tint: "#dcc6ef" },
-};
-
-/** A tile's colour, picked to sit well with the app's own icon. Any other app takes its kind's colour. */
-const TINT: Record<string, string> = {
-  "llama:suilend": "#8cb0ff",
-  "llama:fluid-lending": "#a9c8ff",
-  "llama:navi-lending": "#5fdcc0",
-  "llama:current-lending": "#86c9f7",
-  "llama:avalon-sui-lending": "#d9d3c6",
-  "llama:springsui": "#bfe6f2",
-  "llama:ember": "#c3c8f2",
-  "llama:bucket-protocol-v2": "#d3dae2",
-};
-
 const page = (id: string) => `/apps/app?id=${encodeURIComponent(id)}`;
 const held = (a: App) => (apps.formatTvl(a.tvlUsd) ? `${apps.formatTvl(a.tvlUsd)} on Sui` : "");
 
@@ -308,9 +272,8 @@ function Yours({ byId }: { byId: Map<string, App> }) {
 }
 
 function BigTile({ app, large }: { app: App; large: boolean }) {
-  const tint = TINT[app.id] ?? KIND[app.category].tint;
   return (
-    <Link href={page(app.id)} className={`flex flex-col justify-between rounded-[24px] p-3.5 text-[#15151a] transition-[transform,background-color] duration-500 active:scale-[0.98] ${large ? "col-span-3 min-h-[172px] md:col-span-2 md:row-span-2" : "col-span-2 min-h-[132px] md:col-span-1"}`} style={{ background: tint }}>
+    <Link href={page(app.id)} className={`flex flex-col justify-between rounded-[24px] p-3.5 text-[#15151a] transition-[transform,background-color] duration-500 active:scale-[0.98] ${large ? "col-span-3 min-h-[172px] md:col-span-2 md:row-span-2" : "col-span-2 min-h-[132px] md:col-span-1"}`} style={{ background: tileTint(app) }}>
       <MiniAppIcon app={app} size={large ? 72 : 44} />
       <span className="mt-3 block min-w-0">
         <span className={`block truncate font-black leading-tight tracking-[-0.02em] ${large ? "text-[20px]" : "text-[14.5px]"}`}>{app.name.replace(/ (Lending|Protocol|LST|CLMM|Sui Lending|Protocol V2)$/, "")}</span>

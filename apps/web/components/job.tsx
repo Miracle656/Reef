@@ -7,6 +7,7 @@ import { SMALL, ems, fill } from "@/lib/big-type";
 import { TONE, type Tone } from "@/lib/tones";
 import { cn } from "@/lib/utils";
 import { AppShell } from "./app-shell";
+import { GLYPH, Glyph } from "./glyph";
 import { RollingText, dotted, zeroed } from "./rolling";
 import { Bone } from "./skeleton";
 import { Button } from "./ui";
@@ -45,25 +46,8 @@ export function JobPage({ href = "/wallet", children }: { href?: string; childre
   );
 }
 
-export const Glyph = ({ d, className = "h-5 w-5", width = 2.4 }: { d: string; className?: string; width?: number }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d={d} />
-  </svg>
-);
-export const GLYPH = {
-  back: "M19 12H5M11 18l-6-6 6-6",
-  go: "M5 12h14M13 6l6 6-6 6",
-  check: "M20 6 9 17l-5-5",
-  link: "M10 13.5a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10.5a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2",
-  scan: "M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M4 12h16",
-  shop: "M4 9.5 5.5 4h13L20 9.5M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0M5.5 12.5V20h13v-7.5M10 20v-4.5h4V20",
-  note: "M12 8v5M12 16.5v.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
-  up: "M12 19V5M6 11l6-6 6 6",
-  down: "M12 5v14M6 13l6 6 6-6",
-  send: "M21 3 10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5 21 3z",
-  swap: "M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7",
-  bank: "M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18",
-} as const;
+/** Where the way back goes, for someone who can't see it. */
+const BACK_TO: Record<string, string> = { "/wallet": "Back to wallet", "/apps": "Back to Apps", "/settings": "Back to Profile" };
 
 /** The step of a job that is still loading. */
 const LOADING = "loading";
@@ -73,6 +57,7 @@ const ROUND = "grid h-11 w-11 shrink-0 place-items-center rounded-full bg-black/
 export function Job({
   tone,
   title,
+  kicker,
   right,
   top,
   children,
@@ -83,10 +68,13 @@ export function Job({
   list = false,
   full = false,
 }: {
-  tone: Tone;
+  /** one of ReeF's own colours, or somebody else's app's */
+  tone: Tone | (string & {});
   title: string;
-  /** the title is only read out: what is below says it larger */
+  /** the title is only read out: what is below says it larger. There is no way back then either. */
   quiet?: boolean;
+  /** beside the way back in place of the title, which what is below says larger */
+  kicker?: ReactNode;
   /** at the far end of the title's line */
   right?: ReactNode;
   /** the coloured part: the one thing this is about */
@@ -142,7 +130,7 @@ export function Job({
                 ? "@3xl:sticky @3xl:top-2.5 @3xl:min-h-[min(620px,calc(94dvh-20px))] @3xl:self-start"
                 : "@3xl:sticky @3xl:top-5 @3xl:min-h-[calc(100dvh-74px)] @3xl:self-start",
           )}
-          style={{ backgroundColor: TONE[tone] }}
+          style={{ backgroundColor: TONE[tone as Tone] ?? tone }}
         >
           <div aria-hidden className="apps-rings pointer-events-none absolute left-[84%] top-[62%]" />
           <header onPointerDown={frame.pull} className={cn("relative z-10 flex items-center gap-3", (popup || !quiet) && "min-h-11", popup && "touch-none pr-14 md:touch-auto")}>
@@ -152,13 +140,14 @@ export function Job({
                 {arrow}
               </button>
             ) : frame.href ? (
-              <Link href={frame.href} aria-label="Back to wallet" className={ROUND}>
+              <Link href={frame.href} aria-label={BACK_TO[frame.href] ?? "Back"} className={ROUND}>
                 {arrow}
               </Link>
             ) : null}
-            <Title ref={heading} tabIndex={-1} className={quiet ? "sr-only" : "min-w-0 truncate py-1 text-[24px] font-black leading-none tracking-[-0.035em] outline-none md:text-[28px]"}>
+            <Title ref={heading} tabIndex={-1} className={quiet || kicker ? "sr-only" : "min-w-0 truncate py-1 text-[24px] font-black leading-none tracking-[-0.035em] outline-none md:text-[28px]"}>
               {title}
             </Title>
+            {kicker ? <span className="min-w-0 truncate text-[17px] font-bold">{kicker}</span> : null}
             {right ? <div className="ml-auto shrink-0">{right}</div> : null}
           </header>
           <div key={step} className={cn("job-in relative z-10", alone ? "flex flex-1 flex-col pt-6" : seam ? "pt-5" : "pt-5 @3xl:mt-auto")}>
@@ -192,6 +181,7 @@ export const JobEnd = ({ children, className = "" }: { children: ReactNode; clas
 // ---- big things ----------------------------------------------------------------
 
 export { Big, Tight } from "./big";
+export { GLYPH, Glyph } from "./glyph";
 
 /**
  * A dollar balance, as large as its space allows, whose digits roll to it:
@@ -433,15 +423,18 @@ export const Wrong = ({ children }: { children: ReactNode }) => (
 );
 
 /** The way to another job, in that job's colour. */
-export function ToneLink({ tone, href, icon, children, line }: { tone: Tone; href: string; icon: keyof typeof GLYPH; children: ReactNode; line?: ReactNode }) {
+export function ToneLink({ tone, href, icon, children, line, out = false, news = false }: { tone: Tone; href: string; icon: keyof typeof GLYPH; children: ReactNode; line?: ReactNode; /** another site, in its own tab */ out?: boolean; /** something there is new */ news?: boolean }) {
   return (
-    <Link href={href} className="on-tint flex min-h-[64px] items-center gap-3.5 rounded-[22px] py-3 pl-4 pr-3.5 transition-transform active:scale-[0.985]" style={{ background: TONE[tone] }}>
-      <Glyph d={GLYPH[icon]} className="h-6 w-6 shrink-0" width={2.2} />
+    <Link href={href} {...(out ? { target: "_blank", rel: "noreferrer noopener" } : {})} className="on-tint flex min-h-[64px] items-center gap-3.5 rounded-[22px] py-3 pl-4 pr-3.5 transition-transform active:scale-[0.985]" style={{ background: TONE[tone] }}>
+      <span className="relative shrink-0">
+        <Glyph d={GLYPH[icon]} className="h-6 w-6" width={2.2} />
+        {news ? <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-[#15151a] ring-2" style={{ ["--tw-ring-color" as string]: TONE[tone] }} /> : null}
+      </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[16px] font-black leading-tight tracking-[-0.015em]">{children}</span>
         {line ? <span className="mt-0.5 block text-[13.5px] font-medium leading-snug">{line}</span> : null}
       </span>
-      <Glyph d={GLYPH.go} className="h-5 w-5 shrink-0" />
+      <Glyph d={out ? GLYPH.out : GLYPH.go} className="h-5 w-5 shrink-0" />
     </Link>
   );
 }

@@ -1,6 +1,7 @@
 import { useId } from "react";
 
-const DROP = "M0,-98 C10,-80 38,-62 38,-40 A38 38 0 1 1 -38,-40 C-38,-62 -10,-80 0,-98 Z";
+/** One of the mark's four drops, pointing up from the centre. */
+export const DROP = "M0,-98 C10,-80 38,-62 38,-40 A38 38 0 1 1 -38,-40 C-38,-62 -10,-80 0,-98 Z";
 
 /**
  * ReeF's mark from the brand kit: four drops turned around a centre. The same

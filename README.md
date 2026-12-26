@@ -28,9 +28,9 @@ that cost nothing, an order book anyone can trade against, and storage for media
 its own app, with its own sign-in, and most were built for people who already hold a wallet.
 
 **ReeF puts them behind one passkey.** You make a wallet with your fingerprint or face. You hold
-dollars, send them for free, swap SUI into dollars, and cash out to a Nigerian bank account. The
-same passkey signs your posts on the feed, and connects you to other Sui apps, with every
-transaction shown to you before it is signed.
+dollars, send them for free, put them in a link for someone who has no wallet yet, and move between
+them and naira in a Nigerian bank account. The same passkey signs your posts on the feed, and
+connects you to other Sui apps, with every transaction shown to you before it is signed.
 
 ## What it does
 
@@ -44,13 +44,23 @@ transaction shown to you before it is signed.
   nobody needs SUI to send dollars, and ReeF runs no sponsor for it.
 - **Review, then sign.** A send is built, tried out on the network, and shown as what it will
   change. The passkey then signs exactly those bytes.
-- **Swap SUI to USDC** straight against DeepBook v3's public pool. No ReeF fee, no account with
-  anyone. The least the swap may pay out is inside the signed transaction.
+- **Money in a link.** Dollars, SUI or both, on a card for the day, opened in any chat. Whoever opens
+  it can make a wallet on the spot and take the money, and until someone does the sender can take it
+  back. No contract and no server holds it. See [`docs/claim-links.md`](docs/claim-links.md).
+- **Swap SUI and USDC**, either way, straight against DeepBook v3's public pool. No ReeF fee, no
+  account with anyone. The least the swap may pay out is inside the signed transaction.
 - **Cash out to naira.** Through Linq, to a Nigerian bank account, without custody: the wallet
   sends the dollars itself to a one-time deposit address, and the payout follows what really
   arrived.
+- **Add money.** Also through Linq: pay naira by bank transfer to an account made for that one
+  order, and Linq delivers USDC straight to the wallet that asked.
+- **Earn on dollars.** Lend USDC or USDSUI on NAVI for a rate that moves. The wallet deposits and
+  withdraws itself, and the page says what can go wrong.
+- **Be a shop.** A public page with your prices, or a code for an exact amount. An order says paid
+  only when the chain does, and the money goes straight to the shop's wallet.
 - **Also:** receive with a QR code, scan a code to fill in "To", an activity list read from the
-  chain, SUI counted in the total at the order book's mid price, and a dark mode.
+  chain, a price chart for each coin, SUI counted in the total at the order book's mid price, a
+  quantum-safe second key (a preview), and a dark mode.
 
 ### Feed (Sui testnet, a preview)
 
@@ -99,7 +109,10 @@ These were built for the earlier Google sign-in and are hidden until they are mo
 |---|---|---|
 | An account with no seed phrase | Passkey signatures (SIP-9, secp256r1) | [`packages/core/src/passkey`](packages/core/src/passkey) |
 | Free dollar transfers | Gasless stablecoin transfers (`0x2::balance::send_funds`) | [`packages/core/src/wallet`](packages/core/src/wallet) |
-| SUI into dollars | DeepBook v3's SUI/USDC pool | [`packages/core/src/wallet/swap.ts`](packages/core/src/wallet/swap.ts) |
+| Money in a link | An address two keys can open, either one alone (multisig) | [`packages/core/src/claim-link`](packages/core/src/claim-link) |
+| SUI into dollars, and back | DeepBook v3's SUI/USDC pool | [`packages/core/src/wallet/swap.ts`](packages/core/src/wallet/swap.ts) |
+| A rate on dollars | NAVI's lending pools | [`packages/core/src/earn`](packages/core/src/earn) |
+| A second, quantum-safe key | ML-DSA-65 beside the passkey, through address aliases | [`packages/core/src/passkey/quantum.ts`](packages/core/src/passkey/quantum.ts) |
 | Posts that belong to their author | Owned Move objects | [`packages/move`](packages/move) |
 | A feed with no fee | Sponsored transactions (Enoki, or a self-run sponsor) | [`packages/core/src/auth`](packages/core/src/auth) |
 | Pictures | Walrus blobs | [`packages/core/src/walrus`](packages/core/src/walrus) |
@@ -182,26 +195,29 @@ We would rather say this plainly than have someone find out.
 
 | Area | State |
 |---|---|
-| Wallet on the web | Live on mainnet. The owner's passkey has made a wallet, connected to a mini app and signed a message on production. |
+| Wallet on the web | Live on mainnet, with real passkeys and real money. |
+| Money links | Live on mainnet. A real one has been made and collected. |
+| Add money | Live on the web, through Linq. The owner has added money with it. |
+| Cash-out | Live on the web, through Linq. A real one has been sent from the app. |
+| Swap | Live on mainnet. Simulated there against wallets of every shape (SUI in coins, in the address balance, in both). |
 | Feed on the web | Live on testnet as a preview. The sponsor is on, and a profile has been made with a real passkey. |
-| Swap | Simulated on mainnet against wallets of every shape (SUI in coins, in the address balance, in both). |
-| Cash-out | Built and tested against a stand-in for Linq. Not live: it needs the Linq key, and one small real cash-out to confirm deposits are seen. |
 | Mini apps | Connect and sign a message work on production. A transaction has been taken as far as the trial run, not approved and sent. |
-| Phone app | Android build 0.3.0 has the wallet, the feed, the apps browser and reviews. **Not yet tested on a device.** |
+| Phone app | Android build 0.4.0 has the wallet, the feed, the apps browser and reviews. In no store yet, and tested on few devices. Adding money and making money links are on the web only. |
+| Quantum-safe key | A preview, on the web and the phone. Not yet proven with a real phone's passkey. |
 | Recovery | None yet. A deleted passkey is lost money. A synced passkey (Google Password Manager, iCloud Keychain) survives a lost phone, and a backup passkey is planned. |
 | Walrus renewal | The renewal job exists but isn't running in production, so pictures expire after about 53 days. |
 
-Not built: SuiNS names for handles, USDC to SUI, Seal-gated content, per-post coins, an iOS build,
-and an on-chain registry for the app list.
+Not built: SuiNS names for handles, Seal-gated content, per-post coins, an iOS build, and an
+on-chain registry for the app list.
 
 ## Repo layout
 
 | Path | What it is |
 |---|---|
-| [`apps/web`](apps/web) | Next.js 15 web app, on Vercel. Also holds the feed's server (`/api/social`), cash-out, reviews and the mini app host. |
+| [`apps/web`](apps/web) | Next.js 15 web app, on Vercel. Also holds the feed's server (`/api/social`), cash-out, add money, shops, money links, reviews and the mini app host. |
 | [`apps/mobile`](apps/mobile) | Expo SDK 54 app: wallet, feed, and the browser for Sui apps. |
 | [`packages/move`](packages/move) | The feed's Move contracts, with 16 tests. |
-| [`packages/core`](packages/core) | Everything both apps share: the Sui client, transaction builders, passkey, wallet, swap, cash-out rules, apps and reviews. 276 tests. |
+| [`packages/core`](packages/core) | Everything both apps share: the Sui client, transaction builders, passkey, wallet, swap, money links, shops, the rules for naira in and out, apps and reviews. 504 tests. |
 | [`packages/ui`](packages/ui) | Design tokens and the Tailwind v4 theme. |
 | [`packages/creator-coin`](packages/creator-coin) | A creator-coin template. |
 | [`services/indexer`](services/indexer) | The feed's server as a standalone service for local work: events into Postgres, a tRPC API, the sponsor endpoint. 32 tests. |
@@ -240,9 +256,9 @@ Copy `.env.example` to `apps/web/.env.local` and fill it in. What matters most:
 | `NEXT_PUBLIC_SUI_NETWORK` | `mainnet` or `testnet`: the network the wallet runs on. |
 | `NEXT_PUBLIC_PASSKEY_RP_ID` | The web address passkeys are tied to. Must be set on purpose on mainnet, because a passkey is tied to it for good. |
 | `NEXT_PUBLIC_UMBRA_PACKAGE_ID`, `NEXT_PUBLIC_UMBRA_REGISTRY_ID` | The feed's contracts on testnet. |
-| `DATABASE_URL` | Postgres, for the feed, reviews and cash-out orders. |
+| `DATABASE_URL` | Postgres, for the feed, reviews, shops, short links and naira orders. **Without a dead or local address here, a local copy talks to whatever database the env file names.** |
 | `ENOKI_PRIVATE_API_KEY` or `SPONSOR_SECRET_KEY` | The feed's gas sponsor. Server only. Without one the feed is read-only, and says so. |
-| `LINQ_API_KEY` | Cash-out. Server only. `CASHOUT_MODE=mock` runs a rehearsal without it. |
+| `LINQ_API_KEY` | Cash-out and add money. Server only. `CASHOUT_MODE=mock` and `ONRAMP_MODE=mock` run a rehearsal without it. |
 
 To walk through the passkey screens with no device prompt, paste
 [`apps/web/dev/soft-passkey.js`](apps/web/dev/soft-passkey.js) into the console on a local page: a
@@ -250,8 +266,9 @@ software passkey answers the browser, and everything else is the app's real code
 
 ## Docs
 
-- [`CLAUDE.md`](CLAUDE.md): the object model, every decision (D-1 to D-22) with its reasons, and the open work.
+- [`CLAUDE.md`](CLAUDE.md): the object model, every decision (D-1 to D-29) with its reasons, and the open work.
 - [`docs/miniapps.md`](docs/miniapps.md): the mini app protocol, for builders.
+- [`docs/claim-links.md`](docs/claim-links.md): how a money link is made, and how to open one without ReeF.
 - [`docs/sponsorship.md`](docs/sponsorship.md): how the feed's gas is paid.
 - [`docs/passkey-recovery.md`](docs/passkey-recovery.md): the plan for a backup passkey.
 - [`DEPLOY.md`](DEPLOY.md): deploying the web app and the server.

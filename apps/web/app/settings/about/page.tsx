@@ -1,11 +1,14 @@
 "use client";
 
-import Link from "next/link";
-import { AppShell } from "@/components/app-shell";
+import type { ReactNode } from "react";
+import { Fact, GLYPH, Glyph, Job, JobPage, ToneLink } from "@/components/job";
 import { ReefMark } from "@/components/reef-mark";
+import { Sign } from "@/components/shopfront";
 import { Bone } from "@/components/skeleton";
+import { Button } from "@/components/ui";
 import { appRelease } from "@/lib/app-release";
 import { BUILD_ID, BUILD_TIME } from "@/lib/build";
+import { TONE, type Tone } from "@/lib/tones";
 import { useWebUpdate } from "@/lib/web-update";
 import { walletConfig } from "@/lib/config";
 
@@ -14,17 +17,15 @@ const day = (iso: string) => {
   return iso && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
 };
 
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+/** One thing to know, on its colour. */
+function Panel({ tone, title, children, className = "" }: { tone: Tone; title: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <div className="flex items-center justify-between gap-4 border-b border-[color:var(--glass-border)] py-3 text-sm last:border-b-0">
-      <span className="text-ink-soft">{label}</span>
-      <span className="text-right font-bold">{children}</span>
-    </div>
+    <section className={`on-tint relative overflow-hidden rounded-[28px] p-5 md:p-6 ${className}`} style={{ background: TONE[tone] }}>
+      <h2 className="text-[29px] font-black leading-[0.98] tracking-[-0.035em] [text-wrap:balance] md:text-[34px]">{title}</h2>
+      {children}
+    </section>
   );
 }
-
-const card = "wtile rounded-[26px] border border-[color:var(--glass-border)] bg-surface p-5";
-const eyebrow = "font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint";
 
 /**
  * "About": which ReeF this is and whether a newer one is out. A web page
@@ -36,96 +37,99 @@ export default function AboutPage() {
   const web = useWebUpdate();
   const android = appRelease.android;
   const version = BUILD_ID === "dev" ? "Development" : BUILD_ID.slice(0, 7);
+  const again = (
+    <Button size="lg" variant="outline" className="mt-5 w-full" disabled={web.isFetching} onClick={() => void web.refetch()}>
+      {web.isFetching ? "Checking…" : "Check again"}
+    </Button>
+  );
 
   return (
-    <AppShell bare>
-      <div className="mx-auto max-w-xl space-y-4 pb-4">
-        <div className="relative flex h-11 items-center justify-center">
-          <Link href="/settings" aria-label="Back to profile" className="absolute left-0 grid h-11 w-11 place-items-center rounded-full border border-[color:var(--glass-border)] bg-surface text-ink">
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 12H5M11 18l-6-6 6-6" />
-            </svg>
-          </Link>
-          <h1 className="text-[17px] font-bold">About</h1>
-        </div>
-
-        <div className={`reef-rise ${card}`}>
-          <div className="flex items-center gap-3">
-            <ReefMark size={36} />
-            <p className="text-[22px] font-black leading-none tracking-tight">ReeF</p>
-          </div>
-          <p className="mt-3 text-sm leading-relaxed text-ink-soft">Your dollars on Sui: get paid, send, swap, earn and cash out to your bank.</p>
-          <div className="mt-3">
-            <Fact label="Version">
-              <span className="font-mono">{version}</span>
-            </Fact>
-            {day(BUILD_TIME) ? <Fact label="Released">{day(BUILD_TIME)}</Fact> : null}
-            <Fact label="Network">{walletConfig?.network === "testnet" ? "Sui testnet" : "Sui"}</Fact>
-            <Fact label="Made by">Divinity Labs</Fact>
-          </div>
-        </div>
-
-        {/* ---- is there a newer one? ---- */}
-        <div className={`reef-rise ${card}`}>
-          <p className={eyebrow}>Updates</p>
-          {web.isLoading ? (
-            <div role="status" aria-label="Checking for an update" className="mt-3 space-y-3">
-              <Bone className="h-5 w-3/5" />
-              <Bone className="h-3 w-4/5" />
-              <Bone className="h-12 w-full rounded-full" />
+    <JobPage href="/settings">
+      <Job
+        tone="home"
+        title="About"
+        step="about"
+        top={
+          <>
+            <ReefMark size={150} tone="current" className="-ml-1 h-auto w-[104px] @3xl:w-[190px]" />
+            <div aria-hidden className="mt-4 @3xl:mt-6">
+              <Sign text="ReeF" tall={48} max={300} />
             </div>
-          ) : web.isError ? (
-            <>
-              <p className="mt-3 text-[20px] font-black leading-tight">Couldn&apos;t check for an update</p>
-              <p className="mt-1 text-sm text-ink-soft">Check your connection and try again. The wallet keeps working.</p>
-              <button type="button" disabled={web.isFetching} onClick={() => void web.refetch()} className="mt-4 h-12 w-full rounded-full border border-[color:var(--glass-border)] text-[15px] font-bold disabled:opacity-50">
-                {web.isFetching ? "Checking…" : "Check again"}
-              </button>
-            </>
-          ) : web.update ? (
-            <>
-              <p className="mt-3 flex items-center gap-2.5 text-[20px] font-black leading-tight">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#16c784]" /> A new version is ready
-              </p>
-              <p className="mt-1 text-sm leading-relaxed text-ink-soft">This page was opened before it came out. Updating loads it; your wallet and money stay as they are.</p>
-              <button type="button" onClick={() => window.location.reload()} className="mt-4 h-12 w-full rounded-full bg-accent text-[15px] font-black text-on-accent">
-                Install update
-              </button>
-            </>
-          ) : (
-            <>
-              <p className="mt-3 flex items-center gap-2.5 text-[20px] font-black leading-tight">
-                <svg className="h-5 w-5 shrink-0 text-[#16c784]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M20 6 9 17l-5-5" />
-                </svg>
-                You have the latest version
-              </p>
-              <p className="mt-1 text-sm text-ink-soft">The web wallet updates itself each time it is opened.</p>
-              <button type="button" disabled={web.isFetching} onClick={() => void web.refetch()} className="mt-4 h-12 w-full rounded-full border border-[color:var(--glass-border)] text-[15px] font-bold disabled:opacity-50">
-                {web.isFetching ? "Checking…" : "Check again"}
-              </button>
-            </>
-          )}
-        </div>
+            <p className="mt-4 max-w-[520px] text-[19px] font-bold leading-[1.2] tracking-[-0.015em] md:text-[24px]">Your dollars on Sui: get paid, send, swap, earn and cash out to your bank.</p>
+          </>
+        }
+      >
+        {/* ---- is there a newer one? ---- */}
+        {web.isLoading ? (
+          <div role="status" aria-label="Checking for an update" className="rounded-[28px] bg-surface-muted p-5 md:p-6">
+            <Bone className="h-8 w-4/5" />
+            <Bone className="mt-3 h-4 w-3/5" />
+            <Bone className="mt-6 h-14 w-full rounded-full" />
+          </div>
+        ) : web.isError ? (
+          <Panel tone="plain" title="Couldn't check for an update.">
+            <p className="mt-2 text-[16px] font-medium leading-snug">Check your connection and try again. The wallet keeps working.</p>
+            {again}
+          </Panel>
+        ) : web.update ? (
+          <Panel tone="shop" title="A new version is ready.">
+            <p className="mt-2 text-[16px] font-medium leading-snug">This page was opened before it came out. Updating loads it; your wallet and money stay as they are.</p>
+            <Button size="lg" className="mt-5 w-full" onClick={() => window.location.reload()}>
+              Install update
+            </Button>
+          </Panel>
+        ) : (
+          <Panel
+            tone="safe"
+            title={
+              <span className="flex items-center gap-3">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#15151a] text-[#a5e6b2]">
+                  <Glyph d={GLYPH.check} className="h-6 w-6" width={3.4} />
+                </span>
+                You have the latest version.
+              </span>
+            }
+          >
+            <p className="mt-3 text-[16px] font-medium leading-snug">The web wallet updates itself each time it is opened.</p>
+            {again}
+          </Panel>
+        )}
 
         {/* ---- the phone app ---- */}
         {android ? (
-          <div className={`reef-rise ${card}`}>
-            <p className={eyebrow}>ReeF for Android</p>
-            <p className="mt-3 text-[20px] font-black leading-tight">Version {android.version}</p>
-            <p className="mt-1 text-sm leading-relaxed text-ink-soft">
-              The same wallet as an app: it opens with the same passkey, so your money is already there.
-              {day(android.released) ? ` Released ${day(android.released)}.` : ""}
-            </p>
-            <a href={android.url} rel="noopener" className="mt-4 grid h-12 w-full place-items-center rounded-full bg-ink text-[15px] font-black text-on-ink">
-              Download the app
+          <Panel tone="receive" title="ReeF for Android" className="mt-2.5 @3xl:mt-3">
+            <span aria-hidden className="absolute -bottom-24 right-6 h-[210px] w-[116px] rotate-6 rounded-[27px] bg-[#15151a] p-1.5">
+              <span className="grid h-full place-items-start justify-center rounded-[21px] bg-[#74b8ff] pt-7">
+                <ReefMark size={42} tone="current" />
+              </span>
+            </span>
+            <p className="mt-2 max-w-[440px] text-[16px] font-medium leading-snug">The same wallet as an app: it opens with the same passkey, so your money is already there.</p>
+            <a href={android.url} rel="noopener" className="relative z-10 mt-5 inline-flex h-14 items-center justify-center gap-2.5 rounded-full bg-ink px-7 text-base font-bold text-on-ink transition-transform active:scale-[0.97]">
+              <Glyph d={GLYPH.down} className="h-5 w-5" width={2.6} />
+              Download
             </a>
-            <p className="mt-3 text-[12.5px] leading-relaxed text-ink-faint">
-              It isn&apos;t in the Play Store yet, so Android will ask you to allow the install. Already have the app? Its own About screen offers the update.
+            <p className="relative z-10 mt-4 max-w-[calc(100%-150px)] text-[14px] font-medium leading-snug">
+              Version {android.version}
+              {day(android.released) ? `, ${day(android.released)}` : ""}. It isn&apos;t in the Play Store yet, so Android will ask you to allow the install. Already have the app? Its own About screen offers the
+              update.
             </p>
-          </div>
+          </Panel>
         ) : null}
-      </div>
-    </AppShell>
+
+        <dl className="mt-5 px-1">
+          <Fact label="Version">
+            <span className="font-mono text-[15px]">{version}</span>
+          </Fact>
+          {day(BUILD_TIME) ? <Fact label="Released">{day(BUILD_TIME)}</Fact> : null}
+          <Fact label="Network">{walletConfig?.network === "testnet" ? "Sui testnet" : "Sui"}</Fact>
+          <Fact label="Made by">Divinity Labs</Fact>
+        </dl>
+        <div className="mt-4">
+          <ToneLink tone="home" icon="about" href="/docs" line="What is live today, what is coming, and how it is built">
+            How ReeF works
+          </ToneLink>
+        </div>
+      </Job>
+    </JobPage>
   );
 }

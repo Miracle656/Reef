@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { GLYPH, Glyph } from "./job";
+import { Button } from "./ui";
 
 /** Tap to copy a value to the clipboard; shows a checkmark briefly. */
 export function CopyButton({ value, className = "" }: { value: string; className?: string }) {
@@ -58,5 +60,29 @@ export function CopyPill({ value, label }: { value: string; /** what it copies, 
       </svg>
       <span aria-hidden>{copied ? "Copied" : "Copy"}</span>
     </button>
+  );
+}
+
+/** A large button that copies a text, and says so for a moment. */
+export function CopyWide({ value, children, variant }: { value: string; children: ReactNode; variant?: "outline" }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button
+      size="lg"
+      variant={variant}
+      className="flex-1 whitespace-nowrap"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(value);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        } catch {
+          /* clipboard blocked */
+        }
+      }}
+    >
+      {copied ? <Glyph d={GLYPH.check} width={3} /> : null}
+      {copied ? "Copied" : children}
+    </Button>
   );
 }
