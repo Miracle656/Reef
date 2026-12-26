@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Tapping a cash-out in Activity: its receipt, from what this browser kept, or
- * fetched from the server with one passkey confirmation.
+ * Tapping a line in Activity. A cash-out opens its receipt, from what this
+ * browser kept, or fetched from the server with one passkey confirmation;
+ * dollars received open their picture, made from the line itself.
  */
 import { useCallback, useState } from "react";
 import { createPortal } from "react-dom";
@@ -11,6 +12,7 @@ import { useCashoutApi } from "@/lib/cashout";
 import { useKeptReceipts } from "@/lib/kept-receipts";
 import { useWalletExecute } from "@/lib/wallet";
 import { CashoutReceipt } from "./cashout-receipt";
+import { ReceivedReceipt } from "./received-receipt";
 import { RowsSkeleton } from "./skeleton";
 import { Sheet } from "./wallet-home";
 import { Button, Spinner } from "./ui";
@@ -24,6 +26,7 @@ export function useReceiptSheet(address: string, network: wallet.WalletNetwork) 
   const { canSign } = useWalletExecute();
   const [open, setOpen] = useState<Open | null>(null);
   const [load, setLoad] = useState<Load>("idle");
+  const [received, setReceived] = useState<activity.ActivityItem | null>(null);
 
   // Called straight from a tap, so the passkey prompt is allowed.
   const fetchReceipt = useCallback(
@@ -48,10 +51,14 @@ export function useReceiptSheet(address: string, network: wallet.WalletNetwork) 
   );
 
   /** Whether tapping the line can show a receipt at all. */
-  const opens = useCallback((item: activity.ActivityItem) => item.kind === "cashout" && item.counterparty !== null && (canSign || receiptFor(item) !== undefined), [canSign, receiptFor]);
+  const opens = useCallback(
+    (item: activity.ActivityItem) => cashout.isReceivedDollar(item) || (item.kind === "cashout" && item.counterparty !== null && (canSign || receiptFor(item) !== undefined)),
+    [canSign, receiptFor],
+  );
 
   const show = useCallback(
     (item: activity.ActivityItem) => {
+      if (cashout.isReceivedDollar(item)) return setReceived(item);
       if (!item.counterparty) return;
       const kept = receiptFor(item);
       setOpen({ key: cashout.receiptKey(item.counterparty), digest: item.digest });
@@ -67,7 +74,7 @@ export function useReceiptSheet(address: string, network: wallet.WalletNetwork) 
   const unfinished = order !== undefined && !cashout.isTerminal(order.status);
 
   // Onto the page itself: the history cards are animated, and a sheet inside one would be stuck inside it.
-  const sheet = open === null ? null : createPortal(
+  const cashoutSheet = open === null ? null : createPortal(
     <Sheet open onClose={close} label="Receipt">
       {order ? (
         <div className="pb-1">
@@ -100,6 +107,22 @@ export function useReceiptSheet(address: string, network: wallet.WalletNetwork) 
       )}
     </Sheet>,
     document.body,
+  );
+
+  const receivedSheet =
+    received === null
+      ? null
+      : createPortal(
+          <Sheet open onClose={() => setReceived(null)} label="Receipt">
+            <ReceivedReceipt key={received.digest} item={received} network={network} />
+          </Sheet>,
+          document.body,
+        );
+  const sheet = (
+    <>
+      {cashoutSheet}
+      {receivedSheet}
+    </>
   );
 
   return { receiptFor, opens, show, sheet };

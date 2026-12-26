@@ -5,6 +5,7 @@ import { cashout, wallet, type activity } from "@umbra/core";
 import { useAuth } from "@/lib/auth";
 import { walletConfig } from "@/lib/config";
 import { useKeptReceipts } from "@/lib/kept-receipts";
+import { holdReceived } from "@/lib/received";
 import type { HistoryItem } from "@/lib/wallet-data";
 import type { WalletTheme } from "@/lib/wallet-theme";
 import { MONO } from "./ui";
@@ -33,8 +34,8 @@ const amountText = (c: HistoryItem["changes"][number]) => {
 
 /**
  * One line of history: what happened, who with, and how much. Tapping a
- * cash-out opens its receipt; anything else opens the public explorer. `detail`
- * is what goes under the title
+ * cash-out opens its receipt, dollars received open their picture, and anything
+ * else opens the public explorer. `detail` is what goes under the title
  * beside the counterparty: a date on the home screen, a time of day on the
  * history page (where the day is the heading).
  */
@@ -44,12 +45,16 @@ export function ActivityRow({ t, item, detail }: { t: WalletTheme; item: History
   const receipts = useKeptReceipts(address);
   const [first, second] = item.changes;
   const who = item.kind === "cashout" ? "To your bank" : item.counterparty ? `${item.kind === "in" ? "From" : "To"} ${short(item.counterparty)}` : "";
-  // A cash-out opens ReeF's own receipt; everything else opens the public explorer.
+  // Cash-outs and dollars received open ReeF's own screens; the rest open the explorer.
   const to = item.kind === "cashout" ? item.counterparty : null;
   const receipt = to ? receipts[cashout.receiptKey(to)] : undefined;
   const paid = receipt ? cashout.receiptRow(receipt) : null;
   const open = () => {
     if (to) router.push({ pathname: "/receipt", params: { to, digest: item.digest } } as never);
+    else if (address && cashout.isReceivedDollar(item)) {
+      holdReceived(address, item);
+      router.push("/received" as never);
+    }
     else if (walletConfig) void Linking.openURL(wallet.explorerTxUrl(walletConfig.network, item.digest));
   };
   return (

@@ -166,3 +166,51 @@ describe("kept receipts", () => {
     expect(cashout.receiptRow(order({ status: "failed" })).sub).toBe("OPay •••• 4471 · Failed");
   });
 });
+
+describe("the share picture's colours", () => {
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a: string, b: string) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  it.each(["light", "dark"] as const)("%s rises in the reef colour and keeps its words readable", (tone) => {
+    const c = cashout.SHARE_PICTURE[tone];
+    expect(c.glow[0]).toBe("#18c2c2");
+    for (const text of [c.ink, c.strong, c.soft]) expect(contrast(text, c.ground)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("the picture as a PDF", () => {
+  // just enough of a JPEG: start, an APP0 segment, the frame header with its size, end
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x05, 0x46, 0x04, 0x38, 0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9]);
+  const pdf = cashout.pdfOfPicture(jpeg);
+  const text = Array.from(pdf, (b) => String.fromCharCode(b)).join("");
+
+  it("is one page the shape of the picture, holding it untouched", () => {
+    expect(text.startsWith("%PDF-1.4\n")).toBe(true);
+    expect(text.endsWith("%%EOF\n")).toBe(true);
+    expect(text).toContain("/Count 1");
+    expect(text).toContain("/MediaBox [0 0 540 675]");
+    expect(text).toContain("/Width 1080 /Height 1350");
+    expect(text).toContain(`stream\n${String.fromCharCode(...jpeg)}\nendstream`);
+  });
+
+  it("points at each of its objects, so a reader can open it", () => {
+    const table = Number(/startxref\n(\d+)/.exec(text)![1]);
+    expect(text.slice(table, table + 4)).toBe("xref");
+    const offsets = [...text.slice(table).matchAll(/(\d{10}) 00000 n /g)].map((m) => Number(m[1]));
+    expect(offsets).toHaveLength(5);
+    offsets.forEach((at, i) => expect(text.slice(at).startsWith(`${i + 1} 0 obj`)).toBe(true));
+  });
+
+  it("refuses what isn't a JPEG", () => {
+    expect(() => cashout.pdfOfPicture(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toThrow("Not a JPEG");
+  });
+});
