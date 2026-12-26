@@ -42,6 +42,8 @@ export function Sheet({ open, onClose, label, wide = false, children }: { open: 
 
   const close = useRef(onClose);
   close.current = onClose;
+  const isOpen = useRef(open);
+  isOpen.current = open;
   // Opened again, it starts afresh.
   const at = useRef<string | null>(null);
   useEffect(() => {
@@ -68,10 +70,15 @@ export function Sheet({ open, onClose, label, wide = false, children }: { open: 
           window.removeEventListener("pointermove", move);
           window.removeEventListener("pointerup", up);
           window.removeEventListener("pointercancel", up);
-          if (ev.type === "pointerup" && (down > 130 || (down > 30 && down / (ev.timeStamp - since) > 0.55))) return close.current();
-          box.style.transition = "transform 0.3s cubic-bezier(0.22, 1, 0.36, 1)";
-          box.style.transform = "";
-          if (shade.current) shade.current.style.opacity = "";
+          const back = () => {
+            box.style.transition = "transform 0.3s cubic-bezier(0.22, 1, 0.36, 1)";
+            box.style.transform = "";
+            if (shade.current) shade.current.style.opacity = "";
+          };
+          if (ev.type !== "pointerup" || (down <= 130 && (down <= 30 || down / (ev.timeStamp - since) <= 0.55))) return back();
+          close.current();
+          // Asked to close, it may stay: something is being signed.
+          setTimeout(() => isOpen.current && back(), 80);
         };
         window.addEventListener("pointermove", move);
         window.addEventListener("pointerup", up);

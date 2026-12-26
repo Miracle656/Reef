@@ -6,6 +6,7 @@ import { cashout, wallet } from "@umbra/core";
 import { activeOrder, CashoutApiError, CashoutLockedError, formatNgn, useCashoutApi, type CashoutInfo } from "@/lib/cashout";
 import { TONE } from "@/lib/tones";
 import { sendErrorMessage, useWalletSend, type PreparedSend } from "@/lib/wallet";
+import { coinInLink } from "@/lib/wallet-nav";
 import { toast } from "./toaster";
 import { BankBadge, BankPicker } from "./bank-picker";
 import { CashoutReceipt } from "./cashout-receipt";
@@ -75,7 +76,7 @@ export function WalletCashout({
     return c !== null && info.coins.includes(c);
   });
 
-  const [symbol, setSymbol] = useState(() => (sellable.find((b) => b.total > 0n) ?? sellable[0])?.coin.symbol ?? "");
+  const [symbol, setSymbol] = useState(() => coinInLink(sellable.map((b) => b.coin.symbol)) ?? (sellable.find((b) => b.total > 0n) ?? sellable[0])?.coin.symbol ?? "");
   const [kind, setKind] = useState<"ngn" | "stable">("ngn");
   const [amount, setAmount] = useState("");
   const [bankCode, setBankCode] = useState("");

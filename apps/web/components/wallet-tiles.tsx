@@ -9,7 +9,7 @@ import { TONE, type Tone } from "@/lib/tones";
 import { cn } from "@/lib/utils";
 import { CoinIcon } from "./coin-icon";
 import { Big, GLYPH, Glyph } from "./job";
-import { Spark } from "./wallet-home";
+import { Spark, type Points } from "./sui-price";
 
 /**
  * What else the wallet does, under its balance: a tile for each, in the colour
@@ -75,7 +75,7 @@ export function CashoutTile({ go, rate, line, className }: { go: Go; /** "₦1,4
 }
 
 /** Swap, with SUI's price today and how it got there. */
-export function SwapTile({ go, price, move, day, className }: { go: Go; /** "$3.4512" */ price: string | null; move: number | null; day: [number, number][] | undefined; className?: string }) {
+export function SwapTile({ go, price, move, day, className }: { go: Go; /** "$3.4512" */ price: string | null; move: number | null; day: Points | undefined; className?: string }) {
   return (
     <Tile tone="swap" name="Swap" go={go} className={className} line="SUI to dollars, and back">
       <span className="relative z-10 mt-auto block pb-[72px] pt-5">

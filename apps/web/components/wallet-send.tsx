@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { wallet } from "@umbra/core";
 import { sendErrorMessage, useWalletSend, walletClient, type PreparedSend } from "@/lib/wallet";
+import { coinInLink } from "@/lib/wallet-nav";
 import { CoinIcon } from "./coin-icon";
 import { Big, BigInput, Choice, Fact, GLYPH, Glyph, Job, JobEnd, Name, Pill, ToneLink, Wrong, bigCoin } from "./job";
 import { WalletDone } from "./wallet-done";
@@ -54,8 +55,8 @@ export function WalletSend({
   const { prepare, send, canSign } = useWalletSend();
   const router = useRouter();
 
-  // Start on the first coin the account actually holds.
-  const [symbol, setSymbol] = useState(() => (balances.find((b) => b.total > 0n) ?? balances[0])?.coin.symbol ?? "");
+  // Start on the coin whose page this was opened from, or the first one the account actually holds.
+  const [symbol, setSymbol] = useState(() => coinInLink(balances.map((b) => b.coin.symbol)) ?? (balances.find((b) => b.total > 0n) ?? balances[0])?.coin.symbol ?? "");
   const [amount, setAmount] = useState("");
   const [recipient, setRecipient] = useState("");
   /** the .sui name the reviewed address was looked up from, if a name was typed */

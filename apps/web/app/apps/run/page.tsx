@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { AppShell } from "@/components/app-shell";
+import { GoLink, JobPage, JobStuck } from "@/components/job";
+import { AppBar, BarBack } from "@/components/miniapp-bar";
 import { MiniAppHost } from "@/components/miniapp-host";
-import { PageSkeleton } from "@/components/skeleton";
+import { Spinner } from "@/components/ui";
 import { ManifestError, fetchMiniApp, miniAppOrigin } from "@/lib/miniapp";
 
 /** One mini app, running: /apps/run?app=https://app.example.com */
@@ -28,20 +29,26 @@ export default function RunMiniAppPage() {
   const app = useQuery({ queryKey: ["miniapp", origin], queryFn: () => fetchMiniApp(origin!), enabled: Boolean(origin), staleTime: 5 * 60_000, retry: 1 });
   const problem = bad ?? (app.error ? (app.error instanceof ManifestError ? app.error.message : "Couldn't open that app.") : null);
 
+  if (problem) {
+    return (
+      <JobPage href="/apps">
+        <JobStuck tone="plain" title="App" action={<GoLink href="/apps">Back to Apps</GoLink>}>
+          {problem}
+        </JobStuck>
+      </JobPage>
+    );
+  }
+  const back = <BarBack href="/apps" label="Back to Apps" />;
   return (
-    <AppShell title={app.data?.name ?? "App"} subtitle={app.data?.developer ? `by ${app.data.developer}` : undefined} back="/apps" flush>
-      {problem ? (
-        <div className="px-6 py-5">
-          <p className="text-sm text-ink-soft">{problem}</p>
-          <Link href="/apps" className="mt-3 inline-block text-sm font-bold text-accent hover:underline">
-            Back to Apps
-          </Link>
-        </div>
-      ) : app.data ? (
-        <MiniAppHost app={app.data} />
+    <AppShell bare flush>
+      {app.data ? (
+        <MiniAppHost app={app.data} lead={back} />
       ) : (
-        <div className="px-6 py-5">
-          <PageSkeleton />
+        <div className="flex h-full flex-col">
+          <AppBar app={null} host={origin ? new URL(origin).host : ""} lead={back} />
+          <div className="grid flex-1 place-items-center">
+            <Spinner className="h-8 w-8" />
+          </div>
         </div>
       )}
     </AppShell>

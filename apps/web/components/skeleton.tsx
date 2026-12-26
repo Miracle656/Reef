@@ -33,25 +33,6 @@ export function RowsSkeleton({ rows = 3 }: { rows?: number }) {
   );
 }
 
-/** A form still loading inside its card: coin choices, an amount, a field and the button. */
-export function FormSkeleton() {
-  return (
-    <div role="status" aria-label="Loading" className="rounded-[26px] border border-[color:var(--glass-border)] bg-surface p-5">
-      <Bone className="h-6 w-28" />
-      <div className="mt-5 flex gap-2">
-        <Bone className="h-9 w-[70px] rounded-full" />
-        <Bone className="h-9 w-[84px] rounded-full" />
-        <Bone className="h-9 w-14 rounded-full" />
-      </div>
-      <Bone className="mt-6 h-2.5 w-20" />
-      <Bone className="mt-2 h-12 w-full rounded-2xl" />
-      <Bone className="mt-5 h-2.5 w-10" />
-      <Bone className="mt-2 h-12 w-full rounded-2xl" />
-      <Bone className="mt-6 h-12 w-full rounded-full" />
-    </div>
-  );
-}
-
 /** A whole wallet page still loading: a heading, a tall card, then a list. */
 export function PageSkeleton() {
   return (
@@ -69,16 +50,13 @@ export function PageSkeleton() {
   );
 }
 
-/** A price chart still loading. */
+/** A price chart still loading, in the place the line will take. */
 export function ChartSkeleton({ className }: { className?: string }) {
   return (
-    <div role="status" aria-label="Loading the chart" className={cn("flex h-[218px] flex-col justify-end gap-3 py-3", className)}>
-      <div className="flex flex-1 items-end gap-1.5">
-        {[38, 52, 44, 60, 48, 70, 58, 76, 64, 82, 72, 90].map((h, i) => (
-          <span key={i} aria-hidden className="block flex-1 animate-pulse rounded-md bg-ink/10" style={{ height: `${h}%` }} />
-        ))}
-      </div>
-      <Bone className="h-2.5 w-full" />
+    <div role="status" aria-label="Loading the chart" className={cn("flex items-end gap-1", className)}>
+      {[38, 46, 42, 54, 48, 60, 52, 66, 58, 70, 62, 76].map((h, i) => (
+        <span key={i} aria-hidden className="block flex-1 animate-pulse rounded-t-lg bg-ink/10" style={{ height: `${h}%` }} />
+      ))}
     </div>
   );
 }

@@ -90,6 +90,8 @@ Every rejection is an `Error` with a `code`:
 
 `not_in_reef`, `rejected` (the user said no), `no_account` (nobody is signed in), `not_connected` (call `connect()` first), `invalid_request`, `simulation_failed` (the network refused the transaction when ReeF tried it out; the message says why), `execution_failed`, `busy` (one request at a time), `unsupported_method`.
 
+A person can tuck your app away at the bottom of the screen while it keeps running. A question you ask then isn't put over what they are doing: your app's bar says "Waiting for your answer" and the question is there when they bring the app back. So a request can stay open for a long while; don't time it out.
+
 ## 3. With dapp-kit
 
 Load the SDK script before your app starts. Inside ReeF, a wallet named **ReeF** appears in `useWallets()` / the connect button, with `sui:signPersonalMessage`, `sui:signTransaction` and `sui:signAndExecuteTransaction`. A silent `connect` (dapp-kit's auto-connect) succeeds when the user has connected before.

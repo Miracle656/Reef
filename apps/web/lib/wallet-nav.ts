@@ -5,3 +5,9 @@ export type WalletPanel = "receive" | "send" | "swap" | "cashout";
 export function openWalletPanel(panel: WalletPanel, _pathname: string, push: (href: string) => void) {
   push(`/wallet/${panel}`);
 }
+
+/** The coin a link asks for (`/wallet/send?coin=SUI`, from that coin's page), when it is one of `symbols`. */
+export function coinInLink(symbols: string[]): string | null {
+  const wanted = new URLSearchParams(window.location.search).get("coin")?.toUpperCase();
+  return symbols.find((s) => s.toUpperCase() === wanted) ?? null;
+}

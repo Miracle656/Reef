@@ -145,12 +145,17 @@ const Unread = ({ onRetry }: { onRetry: () => void }) => (
   </div>
 );
 
-/** "Activity" on the wallet home: the last few payments, with a link to the page that has all of them. */
-export function WalletActivity({ address, config, hidden, preview }: { address: string; config: wallet.WalletConfig; hidden: boolean; preview: number }) {
+/**
+ * "Activity" on the wallet home and on a coin's page: the last few payments,
+ * with a link to the page that has all of them. `only` keeps it to the ones
+ * that moved that coin, and leaves it out altogether when there are none.
+ */
+export function WalletActivity({ address, config, hidden, preview, only }: { address: string; config: wallet.WalletConfig; hidden: boolean; preview: number; only?: string }) {
   const history = useActivity(address, config.network);
   // A transaction that only cost its fee moved no money worth a line.
-  const all = (history.data?.pages ?? []).flatMap((p) => p.items).filter((i) => i.kind !== "fee");
+  const all = (history.data?.pages ?? []).flatMap((p) => p.items).filter((i) => i.kind !== "fee" && (!only || i.changes.some((c) => c.symbol === only)));
   const receipts = useReceiptSheet(address, config.network);
+  if (only && !history.isLoading && all.length === 0) return null;
 
   return (
     <section id="activity">

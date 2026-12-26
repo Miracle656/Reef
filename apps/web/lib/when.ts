@@ -23,3 +23,10 @@ export function when(at: number | null): string {
   if (mins < 24 * 60) return `${Math.floor(mins / 60)} hr ago`;
   return new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
+
+/** A moment on a chart: "at 14:30", "yesterday at 23:15", "on 3 December at 16:00". */
+export function moment(at: number): string {
+  const day = dayOf(at);
+  if (day === "Today") return `at ${timeOf(at)}`;
+  return `${day === "Yesterday" ? "yesterday" : `on ${day}`} at ${timeOf(at)}`;
+}

@@ -58,6 +58,11 @@ export const GLYPH = {
   scan: "M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M4 12h16",
   shop: "M4 9.5 5.5 4h13L20 9.5M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0M5.5 12.5V20h13v-7.5M10 20v-4.5h4V20",
   note: "M12 8v5M12 16.5v.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
+  up: "M12 19V5M6 11l6-6 6 6",
+  down: "M12 5v14M6 13l6 6 6-6",
+  send: "M21 3 10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5 21 3z",
+  swap: "M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7",
+  bank: "M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18",
 } as const;
 
 /** The step of a job that is still loading. */
@@ -306,11 +311,11 @@ export function Pill({ on = false, className = "", ...props }: ButtonHTMLAttribu
 }
 
 /** One of a few, as pills. */
-export function Choice<T extends string>({ label, options, value, onChange, className = "" }: { label: string; options: { value: T; show: ReactNode }[]; value: T; onChange: (value: T) => void; className?: string }) {
+export function Choice<T extends string>({ label, options, value, onChange, even = false, className = "" }: { label: string; options: readonly { value: T; show: ReactNode }[]; value: T; onChange: (value: T) => void; /** on one line, each as wide as the next */ even?: boolean; className?: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn("flex flex-wrap gap-2", className)}>
+    <div role="radiogroup" aria-label={label} className={cn(even ? "grid auto-cols-fr grid-flow-col gap-2" : "flex flex-wrap gap-2", className)}>
       {options.map((o) => (
-        <Pill key={o.value} role="radio" aria-checked={o.value === value} on={o.value === value} onClick={() => onChange(o.value)} className="px-4">
+        <Pill key={o.value} role="radio" aria-checked={o.value === value} on={o.value === value} onClick={() => onChange(o.value)} className={even ? "px-1" : "px-4"}>
           {o.show}
         </Pill>
       ))}

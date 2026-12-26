@@ -25,15 +25,6 @@
     radial-gradient(85% 130% at 100% 0%, color-mix(in srgb, var(--accent) 38%, transparent), transparent 62%),
     radial-gradient(70% 90% at 0% 100%, color-mix(in srgb, var(--aqua) 12%, transparent), transparent 70%);
 }
-.dark .wglow-blue-low {
-  background-image: radial-gradient(90% 90% at 100% 100%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 65%);
-}
-.dark .wglow-coral {
-  background-image: radial-gradient(110% 150% at 100% 0%, color-mix(in srgb, var(--coral) 34%, transparent), transparent 62%);
-}
-.dark .wglow-aqua {
-  background-image: radial-gradient(110% 150% at 100% 100%, color-mix(in srgb, var(--aqua) 22%, transparent), transparent 62%);
-}
 @import "@mysten/dapp-kit/dist/index.css";
 
 /* scan app + components for class usage */
@@ -84,103 +75,6 @@ select {
   animation: umbra-pop 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* ---- Landing page: beach / coral-reef ambience ------------------------- */
-
-/* drifting bubbles + floaty shapes */
-@keyframes reef-float {
-  0%,
-  100% {
-    transform: translateY(0) translateX(0) rotate(0deg);
-  }
-  50% {
-    transform: translateY(-26px) translateX(10px) rotate(8deg);
-  }
-}
-.reef-float {
-  animation: reef-float var(--dur, 9s) ease-in-out infinite;
-  animation-delay: var(--delay, 0s);
-}
-
-/* slow sun / glow pulse */
-@keyframes reef-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 0.9;
-  }
-  50% {
-    transform: scale(1.06);
-    opacity: 1;
-  }
-}
-.reef-pulse {
-  animation: reef-pulse 7s ease-in-out infinite;
-}
-
-/* edge-to-edge moving headline band */
-@keyframes reef-marquee {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(-50%, 0, 0);
-  }
-}
-.reef-marquee {
-  animation: reef-marquee var(--mq, 28s) linear infinite;
-}
-.reef-marquee-rev {
-  animation: reef-marquee var(--mq, 32s) linear infinite reverse;
-}
-
-/* animated multi-stop ocean gradient */
-@keyframes reef-shift {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
-}
-.reef-ocean {
-  background: linear-gradient(120deg, #04263f, #0a84ff 32%, #18c2c2 58%, #ff8a5b 82%, #ffd166);
-  background-size: 280% 280%;
-  animation: reef-shift 18s ease infinite;
-}
-
-/* gentle wave bob for the layered SVG waves */
-@keyframes reef-bob {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(8px);
-  }
-}
-.reef-bob {
-  animation: reef-bob var(--bob, 6s) ease-in-out infinite;
-}
-
-/* scroll-bounce cue */
-@keyframes reef-cue {
-  0%,
-  100% {
-    transform: translateY(0);
-    opacity: 0.5;
-  }
-  50% {
-    transform: translateY(8px);
-    opacity: 1;
-  }
-}
-.reef-cue {
-  animation: reef-cue 1.8s ease-in-out infinite;
-}
-
 /* modern toast: glass card sliding up */
 @keyframes reef-toast-in {
   from {
@@ -196,107 +90,7 @@ select {
   animation: reef-toast-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* click / tap burst bubbles */
-.reef-burst {
-  position: fixed;
-  width: 12px;
-  height: 12px;
-  margin: -6px 0 0 -6px;
-  border-radius: 9999px;
-  pointer-events: none;
-  z-index: 75;
-  background: radial-gradient(circle at 35% 30%, #ffffff, #7cfcd8 55%, #0a84ff);
-  box-shadow: 0 0 12px rgba(124, 252, 216, 0.6);
-}
-
-/* film grain for premium texture */
-.reef-grain {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  pointer-events: none;
-  opacity: 0.055;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-/* scroll progress bar */
-.reef-progress {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  transform: scaleX(0);
-  transform-origin: 0 50%;
-  z-index: 70;
-  background: linear-gradient(90deg, #0a84ff, #18c2c2, #ff8a5b, #ffd166);
-}
-
-/* custom cursor */
-.reef-cursor-dot,
-.reef-cursor-ring {
-  position: fixed;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-  z-index: 80;
-  border-radius: 9999px;
-  mix-blend-mode: difference;
-}
-.reef-cursor-dot {
-  width: 8px;
-  height: 8px;
-  background: #fff;
-}
-.reef-cursor-ring {
-  width: 42px;
-  height: 42px;
-  border: 1.5px solid #fff;
-}
-@media (hover: hover) and (pointer: fine) {
-  .reef-cursor-area,
-  .reef-cursor-area a,
-  .reef-cursor-area button {
-    cursor: none;
-  }
-}
-@media (hover: none), (pointer: coarse) {
-  .reef-cursor-dot,
-  .reef-cursor-ring {
-    display: none;
-  }
-}
-
-/* ---- the wallet home: water under the balance ---- */
-.reef-hero {
-  color: #ffffff;
-  background:
-    radial-gradient(120% 90% at 100% 0%, rgba(124, 252, 216, 0.34), transparent 55%),
-    radial-gradient(90% 80% at 0% 0%, rgba(255, 255, 255, 0.16), transparent 60%),
-    linear-gradient(165deg, #0a84ff 0%, #0a63e6 48%, #0a3fae 100%);
-  box-shadow: 0 30px 60px -30px rgba(10, 99, 230, 0.75);
-}
-.reef-wave-a { color: rgba(124, 252, 216, 0.2); }
-.reef-wave-b { color: rgba(24, 194, 194, 0.3); }
-.reef-wave-c { color: rgba(255, 255, 255, 0.16); }
-.dark .reef-hero {
-  background:
-    radial-gradient(110% 80% at 100% 0%, color-mix(in srgb, var(--accent) 42%, transparent), transparent 58%),
-    radial-gradient(80% 70% at 0% 100%, color-mix(in srgb, var(--aqua) 24%, transparent), transparent 65%),
-    #0b0c10;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    0 30px 70px -30px color-mix(in srgb, var(--accent) 55%, transparent);
-}
-.dark .reef-wave-a { color: color-mix(in srgb, var(--accent) 22%, transparent); }
-.dark .reef-wave-b { color: color-mix(in srgb, var(--aqua) 22%, transparent); }
-.dark .reef-wave-c { color: color-mix(in srgb, var(--mint) 14%, transparent); }
 .wtile { box-shadow: 0 14px 34px -22px rgba(21, 21, 26, 0.35); }
-@keyframes reef-tide {
-  to { transform: translateX(-50%); }
-}
-.reef-tide { animation: reef-tide linear infinite; }
 @keyframes reef-rise {
   from { opacity: 0; transform: translateY(14px); }
 }
@@ -337,7 +131,7 @@ select {
   will-change: transform;
 }
 .reef-roll-wheel > span { height: 1.1em; }
-/* The tick at the end of a money action (components/wallet-done.tsx): the disc lands, then the tick draws. */
+/* The tick at the end of a job (.job-tick, below): the disc lands, then the tick draws. */
 @keyframes reef-tick-pop {
   0% { transform: scale(0.4); opacity: 0; }
   60% { transform: scale(1.08); opacity: 1; }
@@ -347,8 +141,6 @@ select {
   from { stroke-dashoffset: 1; }
   to { stroke-dashoffset: 0; }
 }
-.reef-tick { animation: reef-tick-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
-.reef-tick path { stroke-dasharray: 1; animation: reef-tick-draw 0.35s ease-out 0.28s both; }
 
 /* ---- a cash-out's receipt: a paper slip with a torn foot and a stamp across the corner ---- */
 .reef-slip { --slip: #fffdf8; }
@@ -383,19 +175,9 @@ select {
 
 @media (prefers-reduced-motion: reduce) {
   .reef-roll-wheel, .reef-roll-cell { transition: none; }
-  .reef-tick,
-  .reef-tick path { animation: none !important; stroke-dashoffset: 0; }
-  .reef-tide,
   .reef-rise,
   .reef-sheet,
-  .reef-fade,
-  .reef-float,
-  .reef-pulse,
-  .reef-marquee,
-  .reef-marquee-rev,
-  .reef-ocean,
-  .reef-bob,
-  .reef-cue {
+  .reef-fade {
     animation: none !important;
   }
 }
@@ -468,6 +250,20 @@ select {
   --glass-shadow-lg: none;
   --shadow-glass: none;
   --shadow-glass-lg: none;
+  color: var(--ink);
+}
+
+/* The other way round: on ReeF's black, the app's own tokens turn to paper. */
+.on-black {
+  --ink: #f6f5f1;
+  --ink-soft: rgba(246, 245, 241, 0.76);
+  --ink-faint: rgba(246, 245, 241, 0.6);
+  --on-ink: #15151a;
+  --surface: #26262c;
+  --surface-muted: rgba(255, 255, 255, 0.14);
+  --border: rgba(255, 255, 255, 0.14);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --field: #26262c;
   color: var(--ink);
 }
 

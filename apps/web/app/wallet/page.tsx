@@ -13,13 +13,14 @@ import { PasskeySignIn } from "@/components/passkey-sign-in";
 import { ReefMark } from "@/components/reef-mark";
 import { Sheet } from "@/components/sheet";
 import { Bone, RowsSkeleton } from "@/components/skeleton";
+import { useSuiPrices } from "@/components/sui-price";
 import { Badge } from "@/components/ui";
 import { WalletActivity } from "@/components/wallet-activity";
 import { WalletActionBody } from "@/components/wallet-action";
 import { WalletDoneContext, takeJustNow } from "@/components/wallet-done";
-import { useSuiDay } from "@/components/wallet-home";
 import { AddTile, CashoutTile, EarnTile, LinkTile, ShopTile, SwapTile } from "@/components/wallet-tiles";
 import { useCashoutInfo } from "@/lib/cashout";
+import { useHiddenAmounts } from "@/lib/hidden";
 import { useOnrampInfo } from "@/lib/onramp";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -28,7 +29,6 @@ import { walletConfig } from "@/lib/config";
 import { useUsdPrices, useWalletBalances, useWalletOwner } from "@/lib/wallet";
 import type { WalletPanel } from "@/lib/wallet-nav";
 
-const HIDE_KEY = "reef:wallet:hide-balance";
 const LAST_KEY = "reef:wallet:last-total";
 
 /** The actions short enough to happen in a sheet over the home. Cashing out is a longer road and keeps its page. */
@@ -114,16 +114,11 @@ export default function WalletPage() {
   // The signed-in account lives in the browser: render wallet state after mount.
   const [mounted, setMounted] = useState(false);
   const router = useRouter();
-  const [hidden, setHidden] = useState(false);
+  const { hidden, toggle: toggleHidden } = useHiddenAmounts();
   const theme = useTheme();
 
   useEffect(() => {
     setMounted(true);
-    try {
-      setHidden(localStorage.getItem(HIDE_KEY) === "1");
-    } catch {
-      /* private window: the balance just shows */
-    }
     // Old links opened an action with ?open=; each action is a page now.
     const params = new URLSearchParams(window.location.search);
     const wanted = params.get("open");
@@ -138,7 +133,7 @@ export default function WalletPage() {
   const prices = useUsdPrices();
   const cashoutInfo = useCashoutInfo(address);
   const onrampInfo = useOnrampInfo(address);
-  const suiDay = useSuiDay(Boolean(address));
+  const suiDay = useSuiPrices("1d", Boolean(address));
   // Hooks run on every render, so the count-up is asked before any early return.
   const total = balances.data && walletConfig ? wallet.walletValue(balances.data, prices.data).total : null;
   // What the balance read the last time this page showed it, so a change made elsewhere (a send, a swap)
@@ -227,16 +222,6 @@ export default function WalletPage() {
   const empty = balances.data !== undefined && balances.data.every((b) => b.total === 0n);
   const cashoutOn = cashoutInfo.data?.available ? cashoutInfo.data : null;
 
-  const toggleHidden = () => {
-    setHidden((h) => {
-      try {
-        localStorage.setItem(HIDE_KEY, h ? "0" : "1");
-      } catch {
-        /* not remembered, still works */
-      }
-      return !h;
-    });
-  };
   const shownTotal = value ? wallet.formatAmount(value.total, 6) : null;
   // Roll from what this wallet's balance last read here, or from zero the first time.
   const before = lastShown?.startsWith(`${address}:`) ? lastShown.slice(address!.length + 1) : null;
@@ -427,7 +412,7 @@ export default function WalletPage() {
                     const each = b.coin.symbol === "SUI" ? prices.data?.SUI : undefined;
                     const worth = b.coin.stable ? (b.total * 1_000_000n) / 10n ** BigInt(b.coin.decimals) : value?.priced[b.coin.symbol];
                     return (
-                      <Link key={b.coin.symbol} href={`/wallet/${b.coin.symbol.toLowerCase()}`} className="-mx-1 flex items-center gap-3.5 rounded-[24px] px-2 py-2.5 transition-colors hover:bg-surface-muted">
+                      <Link key={b.coin.symbol} href={`/wallet/${b.coin.symbol.toLowerCase()}${keep}`} className="-mx-1 flex items-center gap-3.5 rounded-[24px] px-2 py-2.5 transition-colors hover:bg-surface-muted">
                         <CoinIcon symbol={b.coin.symbol} size={52} />
                         <div className="min-w-0 flex-1">
                           <p className="text-[18px] font-black leading-tight tracking-[-0.02em]">{b.coin.name}</p>

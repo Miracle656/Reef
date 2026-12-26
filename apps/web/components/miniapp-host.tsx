@@ -11,15 +11,14 @@
  *    address, is listened to. An app that navigates somewhere else goes quiet.
  *  - The app learns nothing about the user until they agree to connect. That
  *    choice is remembered per app and per wallet, and can be undone here.
- *  - Nothing is ever signed without a tap on a ReeF button. A transaction is
- *    built and tried out on the network first, and the sheet shows what it
- *    would do to this wallet. Exactly those bytes are then signed.
+ *  - Nothing is ever signed without a tap on a ReeF button (miniapp-ask.tsx). A
+ *    transaction is built and tried out on the network first, and the pop-up
+ *    shows what it would do to this wallet. Exactly those bytes are then signed.
  *  - An app may pay the fee itself (a sponsored transaction). ReeF then signs
  *    the sponsor's exact transaction and hands the signature back; the app sends it.
  *  - One request at a time.
  */
-import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Transaction } from "@mysten/sui/transactions";
 import { fromBase64, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
@@ -30,8 +29,10 @@ import { MINIAPP_PROTOCOL, type MiniApp, type MiniAppNetwork } from "@/lib/minia
 import { usePasskeyWallet, walletPasskeyProvider } from "@/lib/passkey-wallet";
 import { useTheme } from "@/lib/theme";
 import { sendErrorMessage } from "@/lib/wallet";
-import { Sheet } from "./wallet-home";
-import { Button, Spinner } from "./ui";
+import { Ask, type Asked } from "./miniapp-ask";
+import { AppBar, BarChoice, BarLink } from "./miniapp-bar";
+import { Sheet } from "./sheet";
+import { Spinner } from "./ui";
 
 const HOST = { name: "ReeF", version: "1.0.0" };
 
@@ -71,17 +72,28 @@ const say = (e: unknown) =>
 const RequestError = apps.AppRequestError;
 type PreparedTx = apps.PreparedAppTx;
 
-type Pending =
-  | { kind: "connect"; id: number }
-  | { kind: "message"; id: number; bytes: Uint8Array; text: string | null }
-  | { kind: "transaction"; id: number; execute: boolean; prepared: PreparedTx | null; error: string | null }
-  | { kind: "link"; id: number; url: string };
-
 /** Build the app's transaction for this wallet and try it out on the network (the rules are `apps.prepareAppTransaction`). */
 const prepareTx = (json: string, chain: unknown, app: MiniApp, address: string, execute: boolean): Promise<PreparedTx> =>
   apps.prepareAppTransaction({ transaction: json, chain, networks: app.networks, address, execute, clientFor, explain: say });
 
-export function MiniAppHost({ app, onClose }: { app: MiniApp; onClose?: () => void }) {
+export function MiniAppHost({
+  app,
+  onClose,
+  minimized = false,
+  lead,
+  onName,
+  children,
+}: {
+  app: MiniApp;
+  /** what the app's own close() does; without it, back to the Apps page */
+  onClose?: () => void;
+  /** only the bar shows; the app keeps running */
+  minimized?: boolean;
+  /** what the bar has before the app's icon, on a tap on its name, and at its end */
+  lead?: ReactNode;
+  onName?: { label: string; run: () => void };
+  children?: ReactNode;
+}) {
   const router = useRouter();
   const qc = useQueryClient();
   const account = usePasskeyWallet();
@@ -89,7 +101,7 @@ export function MiniAppHost({ app, onClose }: { app: MiniApp; onClose?: () => vo
   const frame = useRef<HTMLIFrameElement>(null);
   const [shown, setShown] = useState(false);
   const [connected, setConnected] = useState(false);
-  const [pending, setPending] = useState<Pending | null>(null);
+  const [pending, setPending] = useState<Asked | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
@@ -130,7 +142,7 @@ export function MiniAppHost({ app, onClose }: { app: MiniApp; onClose?: () => vo
       const params = m.params ?? {};
       const s = state.current;
 
-      const ask = (next: Pending) => {
+      const ask = (next: Asked) => {
         if (s.pending) return refuse(id, "busy", "Another request is waiting for the user.");
         setError(null);
         setPending(next);
@@ -295,42 +307,35 @@ export function MiniAppHost({ app, onClose }: { app: MiniApp; onClose?: () => vo
   }
 
   const host = new URL(app.origin).host;
-  const tx = pending?.kind === "transaction" ? pending : null;
-  const real = tx?.prepared?.network === "mainnet";
+  const menu = (
+    <>
+      {connected ? <BarChoice onClick={disconnect}>Disconnect</BarChoice> : null}
+      <BarChoice
+        onClick={() => {
+          setShown(false);
+          setReloads((n) => n + 1);
+        }}
+      >
+        Reload
+      </BarChoice>
+      <BarLink href={`/apps/app?id=${encodeURIComponent(`web:${host}`)}`}>Reviews</BarLink>
+      <BarLink href={app.homeUrl} target="_blank" rel="noreferrer">
+        Open in browser
+      </BarLink>
+    </>
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-3 border-b border-[color:var(--glass-border)] px-4 py-2 text-xs text-ink-soft">
-        <span className="min-w-0 flex-1 truncate font-mono">{host}</span>
-        {connected ? (
-          <button type="button" onClick={disconnect} className="font-semibold text-ink hover:underline">
-            Disconnect
-          </button>
-        ) : (
-          <span>Not connected</span>
-        )}
-        <button
-          type="button"
-          onClick={() => {
-            setShown(false);
-            setReloads((n) => n + 1);
-          }}
-          className="font-semibold text-ink hover:underline"
-        >
-          Reload
-        </button>
-        <Link href={`/apps/app?id=${encodeURIComponent(`web:${host}`)}`} className="font-semibold text-ink hover:underline">
-          Reviews
-        </Link>
-        <a href={app.homeUrl} target="_blank" rel="noreferrer" className="font-semibold text-ink hover:underline">
-          Open in browser
-        </a>
-      </div>
+      <AppBar app={app} host={host} connected={connected} waiting={minimized && Boolean(pending)} lead={lead} onName={onName} menu={minimized ? undefined : menu}>
+        {children}
+      </AppBar>
 
-      <div className="relative min-h-0 flex-1">
+      {/* Kept while minimised, so the app doesn't start again when it is brought back. */}
+      <div className={minimized ? "hidden" : "relative min-h-0 flex-1"}>
         {!shown ? (
           <div className="absolute inset-0 grid place-items-center bg-background">
-            <Spinner />
+            <Spinner className="h-8 w-8" />
           </div>
         ) : null}
         <iframe
@@ -347,99 +352,9 @@ export function MiniAppHost({ app, onClose }: { app: MiniApp; onClose?: () => vo
         />
       </div>
 
-      <Sheet open={Boolean(pending)} onClose={dismiss} label={`${app.name} is asking`}>
-        {pending ? (
-          <div className="space-y-4 px-3 pb-2">
-            <div>
-              <p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-ink-faint">{host}</p>
-              <h2 className="mt-1 text-[22px] font-black leading-tight tracking-tight">
-                {pending.kind === "connect"
-                  ? `Connect to ${app.name}?`
-                  : pending.kind === "message"
-                    ? `${app.name} wants you to sign a message`
-                    : pending.kind === "link"
-                      ? "Open this link?"
-                      : `${app.name} wants you to approve a transaction`}
-              </h2>
-            </div>
-
-            {pending.kind === "connect" ? (
-              <p className="text-sm leading-relaxed text-ink-soft">
-                It will see your wallet address, and with it your balances and history, which are public on Sui. It can&apos;t move anything: every
-                transaction still needs your approval here.
-              </p>
-            ) : null}
-
-            {pending.kind === "message" ? (
-              <>
-                <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-surface-muted p-3 font-mono text-[13px]">
-                  {pending.text ?? `${pending.bytes.length} bytes that aren't text: ${toBase64(pending.bytes).slice(0, 120)}…`}
-                </pre>
-                <p className="text-sm leading-relaxed text-ink-soft">Signing a message moves no money. Sign only what you understand.</p>
-              </>
-            ) : null}
-
-            {pending.kind === "link" ? <p className="break-all rounded-2xl bg-surface-muted p-3 font-mono text-[13px]">{pending.url}</p> : null}
-
-            {tx ? (
-              tx.error ? (
-                <p className="rounded-2xl bg-surface-muted p-3 text-sm text-danger">{tx.error}</p>
-              ) : !tx.prepared ? (
-                <div className="flex items-center gap-3 rounded-2xl bg-surface-muted p-4 text-sm text-ink-soft">
-                  <Spinner /> Trying it out on the network…
-                </div>
-              ) : (
-                <>
-                  <div className="rounded-2xl bg-surface-muted p-3">
-                    <p className="px-1 pb-1 font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-faint">
-                      {real ? "What changes in your wallet · real money" : "What changes in your wallet · Sui testnet, test money"}
-                    </p>
-                    {tx.prepared.changes.length ? (
-                      tx.prepared.changes.map((c) => (
-                        <div key={c.label} className="flex items-baseline justify-between gap-3 px-1 py-1.5">
-                          <span className="min-w-0 truncate text-sm font-semibold">{c.label}</span>
-                          <span className={`shrink-0 font-mono text-[15px] font-bold ${c.out ? "text-danger" : "text-[#16c784]"}`}>{c.amount}</span>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="px-1 py-1.5 text-sm text-ink-soft">No coins leave or arrive.</p>
-                    )}
-                    <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-[color:var(--glass-border)] px-1 pt-2 text-sm text-ink-soft">
-                      <span>Network fee</span>
-                      <span className="font-mono">{tx.prepared.sponsored ? `Paid by ${app.name}` : tx.prepared.fee ? `${tx.prepared.fee} SUI` : "None"}</span>
-                    </div>
-                  </div>
-                  <details className="rounded-2xl bg-surface-muted p-3 text-sm">
-                    <summary className="cursor-pointer font-semibold">What it runs ({tx.prepared.steps.length})</summary>
-                    <ul className="mt-2 space-y-1 font-mono text-xs text-ink-soft">
-                      {tx.prepared.steps.map((s, i) => (
-                        <li key={i} className="break-all">
-                          {s}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                  <p className="text-sm leading-relaxed text-ink-soft">
-                    {app.name} wrote this transaction, not ReeF. The list above covers coins only: a transaction can also move other things you own
-                    (collectibles, positions). Approve only if you trust this app.
-                  </p>
-                </>
-              )
-            ) : null}
-
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <Button variant="outline" size="lg" disabled={busy} onClick={dismiss}>
-                {tx?.error || (error && failures.current.has(pending.id)) ? "Close" : pending.kind === "link" ? "Cancel" : "Reject"}
-              </Button>
-              <Button size="lg" disabled={busy || Boolean(tx && (!tx.prepared || tx.error)) || failures.current.has(pending.id)} onClick={approve}>
-                {busy ? <Spinner className="border-on-ink" /> : null}
-                {pending.kind === "connect" ? "Connect" : pending.kind === "link" ? "Open" : pending.kind === "message" ? "Sign" : "Approve"}
-              </Button>
-            </div>
-          </div>
-        ) : null}
+      {/* Tucked away, an app doesn't put its question over what the person is doing now: its bar says it has one. */}
+      <Sheet open={Boolean(pending) && !minimized} onClose={dismiss} label={`${app.name} is asking`} wide>
+        {pending ? <Ask app={app} host={host} asked={pending} busy={busy} error={error} failed={failures.current.has(pending.id)} onNo={dismiss} onYes={approve} /> : null}
       </Sheet>
     </div>
   );

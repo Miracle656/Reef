@@ -3,219 +3,233 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
 import { wallet } from "@umbra/core";
-import { AppShell } from "@/components/app-shell";
 import { CoinIcon } from "@/components/coin-icon";
-import { ChartSkeleton, PageSkeleton } from "@/components/skeleton";
+import { Big, BigBalance, Choice, Fact, GLYPH, Glyph, Job, JobPage, JobSkeleton, Pill } from "@/components/job";
+import { Bone, ChartSkeleton } from "@/components/skeleton";
+import { FlatLine, PriceChart, useSuiPrices, type Range } from "@/components/sui-price";
+import { WalletActivity } from "@/components/wallet-activity";
 import { walletConfig } from "@/lib/config";
+import { useHiddenAmounts } from "@/lib/hidden";
+import { TONE } from "@/lib/tones";
 import { useUsdPrices, useWalletBalances, useWalletOwner } from "@/lib/wallet";
 import type { WalletPanel } from "@/lib/wallet-nav";
+import { moment } from "@/lib/when";
 
-const RANGES = ["1h", "1d", "1w", "1m"] as const;
-type Range = (typeof RANGES)[number];
-const RANGE_WORDS: Record<Range, string> = { "1h": "in the last hour", "1d": "today", "1w": "this week", "1m": "this month" };
+const RANGES: readonly { value: Range; show: string; words: string }[] = [
+  { value: "1h", show: "Hour", words: "in the last hour" },
+  { value: "1d", show: "Day", words: "in the last day" },
+  { value: "1w", show: "Week", words: "in the last week" },
+  { value: "1m", show: "Month", words: "in the last month" },
+];
 
-function useChart(range: Range, on: boolean) {
-  return useQuery({
-    queryKey: ["sui-chart", range],
-    enabled: on,
-    staleTime: 60_000,
-    queryFn: async (): Promise<[number, number][]> => {
-      const res = await fetch(`/api/chart?range=${range}`);
-      if (!res.ok) throw new Error("The chart can't be loaded right now.");
-      return ((await res.json()) as { points: [number, number][] }).points;
-    },
-  });
-}
-
-const dollars = (n: number) => `$${n.toFixed(n < 10 ? 3 : 2)}`;
-
-/** A price line with a soft fill under it, and its high and low marked. */
-function Chart({ points }: { points: [number, number][] }) {
-  const W = 320;
-  const H = 150;
-  const prices = points.map((p) => p[1]);
-  const lo = Math.min(...prices);
-  const hi = Math.max(...prices);
-  const span = hi - lo || 1;
-  const x = (i: number) => (i / (points.length - 1)) * W;
-  const y = (v: number) => 8 + (1 - (v - lo) / span) * (H - 16);
-  const line = points.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)} ${y(p[1]).toFixed(1)}`).join(" ");
-  const hiAt = prices.indexOf(hi);
-  const loAt = prices.indexOf(lo);
-  // keep the labels inside the picture
-  const left = (i: number) => `${Math.min(Math.max((i / (points.length - 1)) * 100, 8), 92)}%`;
-  return (
-    <div className="relative pb-6 pt-6">
-      <span className="absolute top-0 -translate-x-1/2 font-mono text-xs text-ink-faint" style={{ left: left(hiAt) }}>
-        {dollars(hi)}
-      </span>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-[170px] w-full text-accent" role="img" aria-label={`Price between ${dollars(lo)} and ${dollars(hi)}`}>
-        <defs>
-          <linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="currentColor" stopOpacity="0.28" />
-            <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path d={`${line} L${W} ${H} L0 ${H} Z`} fill="url(#chart-fill)" />
-        <path d={line} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      </svg>
-      <span className="absolute bottom-0 -translate-x-1/2 font-mono text-xs text-ink-faint" style={{ left: left(loAt) }}>
-        {dollars(lo)}
-      </span>
-    </div>
-  );
-}
-
-const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
-const ACTION_ICON: Record<WalletPanel, string> = {
-  send: "M21 3 10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5 21 3z",
-  receive: "M12 5v14M6 13l6 6 6-6",
-  swap: "M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7",
-  cashout: "M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18",
+/** A price in dollars, always to the same number of places, so it holds still while a finger moves along the chart. */
+const money = (n: number) => {
+  const places = n < 10 ? 4 : 2;
+  return `$${n.toLocaleString("en-US", { minimumFractionDigits: places, maximumFractionDigits: places })}`;
 };
 
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+/** Drawn to the edges of the colour it is on, bottom included. */
+const TO_EDGES = "-mx-4 -mb-5 md:-mx-7 md:-mb-7";
+
+/** What one SUI is worth, how that has moved, and what it was at any moment you point at. */
+function SuiPrice({ price, loading }: { price: bigint | undefined; loading: boolean }) {
+  const [range, setRange] = useState<Range>("1d");
+  const [at, setAt] = useState<number | null>(null);
+  const chart = useSuiPrices(range);
+  const points = chart.data && chart.data.length > 1 ? chart.data : null;
+  // The line for the last choice, still up while the next one loads: nothing is said about it.
+  const old = chart.isPlaceholderData;
+  const words = RANGES.find((r) => r.value === range)!.words;
+  const first = points?.[0]?.[1];
+  const last = points?.[points.length - 1]?.[1];
+  const moved = first && last && !old ? ((last - first) / first) * 100 : null;
+  const seen = at !== null && !old ? points?.[at] : undefined;
+  const now = seen?.[1] ?? (price !== undefined ? Number(price) / 1e6 : last);
+  const place = `mt-2 h-[186px] @3xl:mt-3 @3xl:h-[min(42dvh,380px)] ${TO_EDGES}`;
+
   return (
-    <div className="flex items-start justify-between gap-4 py-3">
-      <span className="shrink-0 text-sm text-ink-soft">{label}</span>
-      <span className="min-w-0 text-right text-sm font-semibold">{children}</span>
-    </div>
+    <>
+      <p className="text-[17px] font-bold">1 SUI is worth</p>
+      {now !== undefined ? (
+        <Big text={money(now)} steady max={170} className="mt-1" />
+      ) : loading || chart.isLoading ? (
+        <Bone className="mt-3 h-[88px] w-[72%] rounded-[28px] md:h-[136px]" />
+      ) : (
+        <p className="mt-2 text-[34px] font-black leading-none tracking-[-0.03em] md:text-[48px]">Its price isn&apos;t available right now.</p>
+      )}
+      <p className="mt-2.5 flex min-h-8 items-center gap-2.5 text-[17px] font-bold">
+        {seen ? (
+          moment(seen[0])
+        ) : moved === null ? null : (
+          <>
+            {Math.abs(moved) < 0.005 ? null : (
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ink text-on-ink">
+                <Glyph d={moved > 0 ? GLYPH.up : GLYPH.down} className="h-4 w-4" width={3} />
+              </span>
+            )}
+            {Math.abs(moved) < 0.005 ? "No change" : `${moved > 0 ? "Up" : "Down"} ${Math.abs(moved).toFixed(2)}%`} {words}
+          </>
+        )}
+      </p>
+      <Choice
+        label="How far back the chart goes"
+        options={RANGES}
+        value={range}
+        onChange={(r) => {
+          setAt(null);
+          setRange(r);
+        }}
+        even
+        className="mt-4"
+      />
+      {points ? (
+        <PriceChart
+          points={points}
+          at={old ? null : at}
+          onAt={setAt}
+          money={money}
+          label={`SUI's price ${words}`}
+          say={(i) => `${money(points[i]![1])} ${moment(points[i]![0])}`}
+          className={`${place} transition-opacity ${old ? "pointer-events-none opacity-40" : ""}`}
+        />
+      ) : chart.isLoading ? (
+        <ChartSkeleton className={place} />
+      ) : (
+        <div className="grid h-[180px] place-items-center text-center">
+          <div>
+            <p className="text-[17px] font-bold">The chart can&apos;t be loaded right now.</p>
+            <Pill onClick={() => void chart.refetch()} className="mt-3 px-5">
+              Try again
+            </Pill>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
-/** One coin: what it is worth, how its price has moved, what you hold and what you can do with it. */
+const ACTION: Record<WalletPanel, { name: string; glyph: string }> = {
+  send: { name: "Send", glyph: GLYPH.send },
+  receive: { name: "Receive", glyph: GLYPH.down },
+  swap: { name: "Swap", glyph: GLYPH.swap },
+  cashout: { name: "Cash out", glyph: GLYPH.bank },
+};
+
+/** One coin: what you hold of it, what it is worth, and what you can do with it, each in that job's colour. */
+function Coin({ coin, config, address, hidden, keep }: { coin: wallet.WalletCoin; config: wallet.WalletConfig; address: string; hidden: boolean; keep: string }) {
+  const balances = useWalletBalances(address);
+  const prices = useUsdPrices();
+  const isSui = coin.symbol === "SUI";
+  const held = balances.data?.find((b) => b.coin.symbol === coin.symbol)?.total;
+  const price = coin.stable ? 1_000_000n : isSui ? prices.data?.SUI : undefined;
+  const worth = held !== undefined && price !== undefined ? wallet.formatAmount((held * price) / 10n ** BigInt(coin.decimals), 6) : undefined;
+  const amount = held === undefined ? "" : hidden ? "••••" : wallet.formatAmount(held, coin.decimals, coin.stable ? 2 : 4);
+
+  const holding = (max: number) => (
+    <section>
+      <h2 className="text-[17px] font-bold">{config.network === "testnet" ? "Test money you have" : "You have"}</h2>
+      {held === undefined ? (
+        balances.isError ? (
+          <>
+            <p className="mt-2 text-[30px] font-black leading-none tracking-[-0.03em]">Couldn&apos;t load your balance.</p>
+            <Pill onClick={() => void balances.refetch()} className="mt-4 px-5">
+              Try again
+            </Pill>
+          </>
+        ) : (
+          <Bone className="mt-3 h-[84px] w-[60%] rounded-[28px]" />
+        )
+      ) : worth !== undefined ? (
+        <>
+          <BigBalance text={worth} from={worth} hidden={hidden} max={max} />
+          <p className="mt-2 text-[17px] font-bold">
+            {amount} {coin.symbol}
+          </p>
+        </>
+      ) : (
+        <Big text={amount} small={` ${coin.symbol}`} max={max} className="mt-1" />
+      )}
+    </section>
+  );
+
+  const actions: WalletPanel[] = ["send", "receive", ...(isSui && config.network === wallet.SWAP_NETWORK ? (["swap"] as const) : []), ...(coin.stable ? (["cashout"] as const) : [])];
+  /** Sending and cashing out start on this coin. */
+  const href = (a: WalletPanel) => {
+    const q = new URLSearchParams(keep);
+    if (a === "send" || a === "cashout") q.set("coin", coin.symbol);
+    return `/wallet/${a}${q.size ? `?${q}` : ""}`;
+  };
+
+  return (
+    <Job
+      tone="home"
+      title={coin.name}
+      right={
+        <span className="flex items-center gap-2.5 text-[18px] font-black tracking-[-0.02em]">
+          {coin.symbol}
+          <CoinIcon symbol={coin.symbol} size={44} />
+        </span>
+      }
+      top={
+        isSui ? (
+          <SuiPrice price={price} loading={prices.isLoading} />
+        ) : (
+          <>
+            {holding(200)}
+            {coin.stable ? (
+              <div className={`relative mt-2 ${TO_EDGES}`}>
+                <FlatLine className="h-[102px] md:h-[112px]" />
+                <p className="absolute inset-x-4 bottom-5 text-[17px] font-bold md:inset-x-7 md:bottom-6">Holds at one US dollar</p>
+              </div>
+            ) : null}
+          </>
+        )
+      }
+    >
+      {isSui ? <div className="mb-5 @3xl:mb-7">{holding(96)}</div> : null}
+      <div className="grid auto-cols-fr grid-flow-col gap-2.5">
+        {actions.map((a) => (
+          <Link key={a} href={href(a)} className="on-tint flex min-h-[118px] min-w-0 flex-col justify-between rounded-[26px] p-3.5 transition-transform active:scale-[0.97] min-[380px]:p-4" style={{ background: TONE[a] }}>
+            <Glyph d={ACTION[a].glyph} className="h-8 w-8" />
+            <span className="text-[19px] font-black leading-[0.95] tracking-[-0.03em] @3xl:text-[22px]">{ACTION[a].name}</span>
+          </Link>
+        ))}
+      </div>
+      <dl className="mt-5">
+        <Fact label="Network">{config.network === "mainnet" ? "Sui" : "Sui testnet"}</Fact>
+        <Fact label="Fee to send">{coin.gasless ? "None" : "A fraction of a cent, paid in SUI"}</Fact>
+        <Fact label="Cash out to naira">{coin.stable ? "Yes" : "Swap to USDC first"}</Fact>
+        {isSui ? <Fact label="Price from">DeepBook, Sui&apos;s own exchange</Fact> : null}
+      </dl>
+      <div className="-mx-1 mt-6 empty:hidden">
+        <WalletActivity address={address} config={config} hidden={hidden} preview={4} only={coin.symbol} />
+      </div>
+    </Job>
+  );
+}
+
+/** /wallet/<coin>: one coin on a page of its own. */
 export default function CoinPage() {
   const params = useParams<{ symbol: string }>();
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  const [range, setRange] = useState<Range>("1d");
-
-  const { address } = useWalletOwner();
-  const balances = useWalletBalances(address);
-  const prices = useUsdPrices();
+  const { hidden } = useHiddenAmounts();
+  const { address, viewOnly } = useWalletOwner();
   const coin = walletConfig?.coins.find((c) => c.symbol.toLowerCase() === String(params.symbol ?? "").toLowerCase());
-  const chart = useChart(range, Boolean(coin) && coin?.symbol === "SUI");
 
   // No such coin, or nobody signed in: the wallet home deals with both.
   useEffect(() => {
     if (mounted && (!walletConfig || !coin || !address)) router.replace("/wallet");
   }, [mounted, coin, address, router]);
 
-  if (!mounted || !walletConfig || !coin || !address) {
-    return (
-      <AppShell bare>
-        <PageSkeleton />
-      </AppShell>
-    );
-  }
-
-  const held = balances.data?.find((b) => b.coin.symbol === coin.symbol)?.total;
-  const isSui = coin.symbol === "SUI";
-  const price = coin.stable ? 1_000_000n : isSui ? prices.data?.SUI : undefined;
-  const worth = held !== undefined && price !== undefined ? (held * price) / 10n ** BigInt(coin.decimals) : undefined;
-  const points = chart.data;
-  const first = points?.[0]?.[1];
-  const last = points?.[points.length - 1]?.[1];
-  const change = first && last ? ((last - first) / first) * 100 : null;
-
-  const actions: WalletPanel[] = ["send", "receive", ...(isSui && walletConfig.network === wallet.SWAP_NETWORK ? (["swap"] as const) : []), ...(coin.stable ? (["cashout"] as const) : [])];
-  const LABEL: Record<WalletPanel, string> = { send: "Send", receive: "Receive", swap: "Swap", cashout: "Cash out" };
+  // Keep the development preview's `?as=` when moving between wallet pages.
+  const keep = mounted && viewOnly ? window.location.search : "";
 
   return (
-    <AppShell bare>
-      <div className="mx-auto max-w-xl space-y-4 pb-4">
-        <div className="relative flex h-11 items-center justify-center">
-          <Link href="/wallet" aria-label="Back to wallet" className="absolute left-0 grid h-11 w-11 place-items-center rounded-full border border-[color:var(--glass-border)] bg-surface text-ink">
-            <svg className="h-5 w-5" viewBox="0 0 24 24" {...stroke}>
-              <path d="M19 12H5M11 18l-6-6 6-6" />
-            </svg>
-          </Link>
-          <h1 className="text-[17px] font-bold">{coin.name}</h1>
-        </div>
-
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-[40px] font-black leading-none tracking-tight">
-              {price !== undefined ? `$${wallet.formatAmount(price, 6, isSui ? 4 : 2)}` : <span className="text-ink-faint">$—</span>}
-            </p>
-            <p className={`mt-2 text-sm font-semibold ${change === null ? "text-ink-faint" : change >= 0 ? "text-[#16c784]" : "text-danger"}`}>
-              {coin.stable ? "Holds at one US dollar" : change === null ? " " : `${change >= 0 ? "+" : ""}${change.toFixed(2)}% ${RANGE_WORDS[range]}`}
-            </p>
-          </div>
-          <div className="flex items-center gap-2.5">
-            <span className="text-[17px] font-black">{coin.symbol}</span>
-            <CoinIcon symbol={coin.symbol} size={48} />
-          </div>
-        </div>
-
-        {isSui ? (
-          <>
-            {chart.isLoading ? (
-              <ChartSkeleton />
-            ) : points && points.length > 1 ? (
-              <Chart points={points} />
-            ) : (
-              <div className="grid h-[218px] place-items-center px-6 text-center text-sm text-ink-soft">
-                <span>
-                  The chart can&apos;t be loaded right now.{" "}
-                  <button type="button" className="font-semibold underline" onClick={() => chart.refetch()}>
-                    Try again
-                  </button>
-                </span>
-              </div>
-            )}
-            <div className="grid grid-cols-4 gap-2">
-              {RANGES.map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  aria-pressed={range === r}
-                  onClick={() => setRange(r)}
-                  className={`h-10 rounded-full text-sm font-bold uppercase transition-colors ${
-                    range === r ? "bg-accent text-on-accent" : "bg-[color:color-mix(in_srgb,var(--accent)_14%,transparent)] text-accent"
-                  }`}
-                >
-                  {r}
-                </button>
-              ))}
-            </div>
-          </>
-        ) : null}
-
-        <div className={`grid gap-2 ${actions.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
-          {actions.map((a) => (
-            <Link
-              key={a}
-              href={`/wallet/${a}`}
-              className="wtile lift flex flex-col items-center gap-2 rounded-[22px] border border-[color:var(--glass-border)] bg-surface px-2 py-4 text-sm font-bold"
-            >
-              <svg className="h-5 w-5 text-accent" viewBox="0 0 24 24" {...stroke}>
-                <path d={ACTION_ICON[a]} />
-              </svg>
-              {LABEL[a]}
-            </Link>
-          ))}
-        </div>
-
-        <div>
-          <p className="text-sm text-ink-soft">Your balance</p>
-          <p className="mt-1 text-[28px] font-black leading-tight tracking-tight">{worth !== undefined ? `$${wallet.formatAmount(worth, 6)}` : "$—"}</p>
-          <p className="font-mono text-sm text-ink-faint">
-            {held !== undefined ? wallet.formatAmount(held, coin.decimals, coin.stable ? 2 : 4) : "—"} {coin.symbol}
-          </p>
-        </div>
-
-        <div className="wtile divide-y divide-[color:var(--glass-border)] rounded-[26px] border border-[color:var(--glass-border)] bg-surface px-5 py-1">
-          <Fact label="Name">{coin.name}</Fact>
-          <Fact label="Network">{walletConfig.network === "mainnet" ? "Sui" : "Sui testnet"}</Fact>
-          <Fact label="Fee to send">{coin.gasless ? "None" : "A fraction of a cent, paid in SUI"}</Fact>
-          <Fact label="Cash out to naira">{coin.stable ? "Yes" : "Swap to USDC first"}</Fact>
-          {isSui ? <Fact label="Price from">DeepBook, Sui&apos;s own exchange</Fact> : null}
-        </div>
-      </div>
-    </AppShell>
+    <JobPage href={`/wallet${keep}`}>
+      {!mounted || !walletConfig || !coin || !address ? <JobSkeleton tone="home" title={coin?.name ?? "Coin"} /> : <Coin coin={coin} config={walletConfig} address={address} hidden={hidden} keep={keep} />}
+    </JobPage>
   );
 }
