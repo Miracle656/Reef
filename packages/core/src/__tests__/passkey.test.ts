@@ -4,6 +4,7 @@ import { PasskeyPublicKey } from "@mysten/sui/keypairs/passkey";
 import { fromBase64 } from "@mysten/sui/utils";
 import { verifyPersonalMessageSignature, verifyTransactionSignature } from "@mysten/sui/verify";
 import * as passkey from "../passkey/index";
+import { SignedWalletLinkSchema, canonicalWalletLinkBytes } from "../schemas/index";
 import { SoftAuthenticator, cancelled } from "./helpers/soft-authenticator";
 
 const { PasskeyError } = passkey;
@@ -276,6 +277,54 @@ describe("networkVerifiesSignature", () => {
     expect(node.calls[0]).toMatchObject({ name: "TransactionData", address: "0x1" });
     expect([...node.calls[0]!.value!]).toEqual([9, 8, 7]);
     expect([...node.calls[0]!.signature!]).toEqual([0, 1, 2]);
+  });
+});
+
+describe("linking a passkey wallet to an account", () => {
+  const owner = `0x${"ab".repeat(32)}`;
+
+  it("signs the link so the indexer's own check accepts it, with one prompt", async () => {
+    const device = new SoftAuthenticator();
+    const wallet = await passkey.createPasskey(device);
+    const link = await passkey.signWalletLink(wallet, device, owner, () => 1700000000000);
+    expect(device.asked).toHaveLength(1);
+    expect(link.message).toEqual({ owner, linked: wallet.address, timestamp: 1700000000000 });
+    expect(SignedWalletLinkSchema.safeParse(link).success).toBe(true);
+    // the same verification the indexer runs in `verifyWalletLink`
+    const signer = await verifyPersonalMessageSignature(canonicalWalletLinkBytes(link.message), link.signature);
+    expect(signer.toSuiAddress()).toBe(wallet.address);
+  });
+
+  it("does not verify as a link for a different owner or wallet", async () => {
+    const device = new SoftAuthenticator();
+    const wallet = await passkey.createPasskey(device);
+    const link = await passkey.signWalletLink(wallet, device, owner);
+    const forOtherOwner = canonicalWalletLinkBytes({ ...link.message, owner: `0x${"cd".repeat(32)}` });
+    const signer = await verifyPersonalMessageSignature(forOtherOwner, link.signature).then(
+      (key) => key.toSuiAddress(),
+      () => null,
+    );
+    expect(signer).not.toBe(wallet.address);
+  });
+
+  it("won't link a wallet to itself, and asks for no passkey to say so", async () => {
+    const device = new SoftAuthenticator();
+    const wallet = await passkey.createPasskey(device);
+    await fails(passkey.signWalletLink(wallet, device, wallet.address), "failed");
+    expect(device.asked).toHaveLength(0);
+  });
+
+  it("reports another passkey answering, and a closed prompt, so nothing is linked", async () => {
+    const device = new SoftAuthenticator();
+    const mine = await passkey.createPasskey(device);
+    await passkey.createPasskey(device);
+    device.ignoreRequestedPasskey = true;
+    device.pick = 1;
+    await fails(passkey.signWalletLink(mine, device, owner), "different-passkey");
+    device.ignoreRequestedPasskey = false;
+    device.failNext = cancelled();
+    const e = await passkey.signWalletLink(mine, device, owner).catch((err: unknown) => err);
+    expect(passkey.describePasskeyError(e, "confirm").code).toBe("cancelled");
   });
 });
 

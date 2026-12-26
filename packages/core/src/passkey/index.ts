@@ -16,6 +16,7 @@ import { bcs } from "@mysten/sui/bcs";
 import type { SuiGrpcClient } from "@mysten/sui/grpc";
 import { PasskeyKeypair, PasskeyPublicKey, findCommonPublicKey, type PasskeyProvider } from "@mysten/sui/keypairs/passkey";
 import { fromBase64, toBase64 } from "@mysten/sui/utils";
+import { canonicalWalletLinkBytes, type SignedWalletLink } from "../schemas/index";
 
 export type { PasskeyProvider };
 export { isP256Spki, publicKeyFromAttestation, publicKeyFromAuthenticatorData } from "./attestation";
@@ -259,6 +260,25 @@ export function findPasskey(provider: PasskeyProvider, challenge: () => Uint8Arr
       return passkeyWalletFrom(key.toRawBytes(), id);
     },
   };
+}
+
+// ---- linking a passkey wallet to an account ---------------------------------------------
+
+/**
+ * Bind this passkey wallet to `owner` (the account's own address, e.g. its zkLogin
+ * address) with one prompt. The result is what the indexer's `linkWallet` takes:
+ * a message naming both addresses and a personal-message signature by the passkey
+ * over {@link canonicalWalletLinkBytes}. It is the phone's way to link a wallet,
+ * since the browser's wallet-connect does not exist in a native app.
+ *
+ * A wallet can't be linked to itself, and the signature is checked against the
+ * wallet's key before it is handed back (see {@link signMessageWithPasskey}).
+ */
+export async function signWalletLink(wallet: PasskeyWallet, provider: PasskeyProvider, owner: string, now: () => number = Date.now): Promise<SignedWalletLink> {
+  if (wallet.address === owner) throw new PasskeyError("failed", "That is the wallet you are already signed in with, so there is nothing to link.");
+  const message = { owner, linked: wallet.address, timestamp: now() };
+  const signature = await signMessageWithPasskey(wallet, provider, canonicalWalletLinkBytes(message));
+  return { message, signature };
 }
 
 // ---- errors, in words ---------------------------------------------------------------
