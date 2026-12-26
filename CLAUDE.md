@@ -377,7 +377,7 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
   - **Order ids are chosen by the client** and kept in our table, so a retry returns the same order (Linq's onramp is not idempotent, so a create is never resent). 3 orders per 10 minutes, 10 a day; $1 to $500 by default (Linq's cap is $1000); 3 NIN checks an hour per wallet.
   - **Status is polled** (Linq's one webhook URL for this key belongs to another project). Forward only; `delivered` is final; unpaid 15 minutes past its deadline reads `expired`.
   - **Errors are told by name, not `instanceof`:** Next bundles each route separately, so the same error class can exist twice in one server (found in rehearsal: a refused NIN came back as a 502).
-  - **Off by default.** Nothing happens and no table is made until `ONRAMP_MODE=live|mock` is set. `mock` is a rehearsal with made-up bank details; on mainnet it needs `ONRAMP_ALLOWED_OWNERS`. `ONRAMP_ADOPT_EXISTING=1` lets a wallet take over a Linq customer its email already belongs to (the key is shared with another project); off by default, since it ties a wallet to an identity it did not prove.
+  - **Off by default.** Nothing happens and no table is made until `ONRAMP_MODE=live|mock` is set. `mock` is a rehearsal with made-up bank details; on mainnet it needs `ONRAMP_ALLOWED_OWNERS`. `ONRAMP_ADOPT_EXISTING=1` lets a wallet take over a Linq customer its email already belongs to (the key is shared with another project); off by default, since it ties a wallet to an identity it did not prove. `ONRAMP_ADOPT_OWNERS` allows the same for named wallets only.
 
 ## TODO
 

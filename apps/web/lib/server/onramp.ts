@@ -15,6 +15,7 @@
  *   ONRAMP_ALLOWED_OWNERS      optional: only these wallets may use it (comma-separated full addresses).
  *                              Required for a rehearsal on mainnet, whose bank details are made up.
  *   ONRAMP_MIN_USD / ONRAMP_MAX_USD   per-order limits (default 1 / 500; Linq's own cap is 1000)
+ *   ONRAMP_ADOPT_OWNERS        the same, for these wallets only (comma-separated full addresses)
  *   ONRAMP_ADOPT_EXISTING=1    let a wallet take over a customer its email already belongs to (see the service)
  */
 import { neon } from "@neondatabase/serverless";
@@ -68,6 +69,14 @@ async function build(): Promise<OnrampRuntime> {
       }
     }
   }
+  let adoptOwners: Set<string> | undefined;
+  for (const raw of (process.env.ONRAMP_ADOPT_OWNERS ?? "").split(",").filter((s) => s.trim())) {
+    try {
+      (adoptOwners ??= new Set()).add(wallet.parseRecipient(raw));
+    } catch {
+      return { ok: false, reason: "ONRAMP_ADOPT_OWNERS has an entry that isn't a full Sui address." };
+    }
+  }
   // A rehearsal shows bank details that don't exist. On mainnet nobody but named wallets may ever see them.
   if (mock && network === "mainnet" && !allowedOwners) return { ok: false, reason: "A rehearsal on mainnet needs ONRAMP_ALLOWED_OWNERS." };
 
@@ -95,7 +104,7 @@ async function build(): Promise<OnrampRuntime> {
   const service = createOnrampService({
     store,
     linq,
-    config: { network, minCents, maxCents, allowedOwners, adoptExistingCustomer: process.env.ONRAMP_ADOPT_EXISTING?.trim() === "1" },
+    config: { network, minCents, maxCents, allowedOwners, adoptOwners, adoptExistingCustomer: process.env.ONRAMP_ADOPT_EXISTING?.trim() === "1" },
     log: (message) => console.log(message),
     verifyOwner: async (owner, bytes, signature) => {
       const publicKey = await verifyPersonalMessageSignature(bytes, signature, { client, address: owner });

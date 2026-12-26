@@ -162,6 +162,10 @@ describe("add money: details and the identity check", () => {
     expect(await code(off.send(OWNER, off.details))).toBe("email_taken");
     expect(await off.store.getCustomer(OWNER)).toBeNull();
 
+    const listed = setup({ linq: taken, config: { adoptOwners: new Set([OWNER]) } });
+    expect(await listed.send(OWNER, listed.details)).toMatchObject({ customer: "verified" });
+    expect(await code(listed.send(OTHER, listed.details))).toBe("email_taken");
+
     const on = setup({ linq: taken, config: { adoptExistingCustomer: true } });
     expect(await on.send(OWNER, on.details)).toMatchObject({ customer: "verified" });
     expect((await on.store.getCustomer(OWNER))?.customerRef).toBe("someone-else");

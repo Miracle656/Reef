@@ -66,6 +66,8 @@ export interface OnrampServiceConfig {
    * identity. On, it lets one person use the same identity from two wallets.
    */
   adoptExistingCustomer?: boolean;
+  /** Wallets that may take over the customer their email already belongs to, when `adoptExistingCustomer` is off. Set by the operator, for people who passed the check through another product on the same key. */
+  adoptOwners?: ReadonlySet<string>;
   /** If set, only these wallets (full lower-case addresses) may use this. */
   allowedOwners?: ReadonlySet<string>;
 }
@@ -216,7 +218,7 @@ export function createOnrampService(deps: OnrampServiceDeps): OnrampService {
       const existing = asLinq(e)?.existingCustomerRef;
       if (existing && existing === customerRef) return { action: "profile", customer: stateOf(await saveCustomer(m.owner, had, customerRef, false)) };
       if (existing || asLinq(e)?.code === "email_already_in_use") {
-        if (existing && config.adoptExistingCustomer) {
+        if (existing && (config.adoptExistingCustomer || config.adoptOwners?.has(m.owner))) {
           const s = await linq.customerStatus(existing).catch(() => null);
           log(`[onramp] ${m.owner} adopted an existing customer`);
           return { action: "profile", customer: stateOf(await saveCustomer(m.owner, had, existing, s?.verified ?? false)) };
