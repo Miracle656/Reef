@@ -1,9 +1,11 @@
+import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Transaction } from "@mysten/sui/transactions";
 import { fromBase58, fromBase64, toBase58, toHex } from "@mysten/sui/utils";
 import { activity, claimLink, passkey, wallet } from "../index";
+import { createMemoryShortLinkStore, createSqlShortLinkStore, type ShortLinkStore } from "../server";
 import history from "./fixtures/claim-link-devnet.json";
 import { SoftAuthenticator } from "./helpers/soft-authenticator";
 
@@ -563,5 +565,76 @@ describe("claim links: finding your own again", () => {
     expect(bodies.map((b) => Object.keys(b.variables).length - 1).sort()).toEqual([2, 7, 7, 7]);
     for (const b of bodies) expect((b.query.match(/transactions\(|multiGetBalances\(/g) ?? []).length).toBeLessThanOrEqual(21);
     expect(await claimLink.readLinkStories({ network: "mainnet", coins }, [], { fetch: fake })).toEqual(new Map());
+  });
+});
+
+describe("the short form", () => {
+  const words = { from: "Ada", note: "Lunch 🍲 on me" };
+  const long = () => make(words);
+
+  it("has a code that never changes", async () => {
+    // Worked out apart from this code (SHA-256 and base58 in Python): links already sent carry codes like it.
+    const id = claimLink.encodeLinkId({ linkKey: Uint8Array.from({ length: 32 }, (_, i) => i), senderKey: Uint8Array.from({ length: 33 }, (_, i) => i + 2) });
+    expect(id).toBe("2iiHJfzzcXM9WVKUmQKWoT3uEzKbx7ZGzGhNbBBjdFMkrRyrbwxVbJgjUifnPXUuVmXgv6ShFprWSKcDyw6rBX13zPK");
+    expect(await claimLink.shortCode(id)).toBe("X2o6J44Z39o");
+    const code = await claimLink.shortCode(idOf(make()));
+    expect(claimLink.isShortCode(code)).toBe(true);
+    expect(await claimLink.shortCode(idOf(make(undefined, PLAIN, OTHER_SECRET)))).not.toBe(code);
+    expect(claimLink.isShortCode(idOf(make()))).toBe(false);
+    await expect(claimLink.shortCode("nonsense")).rejects.toThrow(claimLink.ClaimLinkError);
+  });
+
+  it("is short, and carries the secret and nothing else", async () => {
+    const id = idOf(long());
+    const url = claimLink.shortUrl("https://intodreef.xyz/", await claimLink.shortCode(id), SECRET);
+    expect(url.length).toBeLessThanOrEqual(60);
+    const halves = claimLink.linkFromText(url)!;
+    expect(claimLink.isShortCode(halves.id)).toBe(true);
+    expect(claimLink.openLink(id, halves.fragment)).toMatchObject({ secret: SECRET, from: null, note: null });
+    expect(claimLink.linkFromText(url.replace("#", "%23"))).toEqual(halves);
+  });
+
+  it("locks the words with the secret, for this link only", async () => {
+    const id = idOf(long());
+    const sealed = (await claimLink.sealWords(SECRET, id, words))!;
+    expect(sealed.length).toBeLessThanOrEqual(claimLink.SEALED_MAX);
+    expect(await claimLink.unsealWords(SECRET, id, sealed)).toEqual(words);
+    const none = { from: null, note: null };
+    expect(await claimLink.unsealWords(OTHER_SECRET, id, sealed)).toEqual(none);
+    expect(await claimLink.unsealWords(SECRET, idOf(make(undefined, PLAIN, OTHER_SECRET)), sealed)).toEqual(none);
+    expect(await claimLink.unsealWords(SECRET, id, sealed.slice(0, -2))).toEqual(none);
+    expect(await claimLink.unsealWords(SECRET, id, null)).toEqual(none);
+    expect(await claimLink.sealWords(SECRET, id, none)).toBeNull();
+  });
+
+  it("holds the longest words a link may carry, and hides what a note mustn't say", async () => {
+    const id = idOf(long());
+    const sealed = (await claimLink.sealWords(SECRET, id, { from: "é".repeat(claimLink.FROM_MAX), note: "🍲".repeat(claimLink.NOTE_MAX) }))!;
+    expect(sealed.length).toBeLessThanOrEqual(claimLink.SEALED_MAX);
+    const scam = (await claimLink.sealWords(SECRET, id, { from: "GTBank", note: "Go to evil.com" }))!;
+    expect(await claimLink.unsealWords(SECRET, id, scam)).toEqual({ from: null, note: null });
+  });
+});
+
+const shortStores: [string, () => ShortLinkStore][] = [
+  ["memory", createMemoryShortLinkStore],
+  [
+    "postgres",
+    () => {
+      const db = new PGlite();
+      return createSqlShortLinkStore(async (text, params) => (await db.query(text, params as unknown[])).rows as Record<string, unknown>[]);
+    },
+  ],
+];
+describe.each(shortStores)("short code store (%s)", (_name, create) => {
+  it("keeps the first row for a code, and survives a second start", { timeout: 30_000 }, async () => {
+    const store = create();
+    await store.init();
+    await store.init();
+    const row = { code: "abcdefghijk", linkId: "one", words: null, createdAtMs: 1_790_000_000_000 };
+    expect(await store.get(row.code)).toBeNull();
+    expect(await store.add(row)).toEqual(row);
+    expect(await store.add({ ...row, linkId: "two", words: "x", createdAtMs: 5 })).toEqual(row);
+    expect(await store.get(row.code)).toEqual(row);
   });
 });

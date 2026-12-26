@@ -4,8 +4,8 @@
  * Claim links in the browser: making one, claiming one, taking one back, and
  * the copies this browser keeps. The rules are `claimLink` in `@umbra/core`.
  *
- * No ReeF server takes part in moving the money, and none is ever told a
- * link's secret: it lives in the part of the web address after `#`, and, for
+ * No ReeF server takes part in moving the money. One keeps the public half of a
+ * link so the web address can be short, and none is ever told a link's secret: it lives in the part of the web address after `#`, and, for
  * links made here, in this browser until the link is used up.
  */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -228,6 +228,50 @@ export function useMakeLink() {
   );
 
   return { prepare, make, canSign };
+}
+
+/** Links being shortened right now, by address: two screens may ask at once. */
+const shortening = new Map<string, Promise<string>>();
+
+/**
+ * The short web address of a link that has money in it, and from then on the
+ * one this browser keeps. The long one always works, so whatever goes wrong
+ * the answer is simply the address it was given.
+ */
+export function shorten(owner: string, link: { id: string; address: string; url: string }): Promise<string> {
+  const running = shortening.get(link.address);
+  if (running) return running;
+  const work = askForShort(link)
+    .catch(() => link.url)
+    .then((url) => {
+      // Only if it is still the one kept: the link may have been used up meanwhile.
+      if (url !== link.url && parse(raw(owner)).some((l) => l.address === link.address && l.url === link.url)) update(owner, link.address, { url });
+      return url;
+    })
+    .finally(() => shortening.delete(link.address));
+  shortening.set(link.address, work);
+  return work;
+}
+
+async function askForShort({ id, url }: { id: string; url: string }): Promise<string> {
+  const from = new URL(url);
+  if (claimLink.isShortCode(claimLink.linkFromText(url)?.id ?? "")) return url;
+  const { secret, from: name, note } = claimLink.openLink(id, from.hash);
+  const [code, words] = await Promise.all([claimLink.shortCode(id), claimLink.sealWords(secret, id, { from: name, note })]);
+  const until = Date.now() + 8_000;
+  while (Date.now() < until) {
+    const res = await fetch("/api/claim/short", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, words }), signal: AbortSignal.timeout(6_000) });
+    if (res.ok) {
+      const kept = (await res.json()) as { code: string; words: string | null };
+      // The first row for a code stays. If somebody else wrote it, their words aren't ours: keep the long link.
+      const said = await claimLink.unsealWords(secret, id, kept.words);
+      return kept.code === code && said.from === name && said.note === note ? claimLink.shortUrl(from.origin, code, secret) : url;
+    }
+    // 409: our server's node hasn't seen the money yet.
+    if (res.status !== 409) return url;
+    await pause(900);
+  }
+  return url;
 }
 
 // ---- emptying one: claiming, and taking back ---------------------------------------------

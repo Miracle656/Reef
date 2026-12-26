@@ -22,6 +22,10 @@
  * key itself (and the sender's name and note); browsers never send it to a
  * server, so ReeF can't claim a link and can't read the note.
  *
+ * A link also has a short form, `https://intodreef.xyz/c/<code>#<the secret>`:
+ * the code is a fingerprint of the first half, which ReeF keeps for it, and the
+ * name and note are kept beside it, locked with the secret. See {@link shortCode}.
+ *
  * Both halves are letters and digits only, with one `#` and no `?`: chat apps
  * mangle links that have more in them. And the whole is kept under
  * {@link URL_MAX} characters, past which some of them stop seeing a link.
@@ -250,11 +254,17 @@ export function decodeLinkId(id: string): LinkId {
   return { look: lookOf(bytes[1]!), linkKey: bytes.slice(2, 2 + LINK_KEY_LENGTH), senderKey: bytes.slice(2 + LINK_KEY_LENGTH) };
 }
 
-function encodeWords(words: LinkWords): string {
-  if (!words.from && !words.note) return "";
+/** The words as bytes: one length byte, the name, the note. Empty when there are none. */
+function wordBytes(words: LinkWords): Uint8Array<ArrayBuffer> {
+  if (!words.from && !words.note) return new Uint8Array();
   const from = new TextEncoder().encode(words.from ?? "");
   const note = new TextEncoder().encode(words.note ?? "");
-  return `0${toBase58(Uint8Array.from([from.length, ...from, ...note]))}`;
+  return Uint8Array.from([from.length, ...from, ...note]);
+}
+
+function encodeWords(words: LinkWords): string {
+  const bytes = wordBytes(words);
+  return bytes.length ? `0${toBase58(bytes)}` : "";
 }
 
 /** Everything in a link but the words, at its longest: `https://intodreef.xyz` with the path, both halves and the `#`. */
@@ -272,7 +282,14 @@ const NO_WORDS: LinkWords = { from: null, note: null };
 function decodeWords(text: string | undefined): LinkWords {
   if (!text || text.length > 800) return NO_WORDS;
   try {
-    const bytes = fromBase58(text);
+    return readWords(fromBase58(text));
+  } catch {
+    return NO_WORDS;
+  }
+}
+
+function readWords(bytes: Uint8Array): LinkWords {
+  try {
     const length = bytes[0] ?? 0;
     const utf8 = new TextDecoder("utf-8", { fatal: true });
     const clean = (part: Uint8Array, max: number) => {
@@ -333,7 +350,7 @@ export function openLink(id: string, fragment: string): OpenedLink {
  * A link typed, pasted, scanned or opened: its two halves, or null when it
  * isn't one of ours. The site it names doesn't matter. Mail scanners turn the
  * `#` into `%23` and others hang their own `?query` in front of it; both are
- * put right here.
+ * put right here. `id` is the short code when the link is a short one.
  */
 export function linkFromText(text: string): { id: string; fragment: string } | null {
   const v = text.trim();
@@ -344,8 +361,70 @@ export function linkFromText(text: string): { id: string; fragment: string } | n
   } catch {
     return null;
   }
-  const m = new RegExp(`^${CLAIM_PATH}/(${BASE58}{80,100})/?$`).exec(url.pathname);
+  const m = new RegExp(`^${CLAIM_PATH}/(${BASE58}{80,100}|${BASE58}{${SHORT_LENGTH}})/?$`).exec(url.pathname);
   return m ? { id: m[1]!, fragment: url.hash } : null;
+}
+
+// ---- the short form ----------------------------------------------------------------
+
+/** 8 bytes of fingerprint, always written with this many characters. */
+const SHORT_LENGTH = 11;
+const SHORT = new RegExp(`^${BASE58}{${SHORT_LENGTH}}$`);
+
+/** Whether the path half of a link is a short code, not the public half itself. */
+export const isShortCode = (text: string): boolean => SHORT.test(text);
+
+/**
+ * The code that stands for a link's public half: the first 8 bytes of its
+ * SHA-256. It is worked out, not handed out, so whoever looks a code up can
+ * check the answer, and a wrong row in ReeF's table can't send anyone to
+ * another link. Never change it: links already sent carry it.
+ */
+export async function shortCode(id: string): Promise<string> {
+  decodeLinkId(id);
+  const hash = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(`reef claim link 1:${id}`));
+  return toBase58(new Uint8Array(hash).slice(0, 8)).padStart(SHORT_LENGTH, "1");
+}
+
+/** The short link, secret included. It opens only while ReeF can look the code up. */
+export function shortUrl(origin: string, code: string, secret: Uint8Array): string {
+  if (!isShortCode(code) || secret.length !== LINK_SECRET_LENGTH) throw new ClaimLinkError("damaged");
+  return `${origin.replace(/\/+$/, "")}${CLAIM_PATH}/${code}#${encodeFragment(secret, NO_WORDS)}`;
+}
+
+const IV_LENGTH = 12;
+
+/** The key that locks a link's words. Made from the secret for this one use, so it says nothing about the key to the money. */
+async function wordsKey(secret: Uint8Array) {
+  if (secret.length !== LINK_SECRET_LENGTH) throw new ClaimLinkError("damaged");
+  const { subtle } = globalThis.crypto;
+  const base = await subtle.importKey("raw", Uint8Array.from(secret), "HKDF", false, ["deriveKey"]);
+  const info = new TextEncoder().encode("reef claim link words 1");
+  return subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+
+/** What ReeF may keep of the words: locked with the link's secret, which it never has. Null when there are none. */
+export async function sealWords(secret: Uint8Array, id: string, words: LinkWords): Promise<string | null> {
+  const bytes = wordBytes(words);
+  if (!bytes.length) return null;
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(IV_LENGTH));
+  const locked = await globalThis.crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(id) }, await wordsKey(secret), bytes);
+  return toBase58(Uint8Array.from([...iv, ...new Uint8Array(locked)]));
+}
+
+/** The most a locked name and note can take. */
+export const SEALED_MAX = 800;
+
+/** Unlock the words. Like the ones in a long link: if anything is off they are left out, and the money still opens. */
+export async function unsealWords(secret: Uint8Array, id: string, sealed: string | null): Promise<LinkWords> {
+  if (!sealed || sealed.length > SEALED_MAX) return NO_WORDS;
+  try {
+    const bytes = Uint8Array.from(fromBase58(sealed));
+    const opened = await globalThis.crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, IV_LENGTH), additionalData: new TextEncoder().encode(id) }, await wordsKey(secret), bytes.slice(IV_LENGTH));
+    return readWords(new Uint8Array(opened));
+  } catch {
+    return NO_WORDS;
+  }
 }
 
 // ---- what is inside ----------------------------------------------------------------

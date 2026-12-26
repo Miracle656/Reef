@@ -34,6 +34,30 @@ https://intodreef.xyz/c/<id>#<key>0<words>
 | `0` | keeps the key and the words apart; base58 has no zero. Left out with the words. |
 | `words` | optional, base58: one length byte, the sender's name, then the note (UTF-8). |
 
+That is the long form, and it needs nobody: everything is in it. What the app hands over is the
+short form of the same link, about 58 characters whatever the note says:
+
+```
+https://intodreef.xyz/c/<code>#<key>
+```
+
+| Part | What it is |
+|---|---|
+| `code` | 11 characters: base58 of the first 8 bytes of SHA-256 of `reef claim link 1:` followed by the long form's `id`, filled up on the left with `1`. |
+| `key` | the same key as in the long form. |
+
+ReeF keeps one row per code (`ClaimShort`): the `id`, and the name and note locked with AES-GCM
+under a key made from the secret (HKDF-SHA-256, no salt, info `reef claim link words 1`; the first
+12 bytes are the IV, the `id` is the additional data). ReeF never has the secret, so the whole
+table opens no link and shows no note. A code is worked out and not handed out, so the browser
+checks what it gets back: a wrong row can stop a short link from opening, never send its holder to
+another one. The first row for a code stays, and a row is only taken for a link that holds money,
+so filling the table with rubbish costs a real link each time.
+
+**The price of being short:** a short link opens only while ReeF can look its code up. If a code
+can't be kept, the app hands over the long form. If the table is out of reach later, the page says
+so and keeps asking. The sender can always take the money back: that needs neither form.
+
 Everything after `#` stays in the browser: it is not sent to ReeF or anyone else. The exception is a
 chat app or link checker that spells the `#` as `%23`, which makes it part of the address a server
 sees. The app repairs such a link and it still opens, but its key may then be in a server's log.
@@ -89,7 +113,8 @@ wallet doesn't know.
 
 ## If ReeF is gone
 
-The link is enough. With Node and `@mysten/sui`:
+The long form is enough. (A short one also needs its row: the `id` it stands for. Without it the
+money can still be taken back by the sender's passkey.) With Node and `@mysten/sui`:
 
 ```js
 import { Ed25519Keypair, Ed25519PublicKey } from "@mysten/sui/keypairs/ed25519";

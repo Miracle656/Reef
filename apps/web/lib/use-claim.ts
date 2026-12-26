@@ -69,7 +69,35 @@ export interface ClaimFlow {
   clearError: () => void;
 }
 
-export function useClaimFlow(id: string, first: LinkFacts | null): ClaimFlow {
+/** What a short code stands for: the public half (null when no link has the code) and the locked name and note. */
+export interface ShortLink {
+  id: string | null;
+  words: string | null;
+}
+
+/**
+ * `path` is the part of the web address after `/c/`: a link's public half, or
+ * the short code that stands for it. `short` is what the server found for a
+ * code; null when it couldn't look, and then this keeps asking.
+ */
+export function useClaimFlow(path: string, short: ShortLink | null, first: LinkFacts | null): ClaimFlow {
+  const isShort = claimLink.isShortCode(path);
+  const lookup = useQuery({
+    queryKey: ["claim-short", path],
+    enabled: isShort,
+    initialData: short ?? undefined,
+    staleTime: Infinity,
+    retry: 1,
+    refetchInterval: (q) => (q.state.data ? false : 4_000),
+    queryFn: async (): Promise<ShortLink> => {
+      const res = await fetch(`/api/claim/short?code=${path}`);
+      if (res.status === 404) return { id: null, words: null };
+      if (!res.ok) throw new Error("unread");
+      return (await res.json()) as ShortLink;
+    },
+  });
+  const found = lookup.data;
+  const id = isShort ? (found?.id ?? "") : path;
   const [link, setLink] = useState<claimLink.OpenedLink | null>(null);
   const [broken, setBroken] = useState<string | null>(null);
   const [collected, setCollected] = useState<Collected | null>(null);
@@ -82,22 +110,35 @@ export function useClaimFlow(id: string, first: LinkFacts | null): ClaimFlow {
 
   // The key is in the address bar, which only the browser can read. Read it again if the person pastes a fuller link.
   useEffect(() => {
-    const read = () => {
+    let stopped = false;
+    const read = async () => {
       try {
         const halves = claimLink.linkFromText(window.location.href);
         if (!halves) throw new claimLink.ClaimLinkError("damaged");
-        const opened = claimLink.openLink(halves.id, halves.fragment);
+        let opened: claimLink.OpenedLink;
+        if (claimLink.isShortCode(halves.id)) {
+          if (!found) return; // still being looked up
+          // The code is a fingerprint of the public half: a wrong answer shows here.
+          if (!found.id || (await claimLink.shortCode(found.id)) !== halves.id) throw new claimLink.ClaimLinkError("damaged");
+          opened = claimLink.openLink(found.id, halves.fragment);
+          opened = { ...opened, ...(await claimLink.unsealWords(opened.secret, found.id, found.words)) };
+        } else opened = claimLink.openLink(halves.id, halves.fragment);
+        if (stopped) return;
         setLink(opened);
         setBroken(null);
       } catch (e) {
+        if (stopped) return;
         setLink(null);
         setBroken(e instanceof claimLink.ClaimLinkError ? e.message : "This link can't be opened. Ask for it again, and copy all of it.");
       }
     };
-    read();
+    void read();
     window.addEventListener("hashchange", read);
-    return () => window.removeEventListener("hashchange", read);
-  }, []);
+    return () => {
+      stopped = true;
+      window.removeEventListener("hashchange", read);
+    };
+  }, [found]);
 
   /** The public half alone says how the card looks and where the money is, key or no key. */
   const publicHalf = useMemo(() => {
@@ -177,7 +218,7 @@ export function useClaimFlow(id: string, first: LinkFacts | null): ClaimFlow {
     const byMe = collected?.amount ?? tried?.amount ?? (who !== null && now.state === "claimed" && who === me?.address ? "" : null);
     view = { name: "gone", how: now.state, at: now.taken?.at ?? null, who, byMe };
   } else if (broken) view = { name: "broken", message: broken };
-  else if (!link || !now) view = { name: facts.isError ? "unread" : "opening" };
+  else if (!link || !now) view = { name: facts.isError || lookup.isError ? "unread" : "opening" };
   else if (parts.length > 0) view = { name: "waiting" };
   else view = { name: now.state === "unread" || facts.isError ? "unread" : "nothing" };
 

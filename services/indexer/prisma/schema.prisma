@@ -259,3 +259,11 @@ model AppReview {
   @@index([app, updatedAtMs])
   @@index([owner, updatedAtMs])
 }
+
+/// Short codes of claim links (packages/core/src/claim-link/store.ts). The web app creates this table; it is here so `prisma db push` keeps it.
+model ClaimShort {
+  code        String  @id // a fingerprint of linkId
+  linkId      String // the public half of the link
+  words       String? // the name and note, locked with a key only the link holds
+  createdAtMs BigInt
+}

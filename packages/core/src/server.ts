@@ -21,3 +21,5 @@ export * from "./apps/store";
 // shops and their orders: rules and storage (the chain decides what is paid and refunded)
 export * from "./shop/service";
 export * from "./shop/store";
+// short codes of claim links: storage only
+export * from "./claim-link/store";

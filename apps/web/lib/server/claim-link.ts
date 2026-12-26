@@ -27,7 +27,7 @@ export interface LinkFacts {
   from: string | null;
 }
 
-const within = <T,>(work: Promise<T>, ms: number): Promise<T> =>
+export const within = <T,>(work: Promise<T>, ms: number): Promise<T> =>
   new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("took too long")), ms);
     work.then(resolve, reject).finally(() => clearTimeout(timer));

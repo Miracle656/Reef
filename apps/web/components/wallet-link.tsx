@@ -7,7 +7,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { cardPicture } from "@/lib/claim-art/picture";
 import type { LinkFacts } from "@/lib/server/claim-link";
 import { claimLink, wallet } from "@umbra/core";
-import { UnsureError, useMakeLink, useOwnLinks, useTakeBack, type OwnLink, type PreparedLink, type ReadyToTakeBack } from "@/lib/claim-link";
+import { UnsureError, shorten, useMakeLink, useOwnLinks, useTakeBack, type OwnLink, type PreparedLink, type ReadyToTakeBack } from "@/lib/claim-link";
 import { claimErrorMessage } from "@/lib/use-claim";
 import { walletConfig } from "@/lib/config";
 import { sendErrorMessage, useUsdPrices, useWalletBalances, useWalletOwner } from "@/lib/wallet";
@@ -294,7 +294,7 @@ function Maker({ address, balances, viewOnly }: { address: string; balances: wal
               </span>
               <Input className="mt-1.5 h-12" value={note} maxLength={claimLink.NOTE_MAX} placeholder="Enjoy it" onChange={(e) => setNote(e.target.value)} />
             </label>
-            {wordsProblem ? <p className="text-sm text-danger">{wordsProblem}</p> : <p className="text-[13px] leading-relaxed text-ink-soft">Only the person who opens the link sees these. They aren&apos;t in the picture, and ReeF never gets them.</p>}
+            {wordsProblem ? <p className="text-sm text-danger">{wordsProblem}</p> : <p className="text-[13px] leading-relaxed text-ink-soft">Only the person who opens the link sees these. They aren&apos;t in the picture, and ReeF can&apos;t read them.</p>}
             <button
               type="button"
               role="switch"
@@ -501,6 +501,8 @@ function Ready({ prepared, onAgain }: { prepared: PreparedLink; onAgain: () => v
   // server sees the money and has that very picture drawn, but never for long:
   // the link works either way.
   const [drawn, setDrawn] = useState(false);
+  // Shorter to look at, when ReeF could keep a code for it; the long one opens just the same.
+  const [url, setUrl] = useState(prepared.url);
   useEffect(() => {
     let gone = false;
     const until = Date.now() + 9_000;
@@ -510,7 +512,8 @@ function Ready({ prepared, onAgain }: { prepared: PreparedLink; onAgain: () => v
           .then((r) => (r.ok ? (r.json() as Promise<LinkFacts>) : null))
           .catch(() => null);
         if (facts?.state === "waiting") {
-          await fetch(cardPicture(prepared.id, facts), { signal: AbortSignal.timeout(5_000) }).catch(() => {});
+          const [short] = await Promise.all([shorten(prepared.sender, prepared), fetch(cardPicture(prepared.id, facts), { signal: AbortSignal.timeout(5_000) }).catch(() => {})]);
+          if (!gone) setUrl(short);
           break;
         }
         await new Promise((r) => setTimeout(r, 900));
@@ -520,7 +523,7 @@ function Ready({ prepared, onAgain }: { prepared: PreparedLink; onAgain: () => v
     return () => {
       gone = true;
     };
-  }, [prepared.id]);
+  }, [prepared]);
   return (
     <Card className="reef-rise p-5 text-center">
       <div className="claim-seal">
@@ -528,7 +531,7 @@ function Ready({ prepared, onAgain }: { prepared: PreparedLink; onAgain: () => v
       </div>
       <h2 className="mt-5 text-[26px] font-black leading-tight tracking-tight">Your link is ready</h2>
       <p className="mx-auto mt-1.5 max-w-sm text-sm leading-relaxed text-ink-soft">{money} is inside. The first person to take it gets it, so send it to one person.</p>
-      <ShareButtons url={prepared.url} wait={!drawn} />
+      <ShareButtons url={url} wait={!drawn} />
       <button type="button" onClick={onAgain} className="mt-3 h-11 text-sm font-semibold text-ink-soft">
         Make another
       </button>
@@ -678,6 +681,10 @@ function OneLink({ address, link }: { address: string; link: OwnLink }) {
   const [error, setError] = useState<string | null>(null);
   const [back, setBack] = useState<string | null>(null);
   const url = link.kept?.url ?? null;
+  // Made before short links, or while they were out of reach: try again now, quietly.
+  useEffect(() => {
+    if (url && link.state === "waiting") void shorten(address, { id: link.id, address: link.address, url });
+  }, [address, url, link.id, link.address, link.state]);
   /** Get everything ready while the question is on the screen, so the prompt can follow the tap at once. */
   async function ask() {
     setError(null);

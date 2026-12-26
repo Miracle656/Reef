@@ -5,9 +5,11 @@ import { ClaimPage } from "@/components/claim-page";
 import { NETWORK } from "@/lib/mode";
 import { cardPicture } from "@/lib/claim-art/picture";
 import { readLinkFacts, type LinkFacts } from "@/lib/server/claim-link";
+import { readShort } from "@/lib/server/claim-short";
+import type { ShortLink } from "@/lib/use-claim";
 
 /**
- * /c/<card and both public keys>#<secret>: where a claim link opens.
+ * /c/<card and both public keys>#<secret>, or /c/<short code>#<secret>: where a claim link opens.
  *
  * This server half knows only what the chain shows for the public half: the
  * amount that waits there. It fills in the title and the preview picture chat
@@ -33,7 +35,20 @@ function siteOf(host: string | null): URL {
 }
 
 /** The public half; a mail scanner that spelled out the `#` leaves the rest of the link stuck to it. */
-const idOf = async (params: Props["params"]) => decodeURIComponent((await params).id).split("#")[0]!;
+const pathOf = async (params: Props["params"]) => decodeURIComponent((await params).id).split("#")[0]!;
+
+/** The public half a path stands for. `short` is null for a long link, and when the code couldn't be looked up (`id` is null too then). */
+async function find(path: string): Promise<{ id: string | null; short: ShortLink | null }> {
+  if (!claimLink.isShortCode(path)) return { id: path, short: null };
+  try {
+    const row = await readShort(path);
+    const short = { id: row?.linkId ?? null, words: row?.words ?? null };
+    return { id: short.id, short };
+  } catch (e) {
+    console.error("[claim] couldn't look a short link up:", e instanceof Error ? e.message : e);
+    return { id: null, short: null };
+  }
+}
 
 /** null when the address isn't a link at all. */
 async function factsOf(id: string): Promise<LinkFacts | null> {
@@ -45,12 +60,15 @@ async function factsOf(id: string): Promise<LinkFacts | null> {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const [id, head] = await Promise.all([idOf(params), headers()]);
-  const facts = await factsOf(id);
+  const [path, head] = await Promise.all([pathOf(params), headers()]);
+  const { id, short } = await find(path);
+  const facts = id ? await factsOf(id) : null;
   const metadataBase = siteOf(head.get("host"));
   // A link is for one person. Nothing about it belongs in a search engine, or in the next site's logs.
   const quiet = { metadataBase, robots: { index: false, follow: false }, referrer: "no-referrer" } as const;
-  if (!facts) return { ...quiet, title: "ReeF", description: "This link can't be read. Ask for it again, and copy all of it." };
+  // Looked for and not found is one thing; not able to look is another, and says nothing about the link.
+  if (claimLink.isShortCode(path) && !short) return { ...quiet, title: "ReeF", description: "Open this link to see what is in it." };
+  if (!id || !facts) return { ...quiet, title: "ReeF", description: "This link can't be read. Ask for it again, and copy all of it." };
 
   const { look } = claimLink.decodeLinkId(id);
   const card = claimLink.cardFor(look.card);
@@ -71,12 +89,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     ...quiet,
     title,
     description,
-    openGraph: { title, description, siteName: "ReeF", type: "website", url: `${claimLink.CLAIM_PATH}/${id}`, images },
+    openGraph: { title, description, siteName: "ReeF", type: "website", url: `${claimLink.CLAIM_PATH}/${path}`, images },
     twitter: { card: "summary_large_image", title, description, images },
   };
 }
 
 export default async function Page({ params }: Props) {
-  const id = await idOf(params);
-  return <ClaimPage id={id} facts={await factsOf(id)} />;
+  const path = await pathOf(params);
+  const { id, short } = await find(path);
+  return <ClaimPage path={path} short={short} facts={id ? await factsOf(id) : null} />;
 }

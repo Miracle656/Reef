@@ -6,7 +6,7 @@ import { DESIGNS, NEUTRAL, SHEET_ROOM, faded, pagePoster } from "@/lib/claim-art
 import { usePasskeySignIn } from "@/lib/passkey-sign-in";
 import { passkeyRpId } from "@/lib/passkey";
 import type { LinkFacts } from "@/lib/server/claim-link";
-import { useClaimFlow, type ClaimFlow } from "@/lib/use-claim";
+import { useClaimFlow, type ClaimFlow, type ShortLink } from "@/lib/use-claim";
 import { sendErrorMessage, walletClient } from "@/lib/wallet";
 import { OpenOutside } from "./open-outside";
 import { RollingText, zeroed } from "./rolling";
@@ -27,8 +27,8 @@ const itsName = (amount: string | null) => (amount && !amount.includes(" + ") &&
  * Leaving this page is always a full page load (plain links, not the router):
  * its headers are stricter than the rest of the app's.
  */
-export function ClaimPage({ id, facts }: { id: string; facts: LinkFacts | null }) {
-  const flow = useClaimFlow(id, facts);
+export function ClaimPage({ path, short: found, facts }: { path: string; short: ShortLink | null; facts: LinkFacts | null }) {
+  const flow = useClaimFlow(path, found, facts);
   const { view, link, amount, mine, isMaker, look } = flow;
   const [where, setWhere] = useState(false);
   const from = link?.from ?? null;
