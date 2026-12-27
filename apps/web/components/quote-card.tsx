@@ -1,68 +1,78 @@
 "use client";
 
-/**
- * Compact embedded post — the card shown inside a quote post (and the preview
- * inside the quote composer). Deliberately light: no action bar, no nested
- * quote embeds, so quoting a quote never recurses.
- */
-
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { walrus } from "@umbra/core";
-import { umbraConfig } from "@/lib/config";
+import { nameOf, useProfile } from "@/lib/people";
+import { readPost } from "@/lib/post-text";
+import { setting } from "@/lib/poster";
+import { toneOf } from "@/lib/tones";
 import { trpc } from "@/lib/trpc";
-import { shortAddr, timeAgo } from "@/lib/utils";
+import { cn, timeAgo } from "@/lib/utils";
+import { Face } from "./people";
+import { Picture } from "./post-pictures";
 import { RichText } from "./rich-text";
-import { Avatar } from "./ui";
+import { Bone } from "./skeleton";
 
-/** Strip any /p/<id> refs from the quoted text so embeds never chain. */
-function stripPostRefs(text: string): string {
-  return text.replace(/(?:https?:\/\/[^\s]+)?\/p\/0x[0-9a-fA-F]+/g, "").replace(/[ \t]+/g, " ").trim();
+/** What a post's address looks like. A chat app can cut one short, or take the sentence's bracket into it: nothing is there then. */
+const ADDRESS = /^0x[0-9a-f]{1,64}$/i;
+
+/** One post, and whether it is there to be read: one that was deleted isn't. */
+export function usePost(id: string) {
+  const real = ADDRESS.test(id);
+  const post = useQuery({ queryKey: ["post", id], queryFn: () => trpc.post.query({ id }), enabled: real });
+  return { post: post.data && !post.data.deleted ? post.data : null, loading: real && post.isPending, failed: post.isError && !post.data, again: post.refetch };
 }
 
-export function QuoteCard({ id, linkable = true }: { id: string; linkable?: boolean }) {
-  const router = useRouter();
-  const post = useQuery({ queryKey: ["post", id], queryFn: () => trpc.post.query({ id }) });
-  const author = useQuery({
-    queryKey: ["profile-by-addr", post.data?.author],
-    queryFn: () => trpc.profileByAddress.query({ address: post.data!.author }),
-    enabled: Boolean(post.data),
-  });
+const Quiet = ({ children }: { children: string }) => <p className="mt-3 rounded-[22px] bg-ink/10 p-4 text-[15px] font-medium text-ink-soft">{children}</p>;
 
-  const p = post.data;
-  const a = author.data;
-  const frame = "mt-3 overflow-hidden rounded-[18px] border border-[color:var(--glass-border)] bg-surface-glass";
+/** The words somebody puts over a quote leave it room. */
+export const OVER_A_QUOTE = { tall: 44 } as const;
 
-  if (post.isLoading) return <div className={`${frame} p-4 text-sm text-ink-faint`}>Loading post…</div>;
-  if (!p) return <div className={`${frame} p-4 text-sm text-ink-faint`}>This post is gone.</div>;
+/**
+ * The post that a post is about, as a smaller poster inside it, in its own
+ * author's colour. All of it is one link, and it never shows a quote of its
+ * own, so a quote of a quote doesn't go on for ever.
+ */
+export function QuoteCard({ id, on, still = false }: { id: string; /** the colour it stands on */ on?: string; /** only shown: in the composer there is nowhere to go */ still?: boolean }) {
+  const { post, loading, failed } = usePost(id);
+  const author = useProfile(post?.author);
+  if (loading) return <Bone className="mt-3 h-[116px] w-full rounded-[22px]" />;
+  if (failed) return <Quiet>The post this is about can&apos;t be loaded right now.</Quiet>;
+  if (!post) return <Quiet>The post this is about is gone.</Quiet>;
 
-  const text = stripPostRefs(p.text);
+  const { text } = readPost(post.text);
+  const set = setting(text, { company: post.media.length > 0, tall: 34, most: 15 });
+  const tone = toneOf(post.author);
+  const name = nameOf(author.data, post.author);
   return (
-    <div
-      className={`${frame} p-4 ${linkable ? "cursor-pointer transition-colors hover:bg-surface-muted" : ""}`}
-      onClick={
-        linkable
-          ? (e) => {
-              e.stopPropagation();
-              router.push(`/p/${p.id}`);
-            }
-          : undefined
-      }
-    >
-      <div className="flex items-center gap-2">
-        <Avatar name={a?.handle ?? p.author} src={a?.avatarBlobId ? walrus.urlFor(umbraConfig, a.avatarBlobId) : null} size={22} />
-        <span className="truncate text-[13.5px] font-bold">{a?.displayName ?? "Someone"}</span>
-        <span className="truncate font-mono text-[11.5px] text-ink-faint">@{a?.handle ?? shortAddr(p.author)}</span>
-        <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-faint">· {timeAgo(p.createdAtMs)}</span>
+    <div className={cn("on-tint relative mt-3 overflow-clip rounded-[22px] p-4", !still && "transition-transform active:scale-[0.985]")} style={{ background: tone === on ? `color-mix(in srgb, ${tone} 88%, #15151a)` : tone }}>
+      {still ? null : (
+        // its outline is drawn inwards: this box cuts off what goes past its edge
+        <Link href={`/p/${post.id}`} aria-label={`The post by ${name} that this is about`} className="absolute inset-0 z-10 rounded-[22px] focus-visible:outline-[3px] focus-visible:-outline-offset-[5px] focus-visible:outline-ink" />
+      )}
+      <div className="flex items-center gap-2 text-[15px] leading-tight">
+        <Face address={post.author} blob={author.data?.avatarBlobId} className="h-7 w-7" />
+        <bdi className="truncate pb-px font-bold">{name}</bdi>
+        {/* a name can be anything, and the handle is only theirs: the name gives way */}
+        <span className="flex max-w-[64%] shrink-0 font-medium text-ink-soft">
+          {author.data ? <span className="truncate">@{author.data.handle}</span> : null}
+          <span className="shrink-0 whitespace-pre">
+            {author.data ? " · " : ""}
+            {timeAgo(post.createdAtMs)}
+          </span>
+        </span>
       </div>
       {text ? (
-        <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap break-words text-[14px] leading-[1.45] text-[#26262c]">
-          <RichText text={text} emojiSize={17} />
-        </p>
+        <div className="mt-2.5 @container">
+          <p dir="auto" className={cn(set.className, set.kind === "poster" ? "pb-[0.08em]" : "line-clamp-5")} style={set.style}>
+            <RichText text={text} still />
+          </p>
+        </div>
       ) : null}
-      {p.media.length > 0 ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={walrus.urlFor(umbraConfig, p.media[0]!)} alt="" className="mt-2 max-h-56 w-full rounded-xl object-cover" />
+      {post.media[0] ? (
+        <div className="-mx-4 -mb-4 mt-3">
+          <Picture blob={post.media[0]} alt={`Picture posted by ${name}`} className="max-h-60 min-h-32 w-full object-cover" still />
+        </div>
       ) : null}
     </div>
   );

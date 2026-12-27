@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
 import { wallet as walletLib } from "@umbra/core";
 import { CoinIcon } from "@/components/coin-icon";
 import { CopyWide } from "@/components/copy-button";
@@ -20,8 +19,8 @@ import { forgetLinks, openKeptLinks } from "@/lib/claim-link";
 import { forgetOnrampSessions } from "@/lib/onramp";
 import { FEED, walletConfig } from "@/lib/config";
 import { forgetReactionSessions } from "@/lib/gasless";
-import { trpc } from "@/lib/trpc";
 import { passkeyWallet, usePasskeyWallet } from "@/lib/passkey-wallet";
+import { useProfile } from "@/lib/people";
 import { useTheme } from "@/lib/theme";
 import { useWebUpdate } from "@/lib/web-update";
 
@@ -71,11 +70,7 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
   const [open, setOpen] = useState<"passkey" | "code" | null>(null);
   const theme = useTheme();
   // The feed's profile (a handle, a name), if this wallet has made one.
-  const social = useQuery({
-    queryKey: ["profile-by-addr", wallet?.address],
-    queryFn: () => trpc.profileByAddress.query({ address: wallet!.address }),
-    enabled: Boolean(wallet) && FEED,
-  });
+  const social = useProfile(FEED ? wallet?.address : undefined);
   const { update } = useWebUpdate();
 
   if (!mounted) {
@@ -165,7 +160,7 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
             How the wallet looks on this device
           </Switch>
           {FEED ? (
-            <ToneLink tone="link" icon="feed" href={social.data ? `/u/${social.data.handle}` : "/onboarding"} line={social.data ? "Your profile on the feed. A preview, on Sui testnet." : "Pick a name to post, follow and like. A preview, on Sui testnet."}>
+            <ToneLink tone="feed" icon="feed" href={social.data ? `/u/${social.data.handle}` : "/onboarding"} line={social.data ? "Your profile on the feed. A preview, on Sui testnet." : "Pick a name to post and follow. A preview, on Sui testnet."}>
               {social.data ? `@${social.data.handle}` : "Join the feed"}
             </ToneLink>
           ) : null}

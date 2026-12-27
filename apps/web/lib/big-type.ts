@@ -26,8 +26,8 @@ export const SMALL = 0.42;
 /** After a point or a comma they don't: it already stands closer to the digit that follows (`Tight` in components/big.tsx sets it so). */
 const LOOSE = /[.,]/;
 
-/** What the type has no drawing of comes from the device's own: an accent is as wide as its letter, a sign or a picture wider. */
-const width = (c: string) => WIDTH[c] ?? WIDTH[c.normalize("NFD")[0]!] ?? (c > "\u2e7f" ? 125 : 64);
+/** What the type has no drawing of comes from the device's own: an accent is as wide as its letter, an arrow or a star wider, a picture widest. */
+const width = (c: string) => WIDTH[c] ?? WIDTH[c.normalize("NFD")[0]!] ?? (c > "\u2e7f" ? 125 : c > "\u218f" ? 105 : 64);
 
 /** The width of one big character, tracking included, in ems. */
 export const glyph = (c: string) => width(c) / 100 + (LOOSE.test(c) ? 0 : TRACK);

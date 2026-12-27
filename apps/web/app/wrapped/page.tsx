@@ -297,7 +297,7 @@ export default function WrappedPage() {
                   autoCorrect="off"
                   aria-label="A .sui name or a Sui address"
                   aria-invalid={Boolean(bad)}
-                  className="h-16 w-full select-text rounded-full bg-[var(--field)] px-7 text-[18px] font-bold outline-none placeholder:text-ink-faint focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ink low:h-12 low:w-auto low:min-w-[150px] low:flex-1 low:px-5"
+                  className="h-16 w-full select-text rounded-full bg-[var(--field)] px-7 text-[18px] font-bold placeholder:text-ink-faint focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ink low:h-12 low:w-auto low:min-w-[150px] low:flex-1 low:px-5"
                 />
                 {state.step === "error" || bad ? (
                   <p role="alert" className="rounded-[20px] low:order-last low:w-full px-5 py-3 text-[15.5px] font-bold leading-snug text-[#15151a]" style={{ background: TONE.cashout }}>

@@ -95,23 +95,29 @@ export const appRouter = router({
     .query(async ({ ctx, input }) => {
       const q = input.q.trim().replace(/^@/, "");
       if (!q) return [];
-      const rows = await ctx.prisma.profile.findMany({
-        where: {
-          OR: [
-            { handle: { contains: q, mode: "insensitive" } },
-            { displayName: { contains: q, mode: "insensitive" } },
-          ],
-        },
-        orderBy: { handle: "asc" },
-        take: input.limit,
-      });
-      return rows.map((r) => toProfile(r));
+      const [called, rows] = await Promise.all([
+        ctx.prisma.profile.findUnique({ where: { handle: q.toLowerCase() } }),
+        ctx.prisma.profile.findMany({
+          where: {
+            OR: [
+              { handle: { contains: q, mode: "insensitive" } },
+              { displayName: { contains: q, mode: "insensitive" } },
+            ],
+          },
+          orderBy: { handle: "asc" },
+          take: input.limit,
+        }),
+      ]);
+      // Whoever is called exactly that comes first, and isn't cut off by others with the same letters in their name.
+      const all = called ? [called, ...rows.filter((r) => r.id !== called.id)].slice(0, input.limit) : rows;
+      return all.map((r) => toProfile(r));
     }),
 
   // --- single post ---
   post: publicProcedure.input(z.object({ id: SuiAddress })).query(async ({ ctx, input }) => {
     const row = await ctx.prisma.post.findUnique({ where: { id: input.id } });
-    if (!row) return null;
+    // Taken down: what it said stays on the chain, but it isn't handed out from here any more, as in every list.
+    if (!row || row.deleted) return null;
     const [likeCount, replyCount] = await Promise.all([
       ctx.prisma.reaction.count({ where: { postId: row.id, kind: "like", value: 1 } }),
       ctx.prisma.post.count({ where: { replyTo: row.id, deleted: false } }),

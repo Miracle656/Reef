@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
 import { canonicalReactionBytes, canonicalReactionSessionBytes, REACTION_SESSION_MAX_MS, type ReactionMessage, type SignedReaction } from "@umbra/core";
-import { verifyReaction } from "../reactions";
+import type { PrismaClient } from "@prisma/client";
+import { applyReaction, verifyReaction } from "../reactions";
 
 const NOW = 1_800_000_000_000;
 const POST = "0x" + "f".repeat(64);
@@ -71,5 +72,19 @@ describe("who may like as an account", () => {
     expect(await check({ message, signature: byDevice, session }, session.expiresAt + 1)).toBe(false);
     const long = await setUp({ expiresAt: NOW + REACTION_SESSION_MAX_MS * 2 });
     expect(await check({ message: long.message, signature: long.byDevice, session: long.session })).toBe(false);
+  });
+});
+
+describe("when a like was given", () => {
+  it("is never later than now, whatever the device's clock says", async () => {
+    const { owner, message } = await setUp();
+    const kept: bigint[] = [];
+    const prisma = { reaction: { upsert: async (row: { create: { timestamp: bigint }; update: { timestamp: bigint } }) => kept.push(row.create.timestamp, row.update.timestamp) } } as unknown as PrismaClient;
+    for (const timestamp of [NOW + 8 * 60_000, NOW - 8 * 60_000]) {
+      const at = { ...message, timestamp };
+      const signature = (await owner.signPersonalMessage(canonicalReactionBytes(at))).signature;
+      expect(await applyReaction(prisma, { message: at, signature }, { now: NOW, verifyOwner })).toBe(true);
+    }
+    expect(kept.map(Number)).toEqual([NOW, NOW, NOW - 8 * 60_000, NOW - 8 * 60_000]);
   });
 });

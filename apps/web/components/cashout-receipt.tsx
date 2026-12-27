@@ -120,7 +120,7 @@ function SharePanel({ order, onBack }: { order: cashout.CashoutOrderView; onBack
     const file = new File([picture], name, { type: "image/png" });
     if (!navigator.canShare?.({ files: [file] })) {
       downloadPicture(picture, name);
-      toast("Picture saved");
+      toast("Picture saved ✓");
       return;
     }
     try {
@@ -178,7 +178,7 @@ export function CashoutReceipt({ order, network }: { order: cashout.CashoutOrder
     const blob = await canvasBlob(el);
     if (!blob) return toast("Couldn't make the picture");
     downloadPicture(blob, pictureName(card.reference));
-    toast("Picture saved");
+    toast("Picture saved ✓");
   }
 
   // Only money that arrived is shareable; a status that changed under us closes the picture.

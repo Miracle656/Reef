@@ -78,7 +78,7 @@ select {
   animation: umbra-pop 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* modern toast: glass card sliding up */
+/* a toast: slides up from below */
 @keyframes reef-toast-in {
   from {
     opacity: 0;
@@ -327,6 +327,15 @@ select {
   .job-ring { display: none; }
 }
 
+/* ---- a post on its own page (lib/poster.ts, `alone`) ----
+   As large as its width allows. Beside its replies it is also no taller than leaves
+   its buttons in sight: --over is what else stands in that column, and --beside the
+   picture or the post under the words, which is then the larger of the two. */
+.post-alone { font-size: min(190px, var(--size)); }
+@media (min-width: 956px) {
+  .post-alone { font-size: min(190px, var(--size), max(var(--least, 26px), calc((100dvh - var(--over, 390px) - var(--beside, 0px)) / var(--lines) / 1.06))); }
+}
+
 /* ---- the landing page ---- */
 @keyframes land-word { from { opacity: 0; transform: translateY(26px); } }
 .land-word { animation: land-word 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
@@ -351,4 +360,13 @@ select {
   .land-hero { transition: none !important; }
   .tear-pull { height: 0; }
   .tear-open { top: 0; }
+}
+
+/* ---- browsers from before spring 2023 ----
+   They can't mix colours, and Tailwind then paints a tenth of the ink as solid ink: nobody could read what is written on it. */
+@supports not (color: color-mix(in lab, red, red)) {
+  :root, .on-tint { --pale: rgba(21, 21, 26, 0.12); }
+  .dark { --pale: rgba(243, 243, 245, 0.12); }
+  .on-black { --pale: rgba(246, 245, 241, 0.12); }
+  .bg-ink\/10, .bg-ink\/20, .hover\:bg-ink\/15:hover { background-color: var(--pale); }
 }

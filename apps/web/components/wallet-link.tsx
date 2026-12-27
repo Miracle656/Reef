@@ -481,7 +481,7 @@ function Ready({ prepared, onAgain }: { prepared: PreparedLink; onAgain: () => v
   useEffect(() => {
     let gone = false;
     const until = Date.now() + 9_000;
-    void (async () => {
+    const ready = async () => {
       while (!gone && Date.now() < until) {
         const facts = await fetch(`/api/claim/${prepared.id}`, { cache: "no-store", signal: AbortSignal.timeout(5_000) })
           .then((r) => (r.ok ? (r.json() as Promise<LinkFacts>) : null))
@@ -493,8 +493,13 @@ function Ready({ prepared, onAgain }: { prepared: PreparedLink; onAgain: () => v
         }
         await new Promise((r) => setTimeout(r, 900));
       }
-      if (!gone) setDrawn(true);
-    })();
+    };
+    // The money is in the link by now. Whatever goes wrong with its picture or its short address, it has to be able to leave.
+    void ready()
+      .catch(() => {})
+      .then(() => {
+        if (!gone) setDrawn(true);
+      });
     return () => {
       gone = true;
     };

@@ -1,33 +1,19 @@
 import type { Metadata } from "next";
-import { socialApiUrl } from "@/lib/social-api";
+import { straight } from "@/lib/post-text";
+import { personCalled } from "@/lib/server/feed-read";
 
-/**
- * Server wrapper for the (client) profile page — its only job is the share
- * metadata: link previews get the person's name/bio as title/description,
- * and the sibling opengraph-image route supplies the reef card.
- */
-
-const INDEXER_URL = socialApiUrl();
-
+/** What a shared link to somebody's page says: their name, and what they say about themselves. Its picture is opengraph-image.tsx. */
 export async function generateMetadata({ params }: { params: Promise<{ handle: string }> }): Promise<Metadata> {
-  const { handle } = await params;
-  try {
-    const input = encodeURIComponent(JSON.stringify({ handle: handle.toLowerCase() }));
-    const r = await fetch(`${INDEXER_URL}/trpc/profileByHandle?input=${input}`, { next: { revalidate: 300 } });
-    const j = (await r.json()) as { result?: { data?: { handle: string; displayName: string | null; bio: string | null } | null } };
-    const p = j.result?.data;
-    if (!p) return { title: "ReeF" };
-    const title = `${p.displayName || p.handle} (@${p.handle}.reef) · ReeF`;
-    const description = p.bio || `@${p.handle}.reef on ReeF — the social layer of Sui.`;
-    return {
-      title,
-      description,
-      openGraph: { title, description, type: "profile" },
-      twitter: { card: "summary_large_image", title, description },
-    };
-  } catch {
-    return { title: "ReeF" };
-  }
+  const person = await personCalled((await params).handle);
+  if (!person) return { title: "ReeF" };
+  const title = `${straight(person.displayName ?? "") || person.handle} (@${person.handle}) on ReeF`;
+  const description = straight(person.bio ?? "").replace(/\s+/g, " ").trim() || `See what @${person.handle} posts on ReeF.`;
+  return {
+    title,
+    description,
+    openGraph: { title, description, siteName: "ReeF", type: "profile", url: `/u/${person.handle}` },
+    twitter: { card: "summary_large_image", title, description },
+  };
 }
 
 export default function ProfileLayout({ children }: { children: React.ReactNode }) {

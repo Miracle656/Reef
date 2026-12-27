@@ -8,6 +8,8 @@ import { walrus } from "@umbra/core";
 import { useSignedInAddress } from "@/lib/account";
 import { FEED, SOCIAL_EXTRAS, umbraConfig } from "@/lib/config";
 import { MSGS_SEEN_EVENT, readMsgsSeen } from "@/lib/msg-seen";
+import { isNew, useSeen } from "@/lib/notif-seen";
+import { useProfile } from "@/lib/people";
 import { trpc } from "@/lib/trpc";
 import { openWalletPanel } from "@/lib/wallet-nav";
 import { ComposeModal } from "./compose-modal";
@@ -56,8 +58,7 @@ export function PlusIcon({ className = cls }: { className?: string }) {
 
 type Item = { href: string; label: string; active: boolean; icon: ReactNode; badge?: number };
 
-/** Unread = notifications newer than the last time the user opened /notifications
- *  (persisted per-address in localStorage by the notifications page). */
+/** Unread = notifications newer than the last time the user looked at /notifications (lib/notif-seen.ts). */
 export function useUnreadNotifs(address?: string): number {
   const q = useQuery({
     queryKey: ["notifications", address],
@@ -65,9 +66,8 @@ export function useUnreadNotifs(address?: string): number {
     enabled: Boolean(address),
     refetchInterval: 30_000,
   });
-  if (!address || !q.data) return 0;
-  const seen = Number((typeof localStorage !== "undefined" && localStorage.getItem(`reef:notif-seen:${address}`)) || 0);
-  return q.data.filter((n) => n.createdAtMs > seen).length;
+  const seen = useSeen(address);
+  return address && q.data ? q.data.filter((n) => isNew(n, seen)).length : 0;
 }
 
 /** Unread chats = indexer message-pings newer than the last time the user was
@@ -98,11 +98,7 @@ function useNav() {
   const pathname = usePathname();
   // The feed's places only exist when the feed is on, and only then is its server asked anything.
   const social = FEED;
-  const profile = useQuery({
-    queryKey: ["profile-by-addr", account?.address],
-    queryFn: () => trpc.profileByAddress.query({ address: account!.address }),
-    enabled: Boolean(account) && social,
-  });
+  const profile = useProfile(social ? account?.address : undefined);
   const unread = useUnreadNotifs(social ? account?.address : undefined);
   const msgUnread = useUnreadMessages(SOCIAL_EXTRAS ? account?.address : undefined);
   const profileHref = profile.data ? `/u/${profile.data.handle}` : "/onboarding";

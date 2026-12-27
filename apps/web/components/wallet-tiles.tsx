@@ -15,8 +15,9 @@ import { Tile, type Go } from "./tile";
  * today's price, the card a link opens on.
  */
 
-// The card's drawing brings ReeF's lettering with it: after the page, not before.
-const ClaimCard = dynamic(() => import("./claim-card").then((m) => m.ClaimCard), { ssr: false });
+// The card's drawing brings ReeF's lettering with it: after the page, not before. It is only a drawing: if it doesn't arrive,
+// the tile goes without, and the wallet stays (somebody may be sending money over it).
+const ClaimCard = dynamic(() => import("./claim-card").then((m) => m.ClaimCard).catch(() => () => null), { ssr: false });
 
 const BANKS = ["058", "100004", "090405", "090267", "044"];
 

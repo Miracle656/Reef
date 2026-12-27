@@ -17,6 +17,7 @@ import { Fingerprint } from "./fingerprint";
 import { CashScreen, HomeScreen, KeyScreen, LAND_ICONS, LandIcon, LendScreen, LinkScreen, Phone, SendScreen } from "./landing-phone";
 import { PasskeySignIn } from "./passkey-sign-in";
 import { ReefMark } from "./reef-mark";
+import { SamplePost } from "./sample-post";
 import { Tear, useNear } from "./tear";
 
 /**
@@ -461,16 +462,9 @@ function More() {
         <Tile title="Sui's apps" line="Swap, stake and borrow in other people's apps, found from one place." tint="#a9c1ff">
           <SuiApps />
         </Tile>
-        <Tile title="A feed" line="Post, follow and like with the same account. A preview on Sui testnet: posts may be reset." tint="#e3c9a4" className="max-lg:col-span-2">
-          <span aria-hidden className="absolute -bottom-4 left-4 right-4 block -rotate-3 rounded-[22px] bg-[#f6f5f1] p-3.5 pb-7 transition-transform duration-500 group-hover:-translate-y-2 md:left-6 md:right-6 md:rounded-[26px] md:p-4 md:pb-8">
-            <span className="flex items-center gap-2.5 text-[14px] font-bold">
-              <span className="grid h-8 w-8 place-items-center rounded-full bg-[#c8b9ff] text-[14px] font-black">T</span>
-              A sample post
-              <svg className="ml-auto h-6 w-6 text-[#e8437f]" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 20.5C5 15.8 2.5 12.2 2.5 8.7 2.5 5.9 4.7 4 7.2 4c2 0 3.7 1.1 4.8 2.9C13.1 5.1 14.8 4 16.8 4c2.5 0 4.7 1.9 4.7 4.7 0 3.5-2.5 7.1-9.5 11.8z" />
-              </svg>
-            </span>
-            <span className="mt-2 block text-[17px] font-black leading-tight tracking-[-0.025em]">Paid for lunch in dollars.</span>
+        <Tile title="A feed" line="Post, follow and like with the same account. A preview on Sui testnet: posts may be reset." tint={TONE.feed} className="max-lg:col-span-2">
+          <span aria-hidden className="absolute right-4 top-[104px] w-[64%] transition-transform duration-500 group-hover:-translate-y-2 md:right-8 md:top-9 md:w-[42%] lg:left-6 lg:right-6 lg:top-[150px] lg:w-auto">
+            <SamplePost className="-rotate-3" />
           </span>
         </Tile>
         <Tile

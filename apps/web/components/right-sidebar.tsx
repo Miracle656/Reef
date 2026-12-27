@@ -2,15 +2,12 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { deepbook, walrus } from "@umbra/core";
-import { useSocialAccount } from "@/lib/account";
-import { umbraConfig } from "@/lib/config";
-import { trpc } from "@/lib/trpc";
+import { deepbook } from "@umbra/core";
 import { PAIRS, useDeepBook } from "@/lib/deepbook";
 import { getOracleState, getOracleTrades, listMarkets, toUsd } from "@/lib/predict";
-import { Avatar, Card } from "./ui";
+import { PersonRow, useNewPeople } from "./people";
+import { Card } from "./ui";
 import { PairIcons } from "./market-select";
-import { FollowButton } from "./follow-button";
 import { YourApps } from "./miniapp-grid";
 
 const FAINT = "#9A9AA6";
@@ -159,38 +156,17 @@ function FeaturedPredict() {
 }
 
 function WhoToFollow() {
-  const account = useSocialAccount();
-  const people = useQuery({
-    queryKey: ["suggested-profiles", account?.address],
-    queryFn: () => trpc.suggestedProfiles.query({ viewer: account?.address, limit: 5 }),
-  });
-  const following = useQuery({
-    queryKey: ["following", account?.address],
-    queryFn: async () => (await trpc.following.query({ address: account!.address })).map((r) => r.followee),
-    enabled: Boolean(account),
-  });
-  const followed = new Set(following.data ?? []);
-  const list = (people.data ?? []).filter((p) => !followed.has(p.owner)).slice(0, 3);
-
-  if (!list.length) return null;
+  const people = useNewPeople(3);
+  if (!people.length) return null;
   return (
-    <Card className="px-5 py-4">
-      <h3 className="mb-1.5 text-[17px] font-black">Who to follow</h3>
-      <div>
-        {list.map((p) => (
-          <div key={p.id} className="flex items-center gap-3 py-[11px]">
-            <Link href={`/u/${p.handle}`} className="shrink-0">
-              <Avatar name={p.handle} src={p.avatarBlobId ? walrus.urlFor(umbraConfig, p.avatarBlobId) : null} size={40} />
-            </Link>
-            <Link href={`/u/${p.handle}`} className="min-w-0 flex-1">
-              <p className="truncate text-[14.5px] font-bold leading-tight hover:underline">{p.displayName || p.handle}</p>
-              <p className="truncate font-mono text-[11.5px] text-ink-faint">@{p.handle}</p>
-            </Link>
-            <FollowButton target={p.owner} />
-          </div>
+    <section>
+      <h3 className="mb-2.5 text-[17px] font-black">Who to follow</h3>
+      <ul className="space-y-2">
+        {people.map((p) => (
+          <PersonRow key={p.id} person={p} />
         ))}
-      </div>
-    </Card>
+      </ul>
+    </section>
   );
 }
 

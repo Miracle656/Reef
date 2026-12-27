@@ -69,9 +69,9 @@ connects you to other Sui apps, with every transaction shown to you before it is
 - **No fee and no gas token.** A sponsor pays the gas and the passkey signs: one prompt to post,
   follow or edit a profile.
 - **Likes, reposts and bookmarks are signed messages**, not transactions. The passkey signs once to
-  allow a key kept on the device to react for 30 days. That key can't post, follow or move money.
+  allow a key kept on the device to react for 29 days. That key can't post, follow or move money.
 - **Images are stored on Walrus.**
-- Replies, quotes, mentions, For you and Following, notifications and search.
+- Replies, quotes, mentions, everyone's posts or only the people you follow, notifications and search.
 
 The feed sits beside a wallet that holds real money, so the rule is strict: nothing on the feed's
 side shows a balance or moves a coin, and every feed page says it is a preview on the test network.
@@ -220,7 +220,7 @@ on-chain registry for the app list.
 | [`packages/core`](packages/core) | Everything both apps share: the Sui client, transaction builders, passkey, wallet, swap, money links, shops, the rules for naira in and out, apps and reviews. 511 tests. |
 | [`packages/ui`](packages/ui) | Design tokens and the Tailwind v4 theme. |
 | [`packages/creator-coin`](packages/creator-coin) | A creator-coin template. |
-| [`services/indexer`](services/indexer) | The feed's server as a standalone service for local work: events into Postgres, a tRPC API, the sponsor endpoint. 32 tests. |
+| [`services/indexer`](services/indexer) | The feed's server as a standalone service for local work: events into Postgres, a tRPC API, the sponsor endpoint. 36 tests. |
 | [`docs`](docs) | The mini app guide, sponsorship, passkey recovery, and research. |
 
 pnpm workspaces and Turborepo. TypeScript strict throughout.

@@ -8,6 +8,7 @@ import { Big } from "./big";
 import { ClaimCard } from "./claim-card";
 import { Fingerprint } from "./fingerprint";
 import { HomeScreen, LandIcon, Phone } from "./landing-phone";
+import { SamplePost } from "./sample-post";
 import { Awning } from "./shopfront";
 import { useNear } from "./tear";
 
@@ -116,18 +117,7 @@ const PICTURE = {
       ))}
     </span>
   ),
-  feed: (
-    <span className="mx-auto block w-full max-w-[520px] -rotate-2 rounded-[28px] p-5 md:rounded-[36px] md:p-7" style={{ background: PAPER }}>
-      <span className="flex items-center gap-3 text-[16px] font-bold md:text-[19px]">
-        <span className="grid h-10 w-10 place-items-center rounded-full bg-[#c8b9ff] text-[17px] font-black md:h-14 md:w-14 md:text-[23px]">T</span>
-        A sample post
-        <svg className="ml-auto h-7 w-7 text-[#e8437f] md:h-9 md:w-9" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 20.5C5 15.8 2.5 12.2 2.5 8.7 2.5 5.9 4.7 4 7.2 4c2 0 3.7 1.1 4.8 2.9C13.1 5.1 14.8 4 16.8 4c2.5 0 4.7 1.9 4.7 4.7 0 3.5-2.5 7.1-9.5 11.8z" />
-        </svg>
-      </span>
-      <span className="mt-3 block text-[clamp(20px,7.2cqw,38px)] font-black leading-[1.05] tracking-[-0.025em] md:mt-5">Paid for lunch in dollars.</span>
-    </span>
-  ),
+  feed: <SamplePost className="mx-auto w-full max-w-[520px] -rotate-2" />,
   apps: <Apps />,
   phone: (
     <span className="-mb-[340px] block self-center md:-mb-[330px]">

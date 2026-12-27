@@ -1,194 +1,187 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Post, ReactionMessage } from "@umbra/core";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes } from "react";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Post, ReactionMessage, SignedReaction } from "@umbra/core";
 import { useSocialAccount } from "@/lib/account";
-import { useSignReaction } from "@/lib/gasless";
+import { forgetReactionSession, useSignReaction } from "@/lib/gasless";
+import { plainly } from "@/lib/people";
 import { trpc } from "@/lib/trpc";
-import { ComposeForm } from "./compose-box";
+import { cn } from "@/lib/utils";
+import { QuoteSheet } from "./compose-modal";
+import { GLYPH, Glyph } from "./glyph";
 import { toast } from "./toaster";
 
-type Kind = "like" | "repost" | "bookmark";
+type Kind = ReactionMessage["kind"];
+type Actions = Awaited<ReturnType<typeof trpc.postActions.query>>;
+/** One press: what it turns on or off, and what the passkey's helper key is signing for it. */
+type Press = { kind: Kind; on: boolean; signed: Promise<SignedReaction> };
 
-export function ActionBar({ post }: { post: Post }) {
-  const account = useSocialAccount();
+/** How each of the three is kept: whether it is on, and how many people have. */
+const HELD = { like: ["liked", "likes"], repost: ["reposted", "reposts"], bookmark: ["bookmarked", "bookmarks"] } as const satisfies Record<Kind, readonly [keyof Actions, keyof Actions]>;
+const turned = (was: Actions, { kind, on }: Pick<Press, "kind" | "on">): Actions => {
+  const [is, many] = HELD[kind];
+  return was[is] === on ? was : { ...was, [is]: on, [many]: Math.max(0, was[many] + (on ? 1 : -1)) };
+};
+
+const short = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+/** What a button is for, with how many have done it once that is known. */
+const says = (what: string, n: number | undefined, one: string, more: string) => (n === undefined ? what : `${what}: ${n === 0 ? `no ${more} yet` : n === 1 ? `1 ${one}` : `${n.toLocaleString("en")} ${more}`}`);
+
+const PILL = "inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-[15px] font-bold tabular-nums transition-[background-color,color,transform] active:scale-90";
+const PALE = "bg-ink/10 text-ink hover:bg-ink/15";
+const DARK = "bg-ink text-on-ink";
+
+/** It is said once, the first time somebody keeps a post: most apps keep this list to yourself. */
+let saidWhoSees = false;
+
+/** One thing to do with a post: its sign, and how many have done it once anybody has. */
+function Act({ d, on = false, count = 0, filled = false, className = "", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { d: string; on?: boolean; count?: number; /** its sign fills up when it is on */ filled?: boolean }) {
+  return (
+    <button type="button" className={cn(PILL, on ? DARK : PALE, className)} {...props}>
+      <Sign d={d} full={filled && on} />
+      {count > 0 ? <span>{short.format(count)}</span> : null}
+    </button>
+  );
+}
+
+const Sign = ({ d, full = false }: { d: string; full?: boolean }) => (
+  // A new key when it fills: it pops.
+  <svg key={String(full)} className={cn("h-5 w-5 shrink-0", full && "job-in")} viewBox="0 0 24 24" fill={full ? "currentColor" : "none"} stroke="currentColor" strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d={d} />
+  </svg>
+);
+
+/** What can be done with a post: answer it, pass it on, like it, keep it, send it to somebody. */
+export function ActionBar({ post, name, here = false }: { post: Post; name: string; /** this is the post's own page */ here?: boolean }) {
+  const me = useSocialAccount()?.address;
   const sign = useSignReaction();
   const qc = useQueryClient();
-  const [repostMenu, setRepostMenu] = useState(false);
-  const [quoting, setQuoting] = useState(false);
+  const [passing, setPassing] = useState(false);
+  const [quoting, setQuoting] = useState<boolean | null>(null);
+  /** what was pressed before it was known how the post stands */
+  const [early, setEarly] = useState<Partial<Record<Kind, boolean>>>({});
+  const row = useRef<HTMLDivElement>(null);
 
-  const s = useQuery({
-    queryKey: ["post-actions", post.id, account?.address],
-    queryFn: () => trpc.postActions.query({ postId: post.id, viewer: account?.address }),
-  });
-  const d = s.data;
+  const key = ["post-actions", post.id, me];
+  const state = useQuery({ queryKey: key, queryFn: () => trpc.postActions.query({ postId: post.id, viewer: me }) });
 
-  const toggle = useMutation({
-    mutationFn: async ({ kind, active }: { kind: Kind; active: boolean }) => {
-      if (!account) throw new Error("Sign in first");
-      const message: ReactionMessage = {
-        kind,
-        postId: post.id,
-        reactor: account.address,
-        timestamp: Date.now(),
-        value: (active ? 0 : 1) as 0 | 1,
-      };
-      // The first reaction on this browser asks for the passkey once; after that they are silent.
-      return trpc.addReaction.mutate(await sign(message));
+  // Every press counts at once, on every card of the same post: what is still on its way is laid over
+  // what the server last said, so one that fails leaves nothing behind to be put right.
+  const about = ["press", post.id, me];
+  const pressed = useMutationState({ filters: { mutationKey: about, status: "pending" }, select: (m) => m.state.variables as Press });
+  const d = state.data && pressed.reduce(turned, state.data);
+  const isOn = (kind: Kind) => (d ? d[HELD[kind][0]] : (early[kind] ?? false));
+
+  const press = useMutation({
+    mutationKey: about,
+    // Sent one after another: the server keeps whichever arrives last.
+    scope: { id: about.join(" ") },
+    mutationFn: async ({ signed }: Press) => {
+      const { ok } = await trpc.addReaction.mutate(await signed);
+      if (ok) return;
+      forgetReactionSession(me!);
+      throw new Error("The feed didn't take that. Try again.");
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["post-actions", post.id] }),
-    onError: (e) => toast(e instanceof Error ? e.message : "Something went wrong"),
+    onSuccess: async (_, was) => {
+      await qc.cancelQueries({ queryKey: key });
+      qc.setQueryData<Actions>(key, (known) => known && turned(known, was));
+      qc.invalidateQueries({ queryKey: ["reacted"] });
+      if (was.kind !== "bookmark" || !was.on || saidWhoSees) return;
+      saidWhoSees = true;
+      // Somebody without a handle has no page yet.
+      toast(qc.getQueryData(["profile-by-addr", me]) === null ? "Kept. Once you pick a name it is on your page, where everybody can see it ✓" : "Kept on your page, where everybody can see it ✓");
+    },
+    onError: (e, was) => {
+      setEarly((all) => ({ ...all, [was.kind]: !was.on }));
+      toast(plainly(e, "That didn't go through. Try again."));
+    },
+    // Counted afresh after the last one, and not waited for.
+    onSettled: () => {
+      if (qc.isMutating({ mutationKey: about }) === 1) void qc.invalidateQueries({ queryKey: ["post-actions", post.id] });
+    },
   });
+
+  /** Turn one the other way than its button shows. Until it is known how the post stands they all show off, so a press then means on: what somebody liked before stays liked. */
+  const act = (kind: Kind) => {
+    if (!me) return toast("Open your wallet first: it is your account here too.");
+    const on = !isOn(kind);
+    if (!d) setEarly((all) => ({ ...all, [kind]: on }));
+    // The first one on this browser asks for the passkey once, and so from the press itself; after that they are silent.
+    const signed = sign({ kind, postId: post.id, reactor: me, timestamp: Date.now(), value: on ? 1 : 0 });
+    signed.catch(() => {}); // heard where it is sent
+    press.mutate({ kind, on, signed });
+  };
 
   const share = async () => {
     const url = `${location.origin}/p/${post.id}`;
     try {
-      if (navigator.share) await navigator.share({ url, title: "ReeF" });
-      else {
-        await navigator.clipboard.writeText(url);
-        toast("Link copied ✓");
-      }
+      if (navigator.share) return await navigator.share({ url, title: `A post by ${name} on ReeF` });
+    } catch (e) {
+      // Closed by the person: that is an answer. Anything else, and the link is copied instead.
+      if ((e as Error)?.name === "AbortError") return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      toast("Link copied ✓");
     } catch {
-      /* user dismissed share sheet */
+      toast("This browser won't let ReeF copy the link. Open the post and copy its address.");
     }
   };
 
-  const busy = toggle.isPending || !account;
+  // The row turns over to ask how to pass it on. Its first answer has the keyboard, and Escape turns it back.
+  // The keyboard goes back to Repost with it, or once the quote's pop-up has closed.
+  const away = passing || quoting === true;
+  const wasAway = useRef(false);
+  useEffect(() => {
+    const to = passing ? "[data-pass]" : wasAway.current && !away ? "[data-repost]" : null;
+    if (to) row.current?.querySelector<HTMLElement>(to)?.focus({ preventScroll: true });
+    wasAway.current = away;
+  }, [passing, away]);
 
   return (
-    <>
-      {repostMenu ? <div className="fixed inset-0 z-20" onClick={() => setRepostMenu(false)} /> : null}
-      {quoting ? (
-        <div className="fixed inset-0 z-50 grid place-items-start justify-center bg-ink/40 p-4 pt-[12vh]" onClick={() => setQuoting(false)}>
-          <div
-            className="w-full max-w-lg rounded-3xl border border-[color:var(--glass-border)] bg-surface p-5 shadow-[var(--shadow-glass-lg)]"
-            onClick={(e) => e.stopPropagation()}
+    <div ref={row} className="mt-4 flex items-center gap-1.5">
+      {passing ? (
+        <div role="group" aria-label="Pass this post on" className="job-in flex w-full items-center gap-1.5" onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setPassing(false))}>
+          <button
+            type="button"
+            data-pass=""
+            onClick={() => {
+              setPassing(false);
+              act("repost");
+            }}
+            className={cn(PILL, DARK, "flex-1 whitespace-nowrap")}
           >
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-base font-black tracking-tight">Quote post</h3>
-              <button type="button" onClick={() => setQuoting(false)} aria-label="Close" className="grid h-8 w-8 place-items-center rounded-full text-ink-soft hover:bg-surface-muted">
-                ✕
-              </button>
-            </div>
-            <ComposeForm autoFocus quote={post} placeholder="Add your take…" onPosted={() => setQuoting(false)} />
-          </div>
+            <Sign d={GLYPH.repost} /> {isOn("repost") ? "Undo repost" : "Repost"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPassing(false);
+              setQuoting(true);
+            }}
+            className={cn(PILL, DARK, "flex-1 whitespace-nowrap")}
+          >
+            <Sign d={GLYPH.pen} /> Quote
+          </button>
+          <Act d={GLYPH.close} aria-label="Never mind" onClick={() => setPassing(false)} />
         </div>
-      ) : null}
-      <div className="mt-3 flex max-w-sm items-center justify-between text-ink-soft">
-      <Link href={`/p/${post.id}`} className="group inline-flex items-center gap-1.5 text-sm transition-colors hover:text-accent" aria-label="Comments">
-        <Icon name="comment" />
-        <span>{d?.replyCount ?? 0}</span>
-      </Link>
-
-      <div className="relative">
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            setRepostMenu((v) => !v);
-          }}
-          disabled={busy}
-          className={`inline-flex items-center gap-1.5 text-sm transition-colors hover:text-emerald-500 disabled:opacity-50 ${d?.reposted ? "text-emerald-500" : ""}`}
-          aria-pressed={d?.reposted}
-          aria-label="Repost or quote"
-        >
-          <Icon name="repost" />
-          <span>{d?.reposts ?? 0}</span>
-        </button>
-        {repostMenu ? (
-          <div className="absolute bottom-full left-0 z-30 mb-2 w-44 rounded-2xl border border-[color:var(--glass-border)] bg-surface p-1 shadow-[var(--shadow-glass-lg)]" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              onClick={() => {
-                setRepostMenu(false);
-                toggle.mutate({ kind: "repost", active: d?.reposted ?? false });
-              }}
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-semibold hover:bg-surface-muted"
-            >
-              <Icon name="repost" />
-              {d?.reposted ? "Undo repost" : "Repost"}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setRepostMenu(false);
-                setQuoting(true);
-              }}
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-semibold hover:bg-surface-muted"
-            >
-              <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-              </svg>
-              Quote
-            </button>
-          </div>
-        ) : null}
-      </div>
-
-      <button
-        type="button"
-        onClick={() => toggle.mutate({ kind: "like", active: d?.liked ?? false })}
-        disabled={busy}
-        className={`inline-flex items-center gap-1.5 text-sm transition-colors hover:text-accent disabled:opacity-50 ${d?.liked ? "text-accent" : ""}`}
-        aria-pressed={d?.liked}
-        aria-label="Like"
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/sui.png" alt="" className={`h-4 w-4 transition ${d?.liked ? "" : "opacity-40 grayscale"}`} />
-        <span>{d?.likes ?? 0}</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => toggle.mutate({ kind: "bookmark", active: d?.bookmarked ?? false })}
-        disabled={busy}
-        className={`inline-flex items-center gap-1.5 text-sm transition-colors hover:text-amber-500 disabled:opacity-50 ${d?.bookmarked ? "text-amber-500" : ""}`}
-        aria-pressed={d?.bookmarked}
-        aria-label="Bookmark"
-      >
-        <Icon name="bookmark" filled={d?.bookmarked} />
-        <span>{d?.bookmarks ?? 0}</span>
-      </button>
-
-      <button type="button" onClick={share} className="inline-flex items-center text-sm transition-colors hover:text-ink" aria-label="Share">
-        <Icon name="share" />
-      </button>
-      </div>
-    </>
-  );
-}
-
-function Icon({ name, filled }: { name: "comment" | "repost" | "bookmark" | "share"; filled?: boolean }) {
-  const common = { className: "h-[18px] w-[18px]", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
-  if (name === "comment")
-    return (
-      <svg {...common}>
-        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-      </svg>
-    );
-  if (name === "repost")
-    return (
-      <svg {...common}>
-        <path d="m17 1 4 4-4 4" />
-        <path d="M3 11V9a4 4 0 0 1 4-4h14" />
-        <path d="m7 23-4-4 4-4" />
-        <path d="M21 13v2a4 4 0 0 1-4 4H3" />
-      </svg>
-    );
-  if (name === "bookmark")
-    return (
-      <svg {...common} fill={filled ? "currentColor" : "none"}>
-        <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-      </svg>
-    );
-  return (
-    <svg {...common}>
-      <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-      <polyline points="16 6 12 2 8 6" />
-      <line x1="12" x2="12" y1="2" y2="15" />
-    </svg>
+      ) : (
+        <>
+          {here ? null : (
+            <Link href={`/p/${post.id}`} aria-label={says("Replies", d?.replyCount, "reply", "replies")} className={cn(PILL, PALE)}>
+              <Glyph d={GLYPH.reply} className="h-5 w-5 shrink-0" width={2.3} />
+              {d?.replyCount ? <span>{short.format(d.replyCount)}</span> : null}
+            </Link>
+          )}
+          <Act d={GLYPH.repost} data-repost="" on={isOn("repost")} count={d?.reposts} aria-expanded={false} aria-label={says(isOn("repost") ? "You reposted this. Repost or quote" : "Repost or quote", d?.reposts, "repost", "reposts")} onClick={() => (me ? setPassing(true) : act("repost"))} />
+          <Act d={GLYPH.drop} filled on={isOn("like")} count={d?.likes} aria-pressed={isOn("like")} aria-label={says("Like", d?.likes, "like", "likes")} onClick={() => act("like")} />
+          <Act d={GLYPH.save} filled on={isOn("bookmark")} count={d?.bookmarks} aria-pressed={isOn("bookmark")} aria-label={says("Bookmark", d?.bookmarks, "bookmark", "bookmarks")} onClick={() => act("bookmark")} />
+          <Act d={GLYPH.share} aria-label="Share" onClick={share} className="ml-auto" />
+        </>
+      )}
+      {quoting === null ? null : <QuoteSheet post={post} open={quoting} onClose={() => setQuoting(false)} />}
+    </div>
   );
 }

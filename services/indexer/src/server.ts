@@ -27,7 +27,14 @@ export function createServer(env: IndexerEnv, opts: { basePath?: string } = {}):
 
   app.use(
     "/trpc/*",
-    trpcServer({ endpoint: `${base}/trpc`, router: appRouter, createContext: () => createContext() }),
+    trpcServer({
+      endpoint: `${base}/trpc`,
+      router: appRouter,
+      createContext: () => createContext(),
+      onError: ({ path, error }) => {
+        if (error.code === "INTERNAL_SERVER_ERROR") console.error(`[feed] ${path}:`, error.message);
+      },
+    }),
   );
 
   app.route("/", imgRoutes(env));

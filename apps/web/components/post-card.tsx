@@ -2,200 +2,150 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
-import { deepbook, walrus, type Post } from "@umbra/core";
-import { umbraConfig } from "@/lib/config";
-import { trpc } from "@/lib/trpc";
-import { shortAddr, timeAgo } from "@/lib/utils";
-import { PAIRS, useDeepBook, type Pair } from "@/lib/deepbook";
-import { getOracleState, toUsd } from "@/lib/predict";
-import { isOnlyEmoji } from "@/lib/emoji";
-import { RichText } from "./rich-text";
-import { QuoteCard } from "./quote-card";
-import { Avatar } from "./ui";
-import { CoinIcon, PairIcons } from "./market-select";
+import type { CSSProperties } from "react";
+import type { Post, Profile } from "@umbra/core";
+import { SOCIAL_EXTRAS } from "@/lib/config";
+import { nameOf, useProfile } from "@/lib/people";
+import { hasLink, readPost } from "@/lib/post-text";
+import { alone, setting } from "@/lib/poster";
+import { toneOf } from "@/lib/tones";
+import { cn, shortAddr, timeAgo } from "@/lib/utils";
 import { ActionBar } from "./action-bar";
+import { Face } from "./people";
+import { detectPair, detectPredictMarket, PredictEmbed, TradeEmbed } from "./post-extras";
+import { Pictures } from "./post-pictures";
+import { OVER_A_QUOTE, QuoteCard } from "./quote-card";
+import { RichText } from "./rich-text";
+import { Bone } from "./skeleton";
 
-export function PostCard({ post }: { post: Post }) {
-  const router = useRouter();
-  const author = useQuery({
-    queryKey: ["profile-by-addr", post.author],
-    queryFn: () => trpc.profileByAddress.query({ address: post.author }),
-  });
-  const a = author.data;
-  const handleHref = a ? `/u/${a.handle}` : "#";
-  const verified = Boolean(a?.suinsName);
-  const pair = post.text ? detectPair(post.text) : null;
-  const market = post.text ? detectPredictMarket(post.text) : null;
-  // A /p/<id> reference makes this a quote post — embed the quoted card.
-  const quoteId = post.text?.match(/(?:https?:\/\/[^\s]+)?\/p\/(0x[0-9a-fA-F]+)/)?.[1] ?? null;
-  // Hide raw /m/<id> and /p/<id> links from the body — embed cards replace them.
-  let bodyText = post.text ?? "";
-  if (market) bodyText = bodyText.replace(/\/m\/[A-Za-z0-9_-]+(?:\?strike=[0-9.]+)?/, "");
-  if (quoteId) bodyText = bodyText.replace(/(?:https?:\/\/[^\s]+)?\/p\/0x[0-9a-fA-F]+/, "");
-  bodyText = bodyText.trim();
-
+/** Who wrote it, and when. The time is the way to the post itself, for a keyboard too. */
+function PostHead({ post, author, loading = false, large = false }: { post: Post; author: Profile | null | undefined; loading?: boolean; large?: boolean }) {
+  const name = nameOf(author, post.author);
+  const face = <Face address={post.author} blob={author?.avatarBlobId} className={large ? "h-14 w-14" : "h-11 w-11"} />;
+  const says = cn("block truncate pb-px font-black leading-[1.15] tracking-[-0.022em]", large ? "text-[22px]" : "text-[17px]");
+  const at = new Date(post.createdAtMs);
   return (
-    <article className="border-b border-[color:var(--glass-border)] px-5 py-4 transition-colors hover:bg-[color:color-mix(in_srgb,var(--accent)_3%,transparent)]">
-      <div className="flex gap-3">
-        <Link href={handleHref} className="shrink-0">
-          <Avatar name={a?.handle ?? post.author} src={a?.avatarBlobId ? walrus.urlFor(umbraConfig, a.avatarBlobId) : null} size={46} />
+    <header className="flex min-w-0 items-center gap-3">
+      {author ? (
+        <Link href={`/u/${author.handle}`} tabIndex={-1} aria-hidden className="shrink-0">
+          {face}
         </Link>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <Link href={handleHref} className="truncate text-[15.5px] font-bold hover:underline">
-              {a?.displayName ?? "Someone"}
+      ) : (
+        face
+      )}
+      <div className="min-w-0">
+        {loading ? (
+          <Bone className="mb-1.5 h-4 w-28 rounded-full" />
+        ) : author ? (
+          <Link href={`/u/${author.handle}`} className={cn(says, "hover:underline")}>
+            <bdi>{name}</bdi>
+          </Link>
+        ) : (
+          <p className={says}>Someone</p>
+        )}
+        {/* a long handle gives way to the time, which is the way to the post */}
+        <p className="flex text-[14.5px] font-medium text-ink-soft">
+          {loading ? null : <span className="truncate">{author ? `@${author.handle}` : shortAddr(post.author)}</span>}
+          <span className="shrink-0 whitespace-pre">
+            {loading ? "" : " · "}
+            <Link href={`/p/${post.id}`} aria-label={`Open the post, from ${at.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`} className="hover:underline">
+              {timeAgo(post.createdAtMs)}
             </Link>
-            {verified ? <SealCheck /> : null}
-            <Link href={handleHref} className="truncate font-mono text-[12.5px] text-ink-faint">
-              @{a?.handle ?? shortAddr(post.author)}
-            </Link>
-            <span className="whitespace-nowrap font-mono text-[12.5px] text-ink-faint">· {timeAgo(post.createdAtMs)}</span>
-            <Dots />
-          </div>
-
-          {bodyText ? (
-            // div (not Link) so links/mentions inside the text stay valid anchors
-            <div
-              onClick={() => router.push(`/p/${post.id}`)}
-              className="mt-1 block cursor-pointer whitespace-pre-wrap break-words text-[15.5px] leading-[1.5] text-[#26262c]"
-            >
-              <RichText text={bodyText} emojiSize={isOnlyEmoji(bodyText) ? 40 : 20} />
-            </div>
-          ) : null}
-
-          {post.media.length === 1 ? (
-            // Single image: show it whole (no crop), just capped in height.
-            <div className="mt-3 overflow-hidden rounded-[18px] border border-[color:var(--glass-border)] bg-surface-muted">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={walrus.urlFor(umbraConfig, post.media[0]!)} alt="" className="mx-auto max-h-[32rem] w-full object-contain" />
-            </div>
-          ) : post.media.length > 1 ? (
-            // Multiple images: uniform grid tiles, cover-cropped for a clean mosaic.
-            <div className="mt-3 grid grid-cols-2 gap-2 overflow-hidden rounded-[18px]">
-              {post.media.map((blob) => (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img key={blob} src={walrus.urlFor(umbraConfig, blob)} alt="" className="max-h-80 w-full object-cover" />
-              ))}
-            </div>
-          ) : null}
-
-          {quoteId && quoteId !== post.id ? <QuoteCard id={quoteId} /> : null}
-          {pair ? <TradeEmbed pair={pair} /> : null}
-          {market ? <PredictEmbed id={market.id} strike={market.strike} /> : null}
-
-          <ActionBar post={post} />
-        </div>
+          </span>
+        </p>
       </div>
+    </header>
+  );
+}
+
+/**
+ * One post. A few words on their own are a poster, in their author's colour,
+ * as large as they go; more words, a picture or somebody else's post sit on a
+ * quiet panel. On the post's own page (`PostAlone`) it has the colour to
+ * itself whatever it holds.
+ */
+export function PostCard({ post, thread = false }: { post: Post; /** what it answers is shown above it already */ thread?: boolean }) {
+  const { text, quotes, name, author } = useReadPost(post);
+  const set = setting(text, { company: post.media.length > 0 || hasLink(text), ...(quotes ? OVER_A_QUOTE : {}) });
+  const poster = set.kind === "poster" && text !== "";
+  const open = useOpenPost(post.id);
+  return (
+    <article aria-label={`Post by ${name}`} className={cn("relative overflow-clip rounded-[28px] p-4 md:p-5", poster ? "on-tint" : "bg-[color:var(--field)]")} style={poster ? { background: toneOf(post.author) } : undefined}>
+      <PostHead post={post} author={author.data} loading={author.isPending} />
+      {post.replyTo && !thread ? (
+        <Link href={`/p/${post.replyTo}`} className="mt-3 inline-block text-[14.5px] font-bold underline decoration-2 underline-offset-[3px]">
+          An answer to another post
+        </Link>
+      ) : null}
+      {text ? (
+        <div onClick={open} className="mt-3.5 cursor-pointer @container">
+          <p dir="auto" className={cn(set.className, poster && "pb-[0.08em]")} style={set.style}>
+            <RichText text={text} />
+          </p>
+        </div>
+      ) : null}
+      {post.media.length > 0 ? (
+        <div onClick={open} className="-mx-4 mt-3.5 cursor-pointer md:-mx-5">
+          <Pictures blobs={post.media} by={name} />
+        </div>
+      ) : null}
+      {quotes ? <QuoteCard id={quotes} on={poster ? toneOf(post.author) : undefined} /> : null}
+      <Extras text={post.text} />
+      <ActionBar post={post} name={name} />
     </article>
   );
 }
 
-/** Inline trade card — shown when a post references a known pair (e.g. "WAL → DEEP"). */
-function TradeEmbed({ pair }: { pair: Pair }) {
-  const db = useDeepBook();
-  const mid = useQuery({ queryKey: ["mid", pair.key], queryFn: () => deepbook.getMidPrice(db, pair.key), refetchInterval: 20000 });
-  const price = mid.data;
+/** The same on its own page, straight on the colour. */
+export function PostAlone({ post }: { post: Post }) {
+  const { text, quotes, name, author } = useReadPost(post);
+  const company = post.media.length > 0 || Boolean(quotes);
+  const set = alone(text, company);
   return (
-    <div className="mt-3 flex items-center gap-3.5 rounded-[18px] border border-[color:var(--glass-border)] bg-surface-glass p-4">
-      <PairIcons base={pair.base} quote={pair.quote} size={42} />
-      <div className="min-w-0 flex-1">
-        <div className="font-mono text-[11px] text-ink-faint">{pair.base} → {pair.quote}</div>
-        <div className="text-[18px] font-bold tabular-nums">
-          {price != null ? (price < 1 ? price.toPrecision(4) : price.toLocaleString(undefined, { maximumFractionDigits: 2 })) : "—"}{" "}
-          <span className="text-[13px] font-medium text-ink-faint">{pair.quote}</span>
-        </div>
-      </div>
-      <Link href="/trade" className="rounded-full bg-accent px-4 py-2 text-[12.5px] font-bold text-on-accent">Trade</Link>
-    </div>
-  );
-}
-
-// ── Predict market embed ──────────────────────────────────────────────────────
-
-const MODEL_VOL = 0.6;
-function normCdf(x: number): number {
-  const t = 1 / (1 + 0.2316419 * Math.abs(x));
-  const d = 0.3989422804014327 * Math.exp((-x * x) / 2);
-  const p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
-  return x >= 0 ? 1 - p : p;
-}
-function impliedUpProb(forward: number, strike: number, ms: number): number {
-  if (forward <= 0 || strike <= 0 || ms <= 0) return 0.5;
-  const T = ms / (365.25 * 24 * 3600 * 1000);
-  const sigT = MODEL_VOL * Math.sqrt(Math.max(T, 1e-9));
-  const d2 = (Math.log(forward / strike) - 0.5 * MODEL_VOL * MODEL_VOL * T) / sigT;
-  return Math.min(0.98, Math.max(0.02, normCdf(d2)));
-}
-const usd0 = (n: number) => `$${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
-const usd2 = (n: number) => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-/** Extract a Predict market reference from post text: `/m/<oracleId>[?strike=<n>]`. */
-function detectPredictMarket(text: string): { id: string; strike?: number } | null {
-  const m = text.match(/\/m\/([A-Za-z0-9_-]+)(?:\?strike=([0-9.]+))?/);
-  if (!m) return null;
-  return { id: m[1]!, strike: m[2] ? Number(m[2]) : undefined };
-}
-
-/** Inline prediction-market card — live oracle price + implied YES%, taps to /m/[id]. */
-function PredictEmbed({ id, strike }: { id: string; strike?: number }) {
-  const q = useQuery({ queryKey: ["oracle", id], queryFn: () => getOracleState(id), refetchInterval: 20000 });
-  const st = q.data;
-  const asset = st?.oracle.underlying_asset ?? "BTC";
-  const forward = st?.latest_price ? toUsd(st.latest_price.forward) : null;
-  const expiry = st?.oracle.expiry;
-  const yes = strike != null && forward != null && expiry != null ? impliedUpProb(forward, strike, expiry - Date.now()) : null;
-  const href = strike != null ? `/m/${id}?strike=${strike}` : `/m/${id}`;
-
-  return (
-    <Link href={href} className="lift mt-3 flex items-center gap-3.5 rounded-[18px] border border-[color:var(--glass-border)] bg-surface-glass p-4 transition-colors hover:bg-surface-muted">
-      <CoinIcon symbol={asset} size={44} />
-      <div className="min-w-0 flex-1">
-        <div className="font-mono text-[11px] text-ink-faint">Prediction market</div>
-        <div className="truncate text-[15px] font-bold">
-          {strike != null ? `Will ${asset} be above ${usd0(strike)}?` : `${asset} price`}
-        </div>
-        <div className="truncate text-[12.5px] text-ink-soft">
-          {forward != null ? `${asset} ${usd2(forward)}` : "Loading…"}
-          {expiry ? ` · expires ${new Date(expiry).toLocaleDateString()}` : ""}
-        </div>
-      </div>
-      {yes != null ? (
-        <div className="shrink-0 text-right">
-          <div className="text-[19px] font-bold tabular-nums text-accent-ink">{Math.round(yes * 100)}%</div>
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-faint">yes</div>
+    <article aria-label={`Post by ${name}`} style={company ? ({ "--beside": "330px", "--least": "34px" } as CSSProperties) : undefined}>
+      <PostHead post={post} author={author.data} loading={author.isPending} large />
+      {text ? (
+        <div className="mt-5 @container">
+          <p dir="auto" className={cn(set.className, "pb-[0.08em]")} style={set.style}>
+            <RichText text={text} />
+          </p>
         </div>
       ) : null}
-      <span className="shrink-0 rounded-full bg-accent px-4 py-2 text-[12.5px] font-bold text-on-accent">Predict</span>
-    </Link>
+      {post.media.length > 0 ? (
+        <div className="mt-5 overflow-clip rounded-[24px]">
+          <Pictures blobs={post.media} by={name} whole />
+        </div>
+      ) : null}
+      {quotes ? <QuoteCard id={quotes} on={toneOf(post.author)} /> : null}
+      <Extras text={post.text} />
+      <p className="mt-5 text-[14.5px] font-medium text-ink-soft">{new Date(post.createdAtMs).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" })}</p>
+      <ActionBar post={post} name={name} here />
+    </article>
   );
 }
 
-function detectPair(text: string): Pair | null {
-  const up = text.toUpperCase();
-  const sep = "\\s*(?:→|->|\\/|\\s+TO\\s+)\\s*";
-  for (const p of PAIRS) {
-    // match either order — "WAL/SUI" or "SUI/WAL" both resolve to the real pair.
-    const a = new RegExp(`\\b${p.base}\\b${sep}\\b${p.quote}\\b`);
-    const b = new RegExp(`\\b${p.quote}\\b${sep}\\b${p.base}\\b`);
-    if (a.test(up) || b.test(up)) return p;
-  }
-  return null;
+function useReadPost(post: Post) {
+  const author = useProfile(post.author);
+  const read = readPost(post.text);
+  return { ...read, quotes: read.quotes === post.id ? null : read.quotes, author, name: nameOf(author.data, post.author) };
 }
 
-function SealCheck() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="#0A84FF" aria-label="verified" className="shrink-0">
-      <path d="M12 1l2.4 1.8 3 .2 1 2.8 2.4 1.8-.8 2.9.8 2.9-2.4 1.8-1 2.8-3 .2L12 23l-2.4-1.8-3-.2-1-2.8L3.2 16.4 4 13.5l-.8-2.9 2.4-1.8 1-2.8 3-.2z" />
-      <path d="M9.5 12.5l1.8 1.8 3.5-3.8" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+/** A tap on the words opens the post. Marking some of them to copy doesn't. */
+function useOpenPost(id: string) {
+  const router = useRouter();
+  return () => {
+    if (!window.getSelection()?.toString()) router.push(`/p/${id}`);
+  };
 }
 
-function Dots() {
+function Extras({ text }: { text: string }) {
+  if (!SOCIAL_EXTRAS || !text) return null;
+  const pair = detectPair(text);
+  const market = detectPredictMarket(text);
   return (
-    <svg className="ml-auto shrink-0 text-ink-faint" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-      <circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" />
-    </svg>
+    <>
+      {pair ? <TradeEmbed pair={pair} /> : null}
+      {market ? <PredictEmbed id={market.id} strike={market.strike} /> : null}
+    </>
   );
 }

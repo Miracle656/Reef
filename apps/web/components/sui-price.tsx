@@ -94,6 +94,8 @@ export function PriceChart({
     onAt(Math.round(Math.min(Math.max((e.clientX - box.left) / box.width, 0), 1) * last));
   };
   const step = (e: KeyboardEvent) => {
+    // With one of these it is the browser's own: back, or forward.
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     const from = at ?? last;
     const to = { ArrowLeft: from - 1, ArrowDown: from - 1, ArrowRight: from + 1, ArrowUp: from + 1, PageDown: from - 10, PageUp: from + 10, Home: 0, End: last }[e.key];
     if (to === undefined) return;
@@ -135,7 +137,7 @@ export function PriceChart({
         if (!held.current) onAt(null);
       }}
       // pan-y: a finger moving down the page still scrolls it.
-      className={cn("relative cursor-crosshair touch-pan-y select-none overflow-hidden outline-none focus-visible:outline-[3px] focus-visible:-outline-offset-[6px] focus-visible:outline-current", className)}
+      className={cn("relative cursor-crosshair touch-pan-y select-none overflow-hidden focus-visible:outline-[3px] focus-visible:-outline-offset-[6px] focus-visible:outline-current", className)}
     >
       <Drawing d={points.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(2)} ${y(p[1]).toFixed(2)}`).join(" ")} />
       <span className="absolute top-2 -translate-x-1/2 whitespace-nowrap text-[15px] font-bold" style={mark(prices.indexOf(hi))}>

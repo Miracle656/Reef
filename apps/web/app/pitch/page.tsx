@@ -65,7 +65,7 @@ const Tag = ({ children, on = false }: { children: ReactNode; on?: boolean }) =>
 
 const PLUGS: { tone: Tone; name: string; says: string; line: string; live: boolean }[] = [
   { tone: "home", name: "Wallet", says: "Live", live: true, line: "Hold dollars, send them free, put them in a link, and move between them and naira." },
-  { tone: "activity", name: "Feed", says: "Preview on testnet", live: false, line: "Profiles, posts and follows that are objects you own." },
+  { tone: "feed", name: "Feed", says: "Preview on testnet", live: false, line: "Profiles, posts and follows that are objects you own." },
   { tone: "shop", name: "Apps", says: "Live", live: true, line: "Sui's apps with your wallet in them. You see what they will do before you sign." },
 ];
 
@@ -195,7 +195,7 @@ export default function PitchPage() {
       </Slide>
 
       {/* 7 */}
-      <Slide tone="activity">
+      <Slide tone="feed">
         <div className="grid items-center gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
           <Head says={["Posts you own.", "No fee to post."]} of={0.54} />
           <DocsPicture of="feed" />
@@ -269,7 +269,7 @@ export default function PitchPage() {
         <div className="grid gap-x-14 gap-y-9 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.3fr)] lg:items-center">
           <ul className="space-y-5 lg:space-y-[calc(var(--u)*1.8)]">
             {[
-              ["559", "automated tests: 511 in the shared core, 32 in the server, 16 in Move."],
+              ["563", "automated tests: 511 in the shared core, 36 in the server, 16 in Move."],
               ["29", "design decisions written down with their reasons, in the open repo."],
             ].map(([n, line]) => (
               <li key={n}>

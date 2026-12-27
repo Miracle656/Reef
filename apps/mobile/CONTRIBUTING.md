@@ -73,8 +73,8 @@ Backend: run the indexer (`pnpm --filter @umbra/indexer dev`, needs `DATABASE_UR
 Port each from `apps/web` (the data/onchain bits are already shared):
 
 - [x] **Design refresh** — "liquid neobrutalism": Sui-blue accent (`#0a84ff`), frosted cards, soft shadows, big radii, lighter type. Tokens in `packages/ui/tokens.ts`; the web theme is `packages/ui/theme.css` (CSS — translate to NativeWind classes / RN styles).
-- [x] **Cast-style compose** with **image previews** (up to 2, removable) + a **Tokenize toggle** (`app/compose.tsx`; web: `components/compose-modal.tsx`, `compose-box.tsx`). The toggle is UI-only on both platforms until the mint engine lands.
-- [x] **Likes** — Sui-logo icon, grey→blue, **per-user persisted** via `trpc.likeState` + `addReaction` (sign personal message with the zkLogin keypair). Web: `components/like-button.tsx`.
+- [x] **Cast-style compose** with **image previews** (up to 2, removable) (`app/compose.tsx`; web: `components/compose-box.tsx`). The phone's **Tokenize toggle** is drawn only with `SOCIAL_EXTRAS` and does nothing until the mint engine lands; the web took its own out.
+- [x] **Likes** — Sui-logo icon, grey→blue, **per-user persisted** via `trpc.postActions` + `addReaction` (sign personal message with the zkLogin keypair). Web: `components/action-bar.tsx`.
 - [x] **Toasts** + auto-refresh after posting (post is indexed ~4s later). `components/toaster.tsx` (`toast(msg)`, mounted in `app/_layout.tsx`).
 - [x] **DeepBook trade terminal** (`/trade`): pair selector (all testnet pools + SULTAN), live order book (`deepbook.getOrderBook`), price chart. ⚠️ `lightweight-charts` is web-only — use a RN chart lib (e.g. `react-native-wagmi-charts` or `victory-native`).
 - [x] **Predict feed** — real DeepBook Predict BTC oracle markets + livestream "pops". Web: `lib/predict.ts` (port as-is — it's just `fetch`), `components/predict-feed.tsx`.

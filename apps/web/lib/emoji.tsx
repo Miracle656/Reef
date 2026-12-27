@@ -4,18 +4,16 @@
  * Animated emojis — Telegram-style motion. Renders each emoji as Google's
  * **Noto Animated Emoji** (animated WebP, auto-plays + loops in every browser),
  * so emojis look consistent + alive across platforms instead of the OS's static
- * set. Falls back to the native unicode emoji when a glyph has no animated form.
+ * set. The same one stands still for people who asked for less movement, and
+ * when it has no moving form; the device's own is drawn when neither loads.
  *
  * No Lottie/runtime dependency — just an <img> off the gstatic CDN.
  */
 
 import { useState, type ReactNode } from "react";
+import { EMOJI_RE } from "./emoji-signs";
 
 const NOTO = "https://fonts.gstatic.com/s/e/notoemoji/latest";
-
-/** Emoji + attached modifiers (skin tone, ZWJ sequences, variation selector). */
-const EMOJI_RE =
-  /\p{Extended_Pictographic}(?:‍\p{Extended_Pictographic}|[️\u{1F3FB}-\u{1F3FF}])*/gu;
 
 /** Noto filename codepoints: hex, underscore-joined, variation-selector dropped. */
 function codepointsFor(emoji: string): string {
@@ -25,25 +23,31 @@ function codepointsFor(emoji: string): string {
     .join("_");
 }
 
-export function AnimatedEmoji({ char, size = 20 }: { char: string; size?: number }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) return <span style={{ fontSize: size * 0.95, lineHeight: 1 }}>{char}</span>;
+/** `size` in pixels, or in ems ("1.1em") to go with the words around it. */
+export function AnimatedEmoji({ char, size = 20 }: { char: string; size?: number | string }) {
+  const [tries, setTries] = useState(0);
+  if (tries > 1) return <span style={{ fontSize: typeof size === "number" ? size * 0.95 : "0.95em", lineHeight: 1 }}>{char}</span>;
+  const at = `${NOTO}/${codepointsFor(char)}`;
+  const still = `${at}/emoji.svg`;
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={`${NOTO}/${codepointsFor(char)}/512.webp`}
-      alt={char}
-      loading="lazy"
-      draggable={false}
-      className="inline-block select-none align-[-0.18em]"
-      style={{ width: size, height: size }}
-      onError={() => setFailed(true)}
-    />
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcSet={still} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={tries === 0 ? `${at}/512.webp` : still}
+        alt={char}
+        loading="lazy"
+        draggable={false}
+        className="inline-block select-none align-[-0.18em]"
+        style={{ width: size, height: size }}
+        onError={() => setTries((n) => n + 1)}
+      />
+    </picture>
   );
 }
 
 /** Split a string into nodes, replacing emoji with animated Noto emoji. */
-export function renderEmoji(text: string, size = 20): ReactNode[] {
+export function renderEmoji(text: string, size: number | string = 20): ReactNode[] {
   const out: ReactNode[] = [];
   let last = 0;
   let key = 0;
@@ -55,11 +59,6 @@ export function renderEmoji(text: string, size = 20): ReactNode[] {
   }
   if (last < text.length) out.push(text.slice(last));
   return out;
-}
-
-/** How many emoji are in the string (for jumbo detection). */
-export function emojiCount(text: string): number {
-  return (text.match(EMOJI_RE) ?? []).length;
 }
 
 /** True when the message is only emoji (+ whitespace) — render them big/jumbo. */

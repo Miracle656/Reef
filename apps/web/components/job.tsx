@@ -1,11 +1,11 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import Link from "next/link";
 import { cashout } from "@umbra/core";
 import { SMALL, ems, fill } from "@/lib/big-type";
 import { TONE, type Tone } from "@/lib/tones";
-import { cn } from "@/lib/utils";
+import { cn, scrollerOf } from "@/lib/utils";
 import { AppShell } from "./app-shell";
 import { GLYPH, Glyph } from "./glyph";
 import { RollingText, dotted, zeroed } from "./rolling";
@@ -47,18 +47,45 @@ export function JobPage({ href = "/wallet", children }: { href?: string; childre
 }
 
 /** Where the way back goes, for someone who can't see it. */
-const BACK_TO: Record<string, string> = { "/wallet": "Back to wallet", "/apps": "Back to Apps", "/settings": "Back to Profile" };
+const BACK_TO: Record<string, string> = { "/wallet": "Back to wallet", "/apps": "Back to Apps", "/settings": "Back to Profile", "/feed": "Back to the feed" };
 
 /** The step of a job that is still loading. */
 const LOADING = "loading";
 
 const ROUND = "grid h-11 w-11 shrink-0 place-items-center rounded-full bg-black/10 transition-transform active:scale-90";
 
+/**
+ * Beside a long list the colour stays in sight. When it is taller than the
+ * place it is in, it moves up first until its foot shows, and stays there:
+ * held by its top, its last part would only be reached at the end of the list.
+ */
+function useHeld(on: boolean) {
+  const colour = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = colour.current;
+    if (!on || !el) return;
+    const box = scrollerOf(el);
+    if (!box) return;
+    const fit = () => {
+      const over = el.offsetHeight + 40 - box.clientHeight;
+      if (over > 0) el.style.setProperty("--held", `${20 - over}px`);
+      else el.style.removeProperty("--held");
+    };
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [on]);
+  return colour;
+}
+
 export function Job({
   tone,
   title,
+  note,
   kicker,
   right,
+  bar,
   top,
   children,
   onBack,
@@ -66,6 +93,7 @@ export function Job({
   quiet = false,
   seam,
   list = false,
+  level = false,
   full = false,
 }: {
   /** one of ReeF's own colours, or somebody else's app's */
@@ -73,10 +101,14 @@ export function Job({
   title: string;
   /** the title is only read out: what is below says it larger. There is no way back then either. */
   quiet?: boolean;
+  /** a few words under the title, true of every page of its kind */
+  note?: string;
   /** beside the way back in place of the title, which what is below says larger */
   kicker?: ReactNode;
   /** at the far end of the title's line */
   right?: ReactNode;
+  /** in place of that line, on a page whose title is only read out: what it is steered with */
+  bar?: ReactNode;
   /** the coloured part: the one thing this is about */
   top: ReactNode;
   /** what goes with it, under or beside the colour; without it the colour fills the place */
@@ -89,6 +121,8 @@ export function Job({
   seam?: ReactNode;
   /** what goes with it is a long list, so it gets the wider side */
   list?: boolean;
+  /** the coloured part answers to what is beside it, so it stands at the top, level with that, and not at the foot */
+  level?: boolean;
   /** nobody is signed in, so there is no nav bar under it on a phone: the colour takes the whole screen */
   full?: boolean;
 }) {
@@ -100,6 +134,7 @@ export function Job({
   const heading = useRef<HTMLHeadingElement>(null);
   const own = useRef<string | null>(null);
   const at = frame.at ?? own;
+  const colour = useHeld(!popup && !alone);
   useEffect(() => {
     const was = at.current;
     at.current = step;
@@ -111,11 +146,17 @@ export function Job({
     if (!box.current?.contains(document.activeElement)) el?.focus({ preventScroll: true });
   }, [at, step]);
   const arrow = <Glyph d={GLYPH.back} />;
+  const name = (
+    <Title ref={heading} tabIndex={-1} className={quiet || kicker ? "sr-only" : "min-w-0 truncate py-1 text-[24px] font-black leading-none tracking-[-0.035em] outline-none md:text-[28px]"}>
+      {title}
+    </Title>
+  );
 
   return (
     <div ref={box} className="@container">
       <div className={alone ? "" : `@3xl:grid ${list ? "@3xl:grid-cols-[minmax(0,0.78fr)_minmax(0,1fr)]" : "@3xl:grid-cols-[minmax(0,1.14fr)_minmax(0,1fr)]"}`}>
         <section
+          ref={colour}
           className={cn(
             // clip, not hidden: a hidden box can still be scrolled sideways by what is focused in it
             "on-tint relative flex flex-col overflow-clip rounded-b-[34px] px-4 pb-5 pt-4 transition-[background-color] duration-500",
@@ -128,7 +169,7 @@ export function Job({
                   : "min-h-[calc(100dvh-var(--foot,7rem))] md:min-h-[calc(100dvh-74px)]"
               : popup
                 ? "@3xl:sticky @3xl:top-2.5 @3xl:min-h-[min(620px,calc(94dvh-20px))] @3xl:self-start"
-                : "@3xl:sticky @3xl:top-5 @3xl:min-h-[calc(100dvh-74px)] @3xl:self-start",
+                : "@3xl:sticky @3xl:top-[var(--held,1.25rem)] @3xl:min-h-[calc(100dvh-74px)] @3xl:self-start",
           )}
           style={{ backgroundColor: TONE[tone as Tone] ?? tone }}
         >
@@ -144,13 +185,19 @@ export function Job({
                 {arrow}
               </Link>
             ) : null}
-            <Title ref={heading} tabIndex={-1} className={quiet || kicker ? "sr-only" : "min-w-0 truncate py-1 text-[24px] font-black leading-none tracking-[-0.035em] outline-none md:text-[28px]"}>
-              {title}
-            </Title>
+            {note ? (
+              <div className="min-w-0">
+                {name}
+                <p className="-mt-0.5 truncate text-[13.5px] font-bold leading-tight">{note}</p>
+              </div>
+            ) : (
+              name
+            )}
             {kicker ? <span className="min-w-0 truncate text-[17px] font-bold">{kicker}</span> : null}
+            {bar ? <div className="min-w-0 flex-1">{bar}</div> : null}
             {right ? <div className="ml-auto shrink-0">{right}</div> : null}
           </header>
-          <div key={step} className={cn("job-in relative z-10", alone ? "flex flex-1 flex-col pt-6" : seam ? "pt-5" : "pt-5 @3xl:mt-auto")}>
+          <div key={step} className={cn("job-in relative z-10", alone ? "flex flex-1 flex-col pt-6" : seam || level ? "pt-5" : "pt-5 @3xl:mt-auto")}>
             {top}
           </div>
         </section>
@@ -334,8 +381,20 @@ export function Tabs<T extends string>({
     // only as it appears
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  /** Tab goes past them, and the arrow keys from one to the next, as on any row of tabs. */
+  const keys = (e: KeyboardEvent<HTMLElement>) => {
+    // With one of these it is the browser's own: back, or forward.
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const at = options.findIndex((o) => o.value === value);
+    const to = ({ ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: -1 } as Record<string, number | undefined>)[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = (to + options.length) % options.length;
+    e.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")[next]?.focus({ preventScroll: true });
+    if (next !== at) onChange(options[next]!.value);
+  };
   return (
-    <div className="flex rounded-full bg-black/10 p-1" role="tablist" aria-label={label}>
+    <div className="flex rounded-full bg-ink/10 p-1" role="tablist" aria-label={label} onKeyDown={keys}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -343,8 +402,9 @@ export function Tabs<T extends string>({
           type="button"
           role="tab"
           aria-selected={value === o.value}
+          tabIndex={value === o.value ? 0 : -1}
           onClick={() => value !== o.value && onChange(o.value)}
-          className={cn("h-11 flex-1 rounded-full px-3 text-[15px] font-bold transition-colors", value === o.value && "bg-ink text-on-ink")}
+          className={cn("h-11 flex-1 rounded-full px-2 text-[15px] font-bold transition-colors", value === o.value && "bg-ink text-on-ink")}
         >
           {o.show}
         </button>
@@ -442,11 +502,12 @@ export function ToneLink({ tone, href, icon, children, line, out = false, news =
 // ---- before there is anything to show ---------------------------------------------
 
 /** A job still loading: its colour and its name are there at once, and grey shapes hold the places. */
-export function JobSkeleton({ tone, title }: { tone: Tone; title: string }) {
+export function JobSkeleton({ tone, title, note }: { tone: Tone; title: string; note?: string }) {
   return (
     <Job
       tone={tone}
       title={title}
+      note={note}
       step={LOADING}
       top={
         <div role="status" aria-label="Loading">
@@ -471,15 +532,16 @@ export function JobSkeleton({ tone, title }: { tone: Tone; title: string }) {
 }
 
 /** A job that can't be done right now: why, in one large sentence, and what to do about it. */
-export function JobStuck({ tone, title, children, body, onRetry, action }: { tone: Tone; title: string; children: ReactNode; body?: ReactNode; onRetry?: () => void; action?: ReactNode }) {
+export function JobStuck({ tone, title, note, children, body, onRetry, action }: { tone: Tone; title: string; note?: string; children: ReactNode; body?: ReactNode; onRetry?: () => void; action?: ReactNode }) {
   return (
     <Job
       tone={tone}
       title={title}
+      note={note}
       step="stuck"
       top={
         <div className="mt-auto max-w-[680px]">
-          <p className="text-[38px] font-black leading-[1] tracking-[-0.03em] [text-wrap:balance] md:text-[60px]">{children}</p>
+          <p className="text-[38px] font-black leading-[1] tracking-[-0.03em] [overflow-wrap:anywhere] [text-wrap:balance] md:text-[60px]">{children}</p>
           {body ? <div className="mt-4 max-w-[560px] text-[17px] font-medium leading-snug">{body}</div> : null}
           {onRetry ? (
             <Button size="lg" className="mt-6" onClick={onRetry}>

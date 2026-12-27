@@ -40,7 +40,7 @@ const GROUPS: readonly DocsGroup[] = [
       ["links", "Money links", "link"],
       ["earn", "Earn", "earn"],
       ["shops", "Shops", "shop"],
-      ["feed", "The feed", "activity"],
+      ["feed", "The feed", "feed"],
       ["apps", "Apps", "home"],
       ["phone", "The phone app", "profile"],
       ["safety", "Keep it safe", "quantum"],
@@ -344,9 +344,9 @@ export default function DocsPage() {
             <Point title="Refunds and naira">Refund from the list of sales, back to whoever paid. Cash out what you took like any other dollars.</Point>
           </Topic>
 
-          <Topic id="feed" tone="activity" name="The feed" say="It uses the same passkey, so there is nothing new to sign up for: pick a handle and you are in.">
+          <Topic id="feed" tone="feed" name="The feed" say="It uses the same passkey, so there is nothing new to sign up for: pick a handle and you are in.">
             <Point title="Posting is free">ReeF pays the network fee. Posting, following and editing your profile each take one passkey prompt.</Point>
-            <Point title="Likes are quiet">The first like asks your passkey once. After that, likes, reposts and bookmarks need no prompt for 30 days.</Point>
+            <Point title="Likes are quiet">The first like asks your passkey once. After that, likes, reposts and bookmarks need no prompt for about four weeks.</Point>
             <Point title="Your posts are yours">A profile, a post and a follow list are objects on Sui that belong to your address.</Point>
             <Notice tone="cashout">The feed is a preview. It runs on Sui&apos;s test network, so posts and profiles may be reset. It never touches your money: the wallet is separate.</Notice>
           </Topic>

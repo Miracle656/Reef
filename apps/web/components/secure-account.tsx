@@ -104,7 +104,7 @@ export function SecureAccount({ onAdded }: { onAdded?: () => void }) {
     },
     onSuccess: async () => {
       await refresh();
-      toast("Passkey removed");
+      toast("Passkey removed ✓");
     },
     onError: (e) => setError(e instanceof Error ? e.message : "Couldn't remove the passkey"),
   });
