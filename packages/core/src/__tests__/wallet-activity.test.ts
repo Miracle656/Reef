@@ -27,6 +27,18 @@ describe("a wallet's history", () => {
     expect(got!.changes).toEqual([{ symbol: "USDC", decimals: 6, amount: -2_500_000n }]);
   });
 
+  it("doesn't call a payment a swap when the network gave back more than its fee", () => {
+    // Real numbers: clearing away an old coin returned 0.00125 SUI on top of the fee.
+    const got = read(tx(ME, [change(ME, "USDC", "-25000000"), change(ME, "SUI", "1252295"), change(FRIEND, "USDC", "25000000")]));
+    expect(got).toMatchObject({ kind: "out", counterparty: FRIEND });
+    expect(got!.changes).toEqual([{ symbol: "USDC", decimals: 6, amount: -25_000_000n }]);
+    // SUI that somebody else sent, or that came back together with dollars, is money and stays
+    expect(read(tx(FRIEND, [change(ME, "USDC", "3000000"), change(ME, "SUI", "18900000")]))!.changes.map((c) => c.symbol)).toEqual(["USDC", "SUI"]);
+    expect(read(tx(ME, [change(ME, "USDC", "3000000"), change(ME, "SUI", "18900000")]))!.changes.map((c) => c.symbol)).toEqual(["USDC", "SUI"]);
+    // and dollars that became SUI are still a swap
+    expect(read(tx(ME, [change(ME, "USDC", "-1000000"), change(ME, "SUI", "1744000000")]))).toMatchObject({ kind: "swap" });
+  });
+
   it("shows SUI sent as SUI sent, fee and all", () => {
     const got = read(tx(ME, [change(ME, "SUI", "-1001200000"), change(FRIEND, "SUI", "1000000000")]));
     expect(got).toMatchObject({ kind: "out", counterparty: FRIEND });

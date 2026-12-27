@@ -82,7 +82,9 @@ export function activityFrom(raw: RawActivity, owner: string, coins: readonly Wa
 
   // The fee the wallet paid rides along as a small drop in SUI: leave it out when something else moved.
   const isFee = (c: ActivityChange) => sentByMe && c.symbol === "SUI" && c.amount < 0n && -c.amount <= FEE_CEILING;
-  if (changes.length > 1) changes = changes.filter((c) => !isFee(c));
+  // Clearing away old coins can give back more than the fee was. Beside money that left, so small a rise in SUI is that, and no swap.
+  const isRebate = (c: ActivityChange) => sentByMe && c.symbol === "SUI" && c.amount > 0n && c.amount <= FEE_CEILING && changes.every((o) => o === c || o.amount < 0n);
+  if (changes.length > 1) changes = changes.filter((c) => !isFee(c) && !isRebate(c));
   changes.sort((a, b) => (a.amount > 0n === b.amount > 0n ? 0 : a.amount > 0n ? -1 : 1));
 
   const cameIn = changes.some((c) => c.amount > 0n);
