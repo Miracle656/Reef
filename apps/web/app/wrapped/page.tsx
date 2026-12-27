@@ -323,7 +323,7 @@ export default function WrappedPage() {
                   <Creature persona={p} className="block h-auto w-full wide:h-[19cqh]" />
                 </li>
               ))}
-              <li className="hidden items-end rounded-[34px] bg-surface-muted p-[2cqh] text-[min(2.3cqw,3.9cqh)] font-black leading-[0.95] tracking-[-0.03em] wide:flex">Which one are you?</li>
+              <li className="hidden items-end rounded-[34px] bg-surface-muted p-[2cqh] text-[min(2.3cqw,3.9cqh)] font-black leading-none tracking-[-0.03em] wide:flex">Which one are you?</li>
             </ul>
           </section>
         )}

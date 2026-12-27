@@ -40,7 +40,7 @@ export function Giant({ text, tall = 30, high = 40, alone = false, className = "
 }
 
 /** A sentence large enough to be the card's one thing. */
-const Head = ({ children }: { children: ReactNode }) => <h2 className="sw-head font-black leading-[0.92] tracking-[-0.03em] [text-wrap:balance]">{children}</h2>;
+const Head = ({ children }: { children: ReactNode }) => <h2 className="sw-head font-black leading-none tracking-[-0.03em] [text-wrap:balance]">{children}</h2>;
 export const Line = ({ children, className = "" }: { children: ReactNode; className?: string }) => <p className={cn("sw-line max-w-[30em] font-bold leading-[1.24] tracking-[-0.015em] [text-wrap:pretty]", className)}>{children}</p>;
 const Note = ({ children }: { children: ReactNode }) => <p className="sw-note max-w-[52ch] font-medium leading-[1.35]">{children}</p>;
 
@@ -428,7 +428,7 @@ function Card({ s, who }: { s: wrapped.WrappedSummary; who: string }) {
         <p className="sw-note truncate font-bold">{short(who)}</p>
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <p className="sw-row mt-1 font-black leading-[0.94] tracking-[-0.03em]" style={{ ["--size" as string]: 1.24 } as CSSProperties}>
+            <p className="sw-row mt-1 font-black leading-none tracking-[-0.03em]" style={{ ["--size" as string]: 1.24 } as CSSProperties}>
               {persona.name}
             </p>
           </div>

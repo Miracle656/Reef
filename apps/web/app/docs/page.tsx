@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { CopyPill } from "@/components/copy-button";
 import { DocsContents, type DocsGroup } from "@/components/docs-contents";
@@ -7,12 +6,10 @@ import { GLYPH, Glyph } from "@/components/glyph";
 import { Notice, Numbered } from "@/components/job";
 import { ReefMark } from "@/components/reef-mark";
 import { Sign } from "@/components/shopfront";
+import { about } from "@/lib/cards";
 import { TONE, type Tone } from "@/lib/tones";
 
-export const metadata: Metadata = {
-  title: "ReeF docs",
-  description: "How to use ReeF, and how to build a mini app that opens inside it.",
-};
+export const metadata = about("docs");
 
 /**
  * The docs, as one page (intodreef.xyz/docs): using ReeF, building a mini app,
@@ -23,7 +20,7 @@ export const metadata: Metadata = {
  */
 
 const PAGE = "mx-auto w-full max-w-[1480px] px-4 md:px-10";
-const BIG = "font-black leading-[0.94] tracking-[-0.03em] [text-wrap:balance]";
+const BIG = "font-black leading-none tracking-[-0.03em] [text-wrap:balance]";
 const REPO = "https://github.com/Miracle656/Reef";
 
 const GROUPS: readonly DocsGroup[] = [
@@ -235,7 +232,7 @@ export default function DocsPage() {
             <br />
             explained.
           </h1>
-          <p className="mt-6 max-w-[640px] text-[19px] font-bold leading-snug md:mt-10 md:text-[27px]">A dollar wallet you open with a passkey, a feed where your posts are yours, and a way into Sui&apos;s apps with your wallet already in them.</p>
+          <p className="mt-6 max-w-[640px] text-[19px] font-bold leading-snug md:mt-10 md:text-[27px]">A dollar wallet you open with a passkey, a feed where your posts are yours, and a way into Sui&apos;s apps.</p>
         </div>
       </header>
       <div className={`${PAGE} relative -mt-[62px] grid gap-2.5 md:-mt-[104px] md:grid-cols-3 md:gap-4`}>

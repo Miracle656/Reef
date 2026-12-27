@@ -16,7 +16,7 @@
  */
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction } from "@mysten/sui/transactions";
-import { isValidSuiAddress, normalizeSuiAddress } from "@mysten/sui/utils";
+import { isValidSuiAddress, isValidSuiNSName, normalizeSuiAddress, normalizeSuiNSName } from "@mysten/sui/utils";
 import { fullnodeUrl, type SuiNetwork } from "../config";
 
 export type WalletNetwork = Extract<SuiNetwork, "mainnet" | "testnet">;
@@ -268,10 +268,10 @@ export function recipientHint(value: string): RecipientHint | null {
   }
 }
 
-/** Who a payment is going to: the address, and the name that was typed for it if one was. */
+/** Who a payment is going to: the address, and the name it was looked up from if one was typed. */
 export interface Recipient {
   address: string;
-  /** the SuiNS name as typed, tidied (`alice.sui`, `@alice`); null when an address was typed */
+  /** the SuiNS name in full (`alice.sui`, also for `@alice`); null when an address was typed */
   name: string | null;
 }
 
@@ -306,6 +306,9 @@ export interface NameResolver {
   core: { resolveNameServiceAddress(options: { name: string }): Promise<{ address?: string | null }> };
 }
 
+/** A name written out. The feed calls people `@ada`, but as a place to send money that is `ada.sui`, which may be somebody else's: every screen says the whole of it. */
+const inFull = (name: string): string => (isValidSuiNSName(name) ? normalizeSuiNSName(name, "dot") : name);
+
 /**
  * Turn what was typed in "To" into an address: a full address as it is, or a
  * SuiNS name looked up on the network. The address a name points to is what
@@ -320,7 +323,7 @@ export async function resolveRecipient(client: NameResolver, value: string): Pro
       throw new WalletInputError("Enter a .sui name or a full Sui address (0x followed by 64 characters)");
     }
   }
-  const name = value.trim().toLowerCase();
+  const name = inFull(value.trim().toLowerCase());
   let found: string | null | undefined;
   try {
     found = (await client.core.resolveNameServiceAddress({ name })).address;

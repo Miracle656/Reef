@@ -13,17 +13,20 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { FEED, SOCIAL_EXTRAS } from "@/lib/mode";
+import { READERS } from "@/lib/readers";
 
-/** The wallet's pages. `/shop/<name>` is a shop's public page: a price list and a button that opens the wallet's pay page. `/c/<link>` is where a claim link opens: someone without a wallet lands there first, so it must never bounce to one. `/auth` is the sign-in return page older phone builds rely on; `/pitch` (the deck) and `/docs` are pages of words only; `/wrapped` reads any address's public year and signs nothing. */
-const WALLET_PAGES = [/^\/$/, /^\/wallet(\/|$)/, /^\/shop\/[a-z0-9-]+$/i, /^\/c\/[^/]+$/, /^\/settings(\/|$)/, /^\/auth(\/|$)/, /^\/pitch$/, /^\/docs$/, /^\/wrapped$/];
+/** The wallet's pages. `/shop/<name>` is a shop's public page: a price list and a button that opens the wallet's pay page, and beside it the picture a link to it shows. `/c/<link>` is where a claim link opens: someone without a wallet lands there first, so it must never bounce to one. `/auth` is the sign-in return page older phone builds rely on; `/pitch` (the deck) and `/docs` are pages of words only; `/wrapped` reads any address's public year and signs nothing. */
+const WALLET_PAGES = [/^\/$/, /^\/wallet(\/|$)/, /^\/shop\/[a-z0-9-]+(\/opengraph-image)?$/i, /^\/c\/[^/]+$/, /^\/settings(\/|$)/, /^\/auth(\/|$)/, /^\/pitch$/, /^\/docs$/, /^\/wrapped$/];
 /** The feed's pages. */
 /** Mini apps: other people's Sui apps, opened inside ReeF (lib/miniapp.ts). */
 const APP_PAGES = [/^\/apps(\/|$)/];
 const FEED_PAGES = [/^\/feed(\/|$)/, /^\/onboarding$/, /^\/u\//, /^\/p\//, /^\/search(\/|$)/, /^\/notifications(\/|$)/];
 
 export function middleware(req: NextRequest) {
+  const { pathname, search } = req.nextUrl;
+  // How much a link asks for is looked up for these, and only for these (app/wallet/pay/asked).
+  if (pathname === "/wallet/pay" && search && READERS.test(req.headers.get("user-agent") ?? "")) return NextResponse.rewrite(new URL(`/wallet/pay/asked${search}`, req.url));
   if (SOCIAL_EXTRAS) return NextResponse.next();
-  const { pathname } = req.nextUrl;
   const open = FEED ? [...WALLET_PAGES, ...APP_PAGES, ...FEED_PAGES] : [...WALLET_PAGES, ...APP_PAGES];
   if (open.some((re) => re.test(pathname))) return NextResponse.next();
   return NextResponse.redirect(new URL("/wallet", req.url));

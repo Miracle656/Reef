@@ -70,7 +70,7 @@ export function DocsContents({ groups }: { groups: readonly DocsGroup[] }) {
           title="Contents"
           list
           top={
-            <p aria-hidden className="text-[clamp(48px,14vw,64px)] font-black leading-[0.92] tracking-[-0.03em] @3xl:text-[84px]">
+            <p aria-hidden className="text-[clamp(48px,14vw,64px)] font-black leading-none tracking-[-0.03em] @3xl:text-[84px]">
               What do you need?
             </p>
           }

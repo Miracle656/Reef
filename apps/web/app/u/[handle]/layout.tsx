@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
-import { straight } from "@/lib/post-text";
+import { about } from "@/lib/cards";
+import { quoted, straight } from "@/lib/post-text";
 import { personCalled } from "@/lib/server/feed-read";
 
 /** What a shared link to somebody's page says: their name, and what they say about themselves. Its picture is opengraph-image.tsx. */
 export async function generateMetadata({ params }: { params: Promise<{ handle: string }> }): Promise<Metadata> {
   const person = await personCalled((await params).handle);
-  if (!person) return { title: "ReeF" };
-  const title = `${straight(person.displayName ?? "") || person.handle} (@${person.handle}) on ReeF`;
-  const description = straight(person.bio ?? "").replace(/\s+/g, " ").trim() || `See what @${person.handle} posts on ReeF.`;
+  if (!person) return about("feed", { partly: true });
+  const name = straight(person.displayName ?? "").trim();
+  const title = name ? `${name} (@${person.handle}) on ReeF` : `@${person.handle} on ReeF`;
+  const bio = straight(person.bio ?? "").replace(/\s+/g, " ").trim();
+  const description = bio ? quoted(bio) : `See what @${person.handle} posts on ReeF.`;
   return {
     title,
     description,

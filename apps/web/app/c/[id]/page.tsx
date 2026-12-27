@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { claimLink } from "@umbra/core";
 import { ClaimPage } from "@/components/claim-page";
+import { about } from "@/lib/cards";
 import { NETWORK } from "@/lib/mode";
 import { cardPicture } from "@/lib/claim-art/picture";
 import { readLinkFacts, type LinkFacts } from "@/lib/server/claim-link";
@@ -59,6 +60,12 @@ async function factsOf(id: string): Promise<LinkFacts | null> {
   }
 }
 
+/** What a link shows when nothing can be said of the money in it: the wallet's picture, never a card with an amount. */
+function unread(title: string, description: string): Metadata {
+  const { openGraph, twitter } = about("wallet", { partly: true });
+  return { title: `${title} · ReeF`, description, openGraph: { ...openGraph, title, description }, twitter: { ...twitter, title, description } };
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const [path, head] = await Promise.all([pathOf(params), headers()]);
   const { id, short } = await find(path);
@@ -67,8 +74,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // A link is for one person. Nothing about it belongs in a search engine, or in the next site's logs.
   const quiet = { metadataBase, robots: { index: false, follow: false }, referrer: "no-referrer" } as const;
   // Looked for and not found is one thing; not able to look is another, and says nothing about the link.
-  if (claimLink.isShortCode(path) && !short) return { ...quiet, title: "ReeF", description: "Open this link to see what is in it." };
-  if (!id || !facts) return { ...quiet, title: "ReeF", description: "This link can't be read. Ask for it again, and copy all of it." };
+  if (claimLink.isShortCode(path) && !short) return { ...quiet, ...unread("A link on ReeF", "Open this link to see what is in it.") };
+  if (!id || !facts) return { ...quiet, ...unread("This link can't be read", "Ask for it again, and copy all of it.") };
 
   const { look } = claimLink.decodeLinkId(id);
   const card = claimLink.cardFor(look.card);

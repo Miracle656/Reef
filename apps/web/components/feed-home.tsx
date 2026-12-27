@@ -25,7 +25,7 @@ export function FeedHome() {
   const account = useSocialAccount();
   if (mounted && !account)
     return (
-      <SignedOut tone="feed" words={["The", "feed"]} title="The feed" note="A preview on Sui's test network: posts and profiles may be reset. It never touches your money.">
+      <SignedOut tone="feed" words={["The", "feed"]} title="The feed" picture="feed" note="A preview on Sui's test network: posts and profiles may be reset. It never touches your money.">
         Open your wallet to see it. Your wallet is your account here too: pick a name and you&apos;re in.
       </SignedOut>
     );

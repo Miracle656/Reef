@@ -22,7 +22,7 @@
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import type { ActivityItem } from "../wallet/activity";
 import { minSendAmount, type WalletCoin } from "../wallet/index";
-import { CreateOrderSchema, ORDER_OPEN_MS, SALES_SHOWN, SHOP_FRESH_MS, SignedShopSchema, canonicalShopBytes, linesTotal, orderPayable, readerHash, type OrderLine, type Shop, type ShopOrder } from "./index";
+import { CreateOrderSchema, ORDER_OPEN_MS, SALES_SHOWN, SHOP_FRESH_MS, SignedShopSchema, canonicalShopBytes, linesTotal, notYours, orderPayable, readerHash, shopProblem, type OrderLine, type Shop, type ShopOrder } from "./index";
 import type { ShopStore } from "./store";
 
 export class ShopError extends Error {
@@ -162,7 +162,7 @@ export function createShopService(deps: ShopDeps): ShopService {
   return {
     async saveShop(body) {
       const parsed = SignedShopSchema.safeParse(body);
-      if (!parsed.success) throw new ShopError("bad_request", parsed.error.issues[0]?.message.includes("reserved") ? "That shop link is reserved. Pick another." : "That shop couldn't be read. Check the name, the link and the prices.", 400);
+      if (!parsed.success) throw new ShopError("bad_request", shopProblem(parsed.error), 400);
       const { message: m, signature } = parsed.data;
       if (Math.abs(now() - m.timestamp) > SHOP_FRESH_MS) throw new ShopError("stale", "That took too long. Try again.", 400);
       const coin = coinBySymbol(m.coin);
@@ -178,6 +178,8 @@ export function createShopService(deps: ShopDeps): ShopService {
       if (!ok) throw new ShopError("bad_signature", "The signature doesn't match this wallet.", 401);
 
       const old = await store.getShop(m.owner);
+      const refused = notYours(m, old);
+      if (refused) throw new ShopError("bad_request", refused, 400);
       // A signed document is used once: nothing at or before the last change is taken again.
       if (old && m.timestamp <= old.updatedAtMs) throw new ShopError("stale", "A newer version of this shop is already saved.", 409);
       const shop: Shop = {

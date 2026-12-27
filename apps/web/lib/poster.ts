@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { ems, glyph } from "./big-type";
+import { ems, glyph, solid } from "./big-type";
 import { ONE_EMOJI } from "./emoji-signs";
 
 /**
@@ -8,7 +8,6 @@ import { ONE_EMOJI } from "./emoji-signs";
  * measured letters (lib/big-type.ts) this knows how many there will be, so the
  * page is right before anything is drawn, and right on the server too.
  */
-const LINE = 0.98;
 const SPACE = ems(" ");
 /** An emoji is one wide sign, however many characters it is written with, and it stands higher than the letters: a line it is on counts for this many. */
 const WIDE = "\ue000";
@@ -42,6 +41,8 @@ function linesIn(paragraphs: Unit[][], room: number): number {
 
 /** How much smaller each size that is tried is than the one before. */
 const STEP = 0.25;
+/** More characters than any poster holds. They aren't measured, or a book pasted into the writing box would hold the page up. */
+const FAR_TOO_MANY = 2_000;
 
 /** Letters that stay together: no space, no emoji, and nothing of Chinese, Japanese or Korean, which breaks anywhere. */
 const TOGETHER = /[^\s\ue000\u2e80-\u9fff\uac00-\ud7ff\uf900-\ufaff]+/gu;
@@ -69,10 +70,13 @@ export function broken(text: string, least: number): string {
 
 /**
  * The largest size, in hundredths of the place's width, at which the words
- * stand no taller than `tall`, in the same measure. Null when that would be
- * under `least`: they are too many for a poster.
+ * stand no taller than `tall`, in the same measure, with how many lines that
+ * makes and the height of one. Null when it would be under `least`: they are
+ * too many for a poster.
  */
-export function posterSize(text: string, tall: number, least: number, most = 40): { size: number; lines: number } | null {
+export function posterSize(text: string, tall: number, least: number, most = 40): { size: number; lines: number; height: number } | null {
+  if (text.length > FAR_TOO_MANY) return null;
+  const height = solid(text);
   const paragraphs = text
     .trim()
     .replace(ONE_EMOJI, WIDE)
@@ -83,14 +87,14 @@ export function posterSize(text: string, tall: number, least: number, most = 40)
     const room = 98 / size;
     if (longest > room) continue;
     const lines = linesIn(paragraphs, room);
-    if (lines * size * LINE <= tall) return { size, lines };
+    if (lines * size * height <= tall) return { size, lines, height };
   }
   return null;
 }
 
-/** Large words, whoever wrote them: line breaks are theirs, and a long word is broken rather than cut off. */
-const POSTER = "whitespace-pre-wrap font-black leading-[0.98] tracking-[-0.018em] [overflow-wrap:anywhere]";
-const SHORT = "whitespace-pre-wrap font-black text-[25px] leading-[1.06] tracking-[-0.025em] [overflow-wrap:anywhere] md:text-[29px]";
+/** Large words, whoever wrote them: line breaks are theirs, and a long word is broken rather than cut off. Their line height comes from their letters. */
+const POSTER = "whitespace-pre-wrap font-black tracking-[-0.018em] [overflow-wrap:anywhere]";
+const SHORT = "whitespace-pre-wrap font-black text-[25px] tracking-[-0.025em] [overflow-wrap:anywhere] md:text-[29px]";
 const LONG = "whitespace-pre-wrap font-medium text-[18px] leading-[1.4] [overflow-wrap:anywhere]";
 
 export interface Setting {
@@ -105,8 +109,8 @@ export interface Setting {
 export function setting(text: string, { company = false, tall = 62, most = 40 }: { company?: boolean; tall?: number; most?: number } = {}): Setting {
   const fits = company ? null : posterSize(text, tall, 9, most);
   // On a wide screen no larger than on a big phone, or one post would fill the window.
-  if (fits) return { kind: "poster", className: POSTER, style: { fontSize: `min(${Math.round(fits.size * 4.3)}px, ${fits.size}cqw)` } };
-  return text.length <= 90 && !text.includes("\n") ? { kind: "short", className: SHORT } : { kind: "long", className: LONG };
+  if (fits) return { kind: "poster", className: POSTER, style: { fontSize: `min(${Math.round(fits.size * 4.3)}px, ${fits.size}cqw)`, lineHeight: fits.height } };
+  return text.length <= 90 && !text.includes("\n") ? { kind: "short", className: SHORT, style: { lineHeight: Math.max(1.06, solid(text)) } } : { kind: "long", className: LONG };
 }
 
 /**
@@ -118,9 +122,12 @@ export function setting(text: string, { company = false, tall = 62, most = 40 }:
 export function alone(text: string, company = false): Setting {
   const fits = posterSize(text, company ? 62 : 118, 5.2);
   if (!fits) return { kind: "long", className: "whitespace-pre-wrap font-bold text-[20px] leading-[1.3] tracking-[-0.012em] [overflow-wrap:anywhere]" };
+  const giant = fits.size >= 8;
+  const lineHeight = giant ? fits.height : Math.max(1.12, fits.height);
   return {
     kind: "poster",
-    className: `post-alone ${fits.size >= 8 ? POSTER : "whitespace-pre-wrap font-bold leading-[1.12] tracking-[-0.022em] [overflow-wrap:anywhere]"}`,
-    style: { "--size": `${fits.size}cqw`, "--lines": fits.lines } as CSSProperties,
+    className: `post-alone ${giant ? POSTER : "whitespace-pre-wrap font-bold tracking-[-0.022em] [overflow-wrap:anywhere]"}`,
+    // --lines: how many times its letters' size the whole stands (.post-alone in globals.css).
+    style: { "--size": `${fits.size}cqw`, "--lines": fits.lines * lineHeight, lineHeight } as CSSProperties,
   };
 }

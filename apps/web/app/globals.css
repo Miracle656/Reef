@@ -48,6 +48,14 @@ html {
   opacity: 1;
 }
 
+/* The letters Expose has no drawing of: the dotted ones of Yoruba and Igbo, the hooked ones of Hausa, the naira sign. These
+   are Fira Sans (fonts/FiraSans-LICENSE-OFL.txt), as on the pictures of shared links, set as tall as Expose's own. The family
+   is the one next/font gives Expose (layout.tsx), so nothing else has to know. A file is fetched only by a page that has one. */
+@font-face { font-family: expose; font-weight: 400; src: url("./fonts/FiraSans-Rest-500.woff2") format("woff2"); font-display: swap; size-adjust: 97%; unicode-range: U+14A-14B, U+181, U+186, U+18A, U+18F-190, U+198-199, U+1B3-1B4, U+1E0-1E1, U+1F8-1F9, U+226-227, U+22C-231, U+253-254, U+257, U+259, U+25B, U+300-304, U+307, U+323, U+1E0A-1E0D, U+1E24-1E25, U+1E44-1E47, U+1E4C-1E4D, U+1E50-1E53, U+1E5A-1E5B, U+1E60-1E63, U+1E6A-1E6D, U+1E78-1E79, U+1E92-1E93, U+1EA0-1EA1, U+1EA4-1EA7, U+1EAA-1EAD, U+1EB8-1EB9, U+1EBC-1EC1, U+1EC4-1EC7, U+1ECA-1ECD, U+1ED0-1ED3, U+1ED6-1ED9, U+1EE4-1EE5, U+20A6; }
+@font-face { font-family: expose; font-weight: 500; src: url("./fonts/FiraSans-Rest-500.woff2") format("woff2"); font-display: swap; size-adjust: 97%; unicode-range: U+14A-14B, U+181, U+186, U+18A, U+18F-190, U+198-199, U+1B3-1B4, U+1E0-1E1, U+1F8-1F9, U+226-227, U+22C-231, U+253-254, U+257, U+259, U+25B, U+300-304, U+307, U+323, U+1E0A-1E0D, U+1E24-1E25, U+1E44-1E47, U+1E4C-1E4D, U+1E50-1E53, U+1E5A-1E5B, U+1E60-1E63, U+1E6A-1E6D, U+1E78-1E79, U+1E92-1E93, U+1EA0-1EA1, U+1EA4-1EA7, U+1EAA-1EAD, U+1EB8-1EB9, U+1EBC-1EC1, U+1EC4-1EC7, U+1ECA-1ECD, U+1ED0-1ED3, U+1ED6-1ED9, U+1EE4-1EE5, U+20A6; }
+@font-face { font-family: expose; font-weight: 700; src: url("./fonts/FiraSans-Rest-700.woff2") format("woff2"); font-display: swap; size-adjust: 97%; unicode-range: U+14A-14B, U+181, U+186, U+18A, U+18F-190, U+198-199, U+1B3-1B4, U+1E0-1E1, U+1F8-1F9, U+226-227, U+22C-231, U+253-254, U+257, U+259, U+25B, U+300-304, U+307, U+323, U+1E0A-1E0D, U+1E24-1E25, U+1E44-1E47, U+1E4C-1E4D, U+1E50-1E53, U+1E5A-1E5B, U+1E60-1E63, U+1E6A-1E6D, U+1E78-1E79, U+1E92-1E93, U+1EA0-1EA1, U+1EA4-1EA7, U+1EAA-1EAD, U+1EB8-1EB9, U+1EBC-1EC1, U+1EC4-1EC7, U+1ECA-1ECD, U+1ED0-1ED3, U+1ED6-1ED9, U+1EE4-1EE5, U+20A6; }
+@font-face { font-family: expose; font-weight: 900; src: url("./fonts/FiraSans-Rest-900.woff2") format("woff2"); font-display: swap; size-adjust: 97%; unicode-range: U+14A-14B, U+181, U+186, U+18A, U+18F-190, U+198-199, U+1B3-1B4, U+1E0-1E1, U+1F8-1F9, U+226-227, U+22C-231, U+253-254, U+257, U+259, U+25B, U+300-304, U+307, U+323, U+1E0A-1E0D, U+1E24-1E25, U+1E44-1E47, U+1E4C-1E4D, U+1E50-1E53, U+1E5A-1E5B, U+1E60-1E63, U+1E6A-1E6D, U+1E78-1E79, U+1E92-1E93, U+1EA0-1EA1, U+1EA4-1EA7, U+1EAA-1EAD, U+1EB8-1EB9, U+1EBC-1EC1, U+1EC4-1EC7, U+1ECA-1ECD, U+1ED0-1ED3, U+1ED6-1ED9, U+1EE4-1EE5, U+20A6; }
+
 /* Pin the brand typeface unlayered so it outranks any @layer base / vendor
    (dapp-kit) rule. --font-expose is set by next/font on <html>. */
 html,
@@ -327,13 +335,25 @@ select {
   .job-ring { display: none; }
 }
 
+/* ---- a page for somebody signed out (components/signed-out.tsx) ----
+   As wide as the longest line allows, and no taller than what everything else on the
+   screen leaves (--room), so that the way in is on it too. A browser from before
+   container queries gets a size by the window: it would take the other and then fail. */
+.door-words { font-size: clamp(40px, 13vw, 110px); }
+@supports (width: 1cqw) {
+  .door-words { --room: 40vh; font-size: min(150px, 21cqw, calc(var(--wide) * 1cqw), calc(var(--room) / var(--lines))); }
+  @media (min-width: 768px) {
+    .door-words { --room: max(32vh, calc(100vh - 470px)); }
+  }
+}
+
 /* ---- a post on its own page (lib/poster.ts, `alone`) ----
    As large as its width allows. Beside its replies it is also no taller than leaves
    its buttons in sight: --over is what else stands in that column, and --beside the
    picture or the post under the words, which is then the larger of the two. */
 .post-alone { font-size: min(190px, var(--size)); }
 @media (min-width: 956px) {
-  .post-alone { font-size: min(190px, var(--size), max(var(--least, 26px), calc((100dvh - var(--over, 390px) - var(--beside, 0px)) / var(--lines) / 1.06))); }
+  .post-alone { font-size: min(190px, var(--size), max(var(--least, 26px), calc((100dvh - var(--over, 390px) - var(--beside, 0px)) / (var(--lines) + 0.08)))); }
 }
 
 /* ---- the landing page ---- */

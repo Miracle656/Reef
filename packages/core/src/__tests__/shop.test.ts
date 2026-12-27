@@ -262,6 +262,34 @@ describe("the shop rules", () => {
       await refuses(svc.saveShop(await doc({ owner: OTHER_SHOP })), "taken");
     });
 
+    it("isn't opened in ReeF's own name, and one that is open already keeps it", async () => {
+      const says = async (over: Partial<shop.ShopMessage>) => svc.saveShop(await doc(over)).then(
+        () => "saved",
+        (e: Error) => e.message,
+      );
+      expect(await says({ name: "ReeF Support" })).toMatch(/ReeF's own/);
+      expect(await says({ name: "www.intodreef.xyz", handle: "intodreef-xyz" })).toMatch(/ReeF's own/);
+      expect(await says({ handle: "reef-support" })).toMatch(/link is reserved/);
+      expect(await says({ name: "Coral Reef Cafe" })).toBe("saved");
+      // open since before there was a rule: a price can change, and the name can't become another of these
+      await store.putShop({ ...(await svc.shopOf(SHOP))!, name: "The Reef", handle: "reef-store" });
+      clock += 1000;
+      expect(await says({ name: "The Reef", handle: "reef-store", items: [{ id: "dress1", name: "Blue dress", price: usd("13").toString() }] })).toBe("saved");
+      expect((await svc.shopAt("reef-store"))?.items[0]?.price).toBe(usd("13"));
+      clock += 1000;
+      expect(await says({ name: "ReeF Support", handle: "reef-store" })).toMatch(/ReeF's own/);
+      expect(await says({ name: "The Reef", handle: "reef-help" })).toMatch(/link is reserved/);
+    });
+
+    it("says what is wrong with one that can't be read", async () => {
+      const says = async (over: Partial<shop.ShopMessage>) => shop.shopProblem(shop.ShopMessageSchema.safeParse({ ...(await doc()).message, ...over }).error!);
+      // the link follows the name while it is typed
+      expect(await says({ name: "A", handle: "a" })).toMatch(/a name of 2 to 40/);
+      expect(await says({ handle: "a" })).toMatch(/3 to 30 characters/);
+      expect(await says({ handle: "admin" })).toMatch(/reserved/);
+      expect(await says({ items: [{ id: "dress1", name: "", price: "1" }] })).toMatch(/Check the items/);
+    });
+
     it("has its name cleaned of invisible tricks", async () => {
       const saved = await svc.saveShop(await doc({ name: "Ada‮  \n Fashion" }));
       expect(saved.name).toBe("Ada Fashion");

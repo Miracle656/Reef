@@ -118,23 +118,9 @@ export function useSaveShop() {
       readers,
       timestamp: Date.now(),
     });
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      const where = String(issue?.path[0] ?? "");
-      throw new ShopApiError(
-        where === "handle"
-          ? issue?.message.includes("reserved")
-            ? "That shop link is reserved. Pick another."
-            : "The shop link can have lowercase letters, digits and dashes, 3 to 30 characters."
-          : where === "name"
-            ? "Give the shop a name of 2 to 40 characters."
-            : where === "items"
-              ? "Check the items: each needs a name and a price."
-              : "Check the shop's details.",
-        400,
-        "bad_request",
-      );
-    }
+    if (!parsed.success) throw new ShopApiError(shop.shopProblem(parsed.error), 400, "bad_request");
+    const refused = shop.notYours(parsed.data, current);
+    if (refused) throw new ShopApiError(refused, 400, "bad_request");
     let signature: string;
     try {
       signature = await passkey.signMessageWithPasskey(owner, walletPasskeyProvider(), shop.canonicalShopBytes(parsed.data));

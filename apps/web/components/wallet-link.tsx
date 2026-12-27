@@ -14,6 +14,7 @@ import { ClaimCard, MovingCard } from "./claim-card";
 import { CoinIcon } from "./coin-icon";
 import { BigInput, Choice, Fact, Frame, GLYPH, Glyph, Job, JobEnd, JobPage, JobSkeleton, JobStuck, Name, Notice, Pill, Switch, Wrong } from "./job";
 import { ShareButtons } from "./share-buttons";
+import { Door } from "./signed-out";
 import { Sheet } from "./sheet";
 import { Bone } from "./skeleton";
 import { Button, Input, Spinner } from "./ui";
@@ -21,7 +22,7 @@ import { Button, Input, Spinner } from "./ui";
 const TITLE = "Money links";
 const FROM_KEY = "reef:links:my-name";
 /** A sentence as large as a number. */
-const SAID = "font-black leading-[0.98] tracking-[-0.03em] [text-wrap:balance]";
+const SAID = "font-black leading-none tracking-[-0.03em] [text-wrap:balance]";
 
 type Step = { name: "form" } | { name: "check"; prepared: PreparedLink } | { name: "ready"; prepared: PreparedLink };
 
@@ -33,10 +34,11 @@ export function WalletLink() {
   const { address, viewOnly } = useWalletOwner();
   const balances = useWalletBalances(address);
   useEffect(() => {
-    if (mounted && (!walletConfig || !address)) router.replace("/wallet");
-  }, [mounted, address, router]);
+    if (!walletConfig) router.replace("/wallet");
+  }, [router]);
   const keep = mounted && viewOnly ? window.location.search : "";
 
+  if (mounted && walletConfig && !address) return <Door to="link" />;
   return (
     <JobPage href={`/wallet${keep}`}>
       {mounted && address && balances.data ? (

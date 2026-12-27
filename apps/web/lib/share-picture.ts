@@ -27,7 +27,7 @@ export async function drawSharePicture(canvas: HTMLCanvasElement, card: cashout.
   const mono = `${getComputedStyle(document.documentElement).getPropertyValue("--font-space-mono").trim() || "ui-monospace"}, monospace`;
   const font = (weight: number, size: number, family = sans) => `${weight} ${size}px ${family}`;
   // a weight that hasn't been used on the page yet isn't loaded until asked for
-  await Promise.all([400, 700, 900].map((w) => document.fonts?.load(font(w, 40)).catch(() => undefined)));
+  await Promise.all([400, 700, 900].map((w) => document.fonts?.load(font(w, 40), "₦a").catch(() => undefined)));
   canvas.width = W;
   canvas.height = H;
 

@@ -21,7 +21,7 @@ const day = (iso: string) => {
 function Panel({ tone, title, children, className = "" }: { tone: Tone; title: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={`on-tint relative overflow-hidden rounded-[28px] p-5 md:p-6 ${className}`} style={{ background: TONE[tone] }}>
-      <h2 className="text-[29px] font-black leading-[0.98] tracking-[-0.035em] [text-wrap:balance] md:text-[34px]">{title}</h2>
+      <h2 className="text-[29px] font-black leading-none tracking-[-0.035em] [text-wrap:balance] md:text-[34px]">{title}</h2>
       {children}
     </section>
   );

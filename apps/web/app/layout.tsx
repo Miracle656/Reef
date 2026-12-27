@@ -42,7 +42,8 @@ export const metadata: Metadata = {
     description: SHARE_TEXT,
     siteName: "ReeF",
     type: "website",
-    url: "/",
+    // Each page's own.
+    url: "./",
   },
   twitter: {
     card: "summary_large_image",

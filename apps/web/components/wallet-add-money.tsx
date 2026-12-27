@@ -12,12 +12,13 @@ import { BankBadge } from "./bank-picker";
 import { CoinIcon } from "./coin-icon";
 import { CopyPill } from "./copy-button";
 import { Big, BigInput, BigTick, Fact, GoLink, Job, JobEnd, JobPage, JobSkeleton, JobStuck, Name, Notice, Numbered, Pill, Wrong, bigNaira } from "./job";
+import { Door } from "./signed-out";
 import { Button, Input, Spinner } from "./ui";
 import { noteJustNow } from "./wallet-done";
 
 const TITLE = "Add money";
 /** A sentence as large as a number. */
-const SAID = "font-black leading-[0.96] tracking-[-0.03em] [text-wrap:balance]";
+const SAID = "font-black leading-none tracking-[-0.03em] [text-wrap:balance]";
 
 type LiveInfo = Extract<OnrampInfo, { available: true }>;
 type Order = onramp.OnrampOrderView;
@@ -58,11 +59,12 @@ export function WalletAddMoney() {
   useEffect(() => setMounted(true), []);
   const { address, viewOnly } = useWalletOwner();
   useEffect(() => {
-    if (mounted && (!walletConfig || !address)) router.replace("/wallet");
-  }, [mounted, address, router]);
+    if (!walletConfig) router.replace("/wallet");
+  }, [router]);
   const info = useOnrampInfo(address);
   const keep = mounted && viewOnly ? window.location.search : "";
 
+  if (mounted && walletConfig && !address) return <Door to="add" />;
   return (
     <JobPage href={`/wallet${keep}`}>
       {!mounted || !walletConfig || !address || info.isLoading ? (

@@ -353,7 +353,7 @@ export function WalletCashout({
             <div aria-live="polite">
               <div className="flex items-center gap-4 @3xl:block">
                 {o.status === "paid" ? <BigTick className="h-16 w-16 @3xl:mb-6 @3xl:h-[168px] @3xl:w-[168px]" /> : null}
-                <h2 className="text-[44px] font-black leading-[0.96] tracking-[-0.03em] [text-wrap:balance] @3xl:text-[84px]">{s.title}</h2>
+                <h2 className="text-[44px] font-black leading-none tracking-[-0.03em] [text-wrap:balance] @3xl:text-[84px]">{s.title}</h2>
               </div>
               {o.status === "failed" ? <p className="mt-3 text-[17px] font-medium leading-snug">{s.body}</p> : null}
               {!done ? <p className="mt-3 text-[17px] font-medium leading-snug">You can close this page. Come back to Cash out to see where it is.</p> : null}

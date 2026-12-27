@@ -47,6 +47,21 @@ describe("a payment request link", () => {
     expect(() => payRequest.parsePayRequest(query, mainnet)).toThrow(wallet.WalletInputError);
   });
 
+  it("asks for one thing: a link that could be read in two ways is none", () => {
+    const id = "a".repeat(32);
+    for (const query of [payRequest.payRequestQuery(req), `order=${id}`, `order=${id}&fbclid=abc`, `?to=${SHOP}&coin=USDC&amount=1&utm_source=x`]) expect(payRequest.asksOnce(query), query).toBe(true);
+    for (const query of [
+      `to=${SHOP}&coin=USDC&amount=900&amount=1`,
+      `to=${SHOP}&to=${SHOP}&coin=USDC&amount=900`,
+      // what Next.js hands its server as amount=1 while the browser still reads 900
+      `to=${SHOP}&coin=USDC&amount=900&nxtPamount=1`,
+      `to=${SHOP}&coin=USDC&amount=900&nxtIamount=1`,
+      `order=${id}&order=x&to=${SHOP}&coin=USDC&amount=1`,
+      `order=${id}&amount=1`,
+    ])
+      expect(payRequest.asksOnce(query), query).toBe(false);
+  });
+
   it("makes the note one plain, short line", () => {
     expect(payRequest.tidyNote("  two\nlines\t here ")).toBe("two lines here");
     expect(payRequest.tidyNote("safe‮txet neddih")).toBe("safe txet neddih");

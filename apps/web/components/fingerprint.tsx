@@ -4,7 +4,7 @@
  * `l` and `right` how far down its two legs go, `gap` where its line is broken
  * (degrees; 270 is the top).
  */
-const RIDGES = [
+export const RIDGES = [
   { r: 110, l: 152, right: 178, gap: [236, 250] },
   { r: 86, l: 198, right: 214 },
   { r: 62, l: 228, right: 238, gap: [306, 324] },

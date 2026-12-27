@@ -13,6 +13,7 @@
  */
 import { z } from "zod";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
+import { posesAsReef } from "../names";
 
 /** How old a signed shop document may be when it arrives. */
 export const SHOP_FRESH_MS = 10 * 60_000;
@@ -57,7 +58,7 @@ const Timestamp = z.number().int().positive();
 /** base units, as digits: JSON has no 64-bit integer */
 const Units = z.string().regex(/^[1-9]\d{0,17}$/);
 
-/** The shop's web name: `intodreef.xyz/shop/<handle>`. Lowercase letters, digits and single dashes, 3 to 30. */
+/** The shop's web name: `intodreef.xyz/shop/<handle>`. Lowercase letters, digits and single dashes, 3 to 30. What may be read; what a shop can't be called from now on is in {@link notYours}. */
 export const HandleSchema = z
   .string()
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
@@ -219,6 +220,35 @@ export function randomId(bytes: number): string {
   const b = new Uint8Array(bytes);
   globalThis.crypto.getRandomValues(b);
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+const RESERVED_LINK = "That shop link is reserved. Pick another.";
+
+/** What is wrong with a shop somebody typed, signed or not yet, as a sentence for the form. */
+export function shopProblem(error: z.ZodError): string {
+  const wrong = error.issues.map((i) => ({ part: i.path[0] === "message" ? i.path[1] : i.path[0], reserved: i.message.includes("reserved") }));
+  // The link follows the name while it is typed, so where both are wrong it is about the name.
+  const { part, reserved } = wrong.find((w) => w.part === "name") ?? wrong[0] ?? {};
+  switch (part) {
+    case "name":
+      return "Give the shop a name of 2 to 40 characters.";
+    case "handle":
+      return reserved ? RESERVED_LINK : "The shop link can have lowercase letters, digits and dashes, 3 to 30 characters.";
+    case "items":
+      return "Check the items: each needs a name and a price.";
+    default:
+      return "That shop couldn't be read. Check the name, the link and the prices.";
+  }
+}
+
+/**
+ * Why a shop can't be called that: nobody opens one in ReeF's own name. A
+ * sentence for the form, or null. A shop that has the name or the link already
+ * keeps it, because its owner still has to be able to change a price.
+ */
+export function notYours(typed: Pick<Shop, "name" | "handle">, open: Pick<Shop, "name" | "handle"> | null): string | null {
+  if (typed.name !== open?.name && posesAsReef(typed.name)) return "That name is ReeF's own. Give the shop a name of its own.";
+  return typed.handle !== open?.handle && posesAsReef(typed.handle) ? RESERVED_LINK : null;
 }
 
 /** SHA-256 of a sales key, as hex: what a shop document lists in `readers`. */

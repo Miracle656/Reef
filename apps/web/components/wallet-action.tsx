@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { wallet } from "@umbra/core";
 import { JobPage, JobSkeleton, JobStuck } from "./job";
+import { Door } from "./signed-out";
 import { WalletCashout } from "./wallet-cashout";
 import { WalletReceive } from "./wallet-receive";
 import { WalletSend } from "./wallet-send";
@@ -33,14 +34,15 @@ export function WalletAction({ action }: { action: WalletPanel }) {
 
   const { address, viewOnly } = useWalletOwner();
 
-  // Nobody signed in: the wallet home deals with that.
+  // No wallet on this site at all: its home says so.
   useEffect(() => {
-    if (mounted && (!walletConfig || !address)) router.replace("/wallet");
-  }, [mounted, address, router]);
+    if (!walletConfig) router.replace("/wallet");
+  }, [router]);
 
   // Keep the development preview's `?as=` when moving between wallet pages.
   const keep = mounted && viewOnly ? window.location.search : "";
 
+  if (mounted && walletConfig && !address) return <Door to={action} />;
   return (
     <JobPage href={`/wallet${keep}`}>
       {!mounted || !walletConfig || !address ? <JobSkeleton tone={action} title={TITLE[action]} /> : <WalletActionBody action={action} address={address} viewOnly={viewOnly} />}

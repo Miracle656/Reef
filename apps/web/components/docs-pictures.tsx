@@ -11,6 +11,7 @@ import { HomeScreen, LandIcon, Phone } from "./landing-phone";
 import { SamplePost } from "./sample-post";
 import { Awning } from "./shopfront";
 import { useNear } from "./tear";
+import { WalletMark } from "./wallet-mark";
 
 /**
  * What each part of ReeF looks like, for the docs: the real thing drawn large
@@ -67,6 +68,13 @@ const PICTURE = {
     </span>
   ),
   send: <Big text="$0" max={430} />,
+  people: (
+    <span className="flex w-full items-center gap-[4cqw]">
+      <WalletMark address={`0x${"3a".repeat(32)}`} className="h-[32cqw] w-[32cqw] shrink-0" />
+      <span className="way flex-1" />
+      <WalletMark address={`0x${"c4".repeat(32)}`} className="h-[32cqw] w-[32cqw] shrink-0" />
+    </span>
+  ),
   swap: (
     <span className="flex">
       <span className="grid h-[46cqw] w-[46cqw] place-items-center rounded-full bg-white">
@@ -100,7 +108,7 @@ const PICTURE = {
   earn: (
     <span className="-mx-5 -mb-5 block md:-mx-9 md:-mb-9">
       <svg viewBox="0 0 300 130" preserveAspectRatio="none" className="block h-[50cqw] w-full">
-        <path d="M0 116C44 112 70 80 112 84s66-38 106-36S276 16 300 8v122H0z" fill={INK} />
+        <path d="M0 130C44 122 70 80 112 84s66-38 106-36S276 16 300 8v122H0z" fill={INK} />
       </svg>
     </span>
   ),

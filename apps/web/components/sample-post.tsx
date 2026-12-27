@@ -14,7 +14,7 @@ export function SamplePost({ className = "" }: { className?: string }) {
           <WalletMark address={NOBODY} className="h-[13cqw] w-[13cqw] rounded-full" />
           <span className="text-[5.8cqw] font-bold leading-tight tracking-[-0.01em]">A sample post</span>
         </span>
-        <span className="mt-[4cqw] block text-[14.2cqw] font-black leading-[0.98] tracking-[-0.018em]">Paid for lunch in dollars.</span>
+        <span className="mt-[4cqw] block text-[14.2cqw] font-black leading-none tracking-[-0.018em]">Paid for lunch in dollars.</span>
         <span className="mt-[5.5cqw] flex gap-[2cqw]">
           {[GLYPH.reply, GLYPH.repost, GLYPH.drop, GLYPH.save, GLYPH.share].map((d) => (
             <span key={d} className={`grid h-[13cqw] w-[13cqw] place-items-center rounded-full last:ml-auto ${d === GLYPH.drop ? "bg-[#15151a] text-[#f6f5f1] [&_path]:fill-current" : "bg-[#15151a]/10"}`}>

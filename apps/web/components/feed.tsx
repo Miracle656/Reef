@@ -120,7 +120,7 @@ export function LongWall({ posts, first, cut, thread }: { posts: Post[]; first: 
 /** A list with nothing in it: what it is waiting for, large. */
 export const Nothing = ({ title, children }: { title: string; children?: ReactNode }) => (
   <div className="rounded-[28px] bg-[color:var(--field)] px-5 py-7">
-    <p className="text-[30px] font-black leading-[1] tracking-[-0.03em] [overflow-wrap:anywhere] [text-wrap:balance]">{title}</p>
+    <p className="text-[30px] font-black leading-[1.05] tracking-[-0.03em] [overflow-wrap:anywhere] [text-wrap:balance]">{title}</p>
     {children ? <div className="mt-2.5 text-[17px] font-medium leading-snug text-ink-soft">{children}</div> : null}
   </div>
 );

@@ -180,12 +180,12 @@ describe("claim links: the web address", () => {
       expect(() => claimLink.checkWords({ from, note: null }), from).toThrow(/your own name/);
     }
     // spelled with gaps, other alphabets or digits
-    for (const from of ["R e e F", "R.e.e.F", "ReeF Team", "Rееf", "R33F", "O P a y", "0pay", "Pаlmpay", "First  Bank", "B1nance"]) {
+    for (const from of ["R e e F", "R.e.e.F", "ReeF Team", "Rееf", "R33F", "Re\u00adeF", "ʀᴇᴇꜰ", "ReeFSupport", "ReefWallet", "intodreef", "ɌeeF", "O P a y", "0pay", "Pаlmpay", "First  Bank", "B1nance"]) {
       expect(() => claimLink.checkWords({ from, note: null }), from).toThrow(/your own name/);
     }
     // real people's names that contain one
     for (const from of ["Shareef", "Aref", "Sheref", "Kareef B.", "J. Opayemi", "U. Banks-Bello", "Mary-Ann", "D'Banj", "Òpéyẹmí", "Cbnia", "Anne 2"]) expect(claimLink.checkWords({ from, note: null }).from, from).toBe(from);
-    for (const from of ["Miracle", "Sharif", "Officer Bola", "Aunty Reefat", "Suleiman", "Adminu", "Mum & Dad", "Uba Sani", "Banke", "Winner", "Grant", "Glory", "Kuda", "Suilola"]) expect(claimLink.checkWords({ from, note: null }).from, from).toBe(from);
+    for (const from of ["Miracle", "Sharif", "Officer Bola", "Aunty Reefat", "Suleiman", "Adminu", "Mum & Dad", "Uba Sani", "Banke", "Winner", "Grant", "Glory", "Kuda", "Suilola", "Refilwe", "Refiloe"]) expect(claimLink.checkWords({ from, note: null }).from, from).toBe(from);
   });
 
   it("makes words safe to show", () => {

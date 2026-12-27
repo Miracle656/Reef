@@ -16,12 +16,13 @@ import { Big, BigBalance, BigTick, Choice, Fact, Facts, Frame, GLYPH, Glyph, Job
 import { ShareButtons } from "./share-buttons";
 import { Sheet } from "./sheet";
 import { Awning, Sign } from "./shopfront";
+import { Door } from "./signed-out";
 import { Bone, RowsSkeleton } from "./skeleton";
 import { Button, Input, Spinner } from "./ui";
 
 const TITLE = "Shop";
 /** A sentence as large as a number. */
-const SAID = "font-black leading-[0.96] tracking-[-0.03em] [text-wrap:balance]";
+const SAID = "font-black leading-none tracking-[-0.03em] [text-wrap:balance]";
 const BACK = "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11";
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const errorText = (e: unknown) => (e instanceof ShopApiError ? e.message : sendErrorMessage(e));
@@ -38,13 +39,18 @@ const SIDES = [
  * passkey signs each time it changes.
  */
 export function WalletShop() {
+  // Another wallet starts it afresh.
+  return <Mine key={useWalletOwner().address ?? ""} />;
+}
+
+function Mine() {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const { address, viewOnly } = useWalletOwner();
   useEffect(() => {
-    if (mounted && (!walletConfig || !address)) router.replace("/wallet");
-  }, [mounted, address, router]);
+    if (!walletConfig) router.replace("/wallet");
+  }, [router]);
   const mine = useMyShop(address);
   const [side, setSide] = useState<Side>("sales");
   const [switched, setSwitched] = useState(false);
@@ -66,6 +72,7 @@ export function WalletShop() {
       }}
     />
   );
+  if (mounted && walletConfig && !address) return <Door to="shop" />;
   return (
     <JobPage href={`/wallet${keep}`}>
       {!mounted || !walletConfig || !address || mine.isLoading ? (
@@ -255,6 +262,11 @@ function ShopEditor({ address, config, current, viewOnly, sides }: { address: st
           />
         </span>
       </label>
+      {current && shownHandle !== current.handle ? (
+        <p role="status" className="mt-2 text-[15px] font-bold leading-snug">
+          Your old link stops being yours, and anybody can take it.
+        </p>
+      ) : null}
 
       <label className="mt-5 block">
         <Name aside="Optional">About</Name>

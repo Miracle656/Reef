@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { buildCreatePostTx, type Post, type Profile } from "@umbra/core";
 import { useSocialAccount } from "@/lib/account";
+import { above } from "@/lib/big-type";
 import { SOCIAL_EXTRAS, umbraConfig } from "@/lib/config";
 import { draftFor, sendDraft, TAKEN_BACK, TakenBack, useDraft, type Draft, type Taken } from "@/lib/drafts";
 import { MaybeDone, useGasless } from "@/lib/gasless";
@@ -233,6 +234,8 @@ export function Composer({
   const aloud = stage ? STAGE[stage] : opening > 0 ? "Opening your picture…" : left < 0 ? "Too long to post" : near ? `Fewer than ${near} left` : "";
 
   const type = cn("col-start-1 row-start-1 block w-full min-w-0 p-0 transition-[font-size] duration-150 motion-reduce:transition-none", set.className, set.kind === "poster" && "pb-[0.16em]");
+  // An accent on a capital stands above its line, and the box cuts off what is outside it.
+  const high = set.kind === "poster" ? { paddingTop: `${Math.max(0.13, above(text || empty, Number(set.style?.lineHeight))).toFixed(3)}em` } : null;
   return (
     <form
       onSubmit={(e) => {
@@ -241,7 +244,7 @@ export function Composer({
       }}
     >
       <div className="grid @container">
-        <div aria-hidden dir="auto" className={cn(type, "invisible")} style={set.style}>
+        <div aria-hidden dir="auto" className={cn(type, "invisible")} style={{ ...set.style, ...high }}>
           {`${text || empty}\u200b`}
         </div>
         <textarea
@@ -274,7 +277,7 @@ export function Composer({
             void add(pasted);
           }}
           className={cn(type, "h-full resize-none overflow-hidden bg-transparent caret-current outline-none placeholder:text-current placeholder:opacity-60")}
-          style={set.style}
+          style={{ ...set.style, ...high }}
         />
       </div>
 

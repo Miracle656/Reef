@@ -41,6 +41,7 @@ import { fromBase58, fromBase64, normalizeSuiAddress, toBase58 } from "@mysten/s
 import { signTransactionWithPasskey, type PasskeyWallet } from "../passkey/index";
 import { SUI_COIN_TYPE, WalletInputError, crumbsLeft, formatAmount, formatUnits, minSendAmount, parseRecipient, type WalletBalance, type WalletCoin } from "../wallet/index";
 import { tidyLine } from "../wallet/request";
+import { atAGlance, nearReef } from "../names";
 
 /** The page a link opens on. Short, and without the word "claim": that is what the scams call theirs. */
 export const CLAIM_PATH = "/c";
@@ -58,7 +59,7 @@ export type ClaimLinkProblem =
   | "newer";
 
 const PROBLEM: Record<ClaimLinkProblem, string> = {
-  "no-key": "This link is incomplete: its last part, which opens it, is missing. Ask whoever sent it for the whole link. Never pay anyone for the rest.",
+  "no-key": "The last part of this link, which opens it, is missing. Go back to the chat and tap the link itself, not the picture. If it still says this, ask whoever sent it for the whole link. Never pay anyone for the rest.",
   damaged: "This link is damaged. Ask for it again, and copy all of it.",
   mismatch: "This link doesn't fit together, so it can't be opened. Ask for it again, and copy all of it.",
   newer: "This link was made with a newer version of ReeF. Reload the page and open it again.",
@@ -177,27 +178,19 @@ const LOOKS_LIKE_CONTACT =
 /** Whether a name or note holds something that looks like an address, a link or a phone number. */
 export const looksLikeContact = (text: string): boolean => LOOKS_LIKE_CONTACT.test(text.normalize("NFKC"));
 
-/** Letters of other alphabets, and digits, that pass for a Latin letter at a glance. */
-const LOOKALIKES: Record<string, string> = Object.fromEntries(
-  ["aаα@4", "bвβ8", "cсϲ", "dԁ", "eеεє3", "fғƒϝ", "gԍ9", "hнһ", "iіιї1!|", "kкκ", "lӏ", "mмμ", "nпηո", "oоοօ0", "pрρ", "rгя", "sѕ5$", "tтτ7", "uυսц", "vνѵ", "wԝш", "xхχ", "yуүγ", "zз2"].flatMap((g) => [...g].slice(1).map((c) => [c, g[0]!])),
-);
-/** What a name reads as at a glance: plain small letters, without marks, tricks or gaps. */
-const atAGlance = (text: string): string =>
-  [...text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()].map((c) => LOOKALIKES[c] ?? c).join("");
-
 /**
  * Names only a scammer would sign a gift with: ReeF itself, banks and payment
  * apps, networks, exchanges, government. The name on a link is whatever its
  * sender typed, and the page shows it on ReeF's own address.
  */
 const POSES =
-  /\b(?:the\s?)?re+f\b|\b(?:support|admin|official|security|help\s?desk|customer\s?(?:care|service)|give\s?away|air\s?drop|lottery|palliative|empowerment|relief\s?fund|bank|gtb|gtbank|fcmb|opay|palm\s?pay|moniepoint|paystack|flutterwave|mtn|airtel|9mobile|dstv|whats\s?app|facebook|instagram|telegram|binance|bybit|okx|coinbase|luno|quidax|slush|mysten|usdc|cbn|efcc|firs|inec|nimc|federal|government|govt|ministry|presidency|foundation)\b/iu;
+  /\b(?:support|admin|official|security|help\s?desk|customer\s?(?:care|service)|give\s?away|air\s?drop|lottery|palliative|empowerment|relief\s?fund|bank|gtb|gtbank|fcmb|opay|palm\s?pay|moniepoint|paystack|flutterwave|mtn|airtel|9mobile|dstv|whats\s?app|facebook|instagram|telegram|binance|bybit|okx|coinbase|luno|quidax|slush|mysten|usdc|cbn|efcc|firs|inec|nimc|federal|government|govt|ministry|presidency|foundation)\b/iu;
 /** The same, for a name spelled out with gaps: "R e e F", "O.P.a.y". */
-const POSES_SPACED = /^(?:the)?(?:re+f|opay|palmpay|moniepoint|gtbank|firstbank|accessbank|zenithbank|uba|cbn|efcc|mtn|binance|whatsapp|telegram)(?:team|wallet|app|pay|xyz|ng|nigeria|support|official|help|care)?$/;
+const POSES_SPACED = /^(?:the)?(?:opay|palmpay|moniepoint|gtbank|firstbank|accessbank|zenithbank|uba|cbn|efcc|mtn|binance|whatsapp|telegram)(?:team|wallet|app|pay|xyz|ng|nigeria|support|official|help|care)?$/;
 const poses = (name: string): boolean => {
   const plain = atAGlance(name);
   // A one-word name is judged as a word; only a name with gaps in it is squeezed together.
-  return POSES.test(plain) || POSES.test(name) || (/[^\p{L}\p{N}]/u.test(name.trim()) && POSES_SPACED.test(plain.replace(/[^a-z0-9]/g, "")));
+  return nearReef(name) || POSES.test(plain) || POSES.test(name) || (/[^\p{L}\p{N}]/u.test(name.trim()) && POSES_SPACED.test(plain.replace(/[^a-z0-9]/g, "")));
 };
 
 /** What a note must never ask for, or promise. No gift needs any of it. */

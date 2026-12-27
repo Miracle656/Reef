@@ -76,6 +76,20 @@ export function payRequestUrl(origin: string, req: PayRequest): string {
 }
 
 /**
+ * Whether a link asks for one thing only. The card a chat app shows and the
+ * page a person pays on read it in two places, and a link with two amounts, or
+ * an order and an amount, could say $1 on the one and $900 on the other. Next.js
+ * also hands its server `nxtPamount` as `amount`. No link ReeF makes does this.
+ */
+export function asksOnce(query: string | URLSearchParams): boolean {
+  const q = typeof query === "string" ? new URLSearchParams(query) : query;
+  const times = (name: string) => q.getAll(name).length;
+  if (["order", "to", "coin", "amount"].some((name) => times(name) > 1)) return false;
+  if (times("order") > 0 && times("to") + times("coin") + times("amount") > 0) return false;
+  return ![...q.keys()].some((name) => /^nxt[PI]/i.test(name));
+}
+
+/**
  * Read a request back out of a link's query. Everything is checked again here,
  * because a link can be written by anyone: a full Sui address, a coin this
  * wallet has, an exact amount within bounds. Throws {@link WalletInputError}

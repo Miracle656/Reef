@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { earn, wallet } from "@umbra/core";
 import { CoinIcon } from "./coin-icon";
 import { Big, BigBalance, BigInput, Fact, Job, JobEnd, JobPage, JobSkeleton, JobStuck, Numbered, Pill, Wrong, bigCoin } from "./job";
+import { Door } from "./signed-out";
 import { Bone } from "./skeleton";
 import { Button, Spinner } from "./ui";
 import { WalletDone } from "./wallet-done";
@@ -88,6 +89,11 @@ function yearly(amount: bigint, apy: number | undefined): string | null {
  * (`earn.checkEarnOutcome`).
  */
 export function WalletEarn() {
+  // Another wallet starts it afresh.
+  return <Mine key={useWalletOwner().address ?? ""} />;
+}
+
+function Mine() {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -103,12 +109,13 @@ export function WalletEarn() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (mounted && (!walletConfig || !address)) router.replace("/wallet");
-  }, [mounted, address, router]);
+    if (!walletConfig) router.replace("/wallet");
+  }, [router]);
 
   const keep = mounted && viewOnly ? window.location.search : "";
   const shell = (children: ReactNode) => <JobPage href={`/wallet${keep}`}>{children}</JobPage>;
 
+  if (mounted && walletConfig && !address) return <Door to="earn" />;
   if (!mounted || !walletConfig || !address) return shell(<JobSkeleton tone="earn" title="Earn" />);
 
   const coins = earn.earnCoins(walletConfig);
@@ -292,7 +299,7 @@ export function WalletEarn() {
           </>
         ) : (
           <>
-            <p className="text-[50px] font-black leading-[0.94] tracking-[-0.03em] [text-wrap:balance] @3xl:text-[76px]">Let your dollars earn while they sit.</p>
+            <p className="text-[50px] font-black leading-none tracking-[-0.03em] [text-wrap:balance] @3xl:text-[76px]">Let your dollars earn while they sit.</p>
             <p className="mt-4 max-w-[460px] text-[18px] font-bold leading-snug">
               {best && yearly(held(best.coin.symbol), best.apy)
                 ? `Your ${text(best.coin, held(best.coin.symbol))} would earn about ${yearly(held(best.coin.symbol), best.apy)} a year at today's rate.`

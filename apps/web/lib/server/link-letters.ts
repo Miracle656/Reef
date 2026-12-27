@@ -40,7 +40,8 @@ function signsIn(data: Buffer): Set<number> {
 
 const OURS = new Set(FONTS.filter((f) => f.weight === 900).flatMap((f) => [...signsIn(f.data)]));
 
-const signs = new Intl.Segmenter("en", { granularity: "grapheme" });
+export const signs = new Intl.Segmenter("en", { granularity: "grapheme" });
+const words = new Intl.Segmenter("en", { granularity: "word" });
 const inside = (sign: string, has: Set<number>) => [...sign].every((c) => has.has(c.codePointAt(0)!));
 
 /** An emoji, as the renderer tells one, and where it gets the drawing. */
@@ -70,6 +71,16 @@ const tidy = (text: string) =>
     .replace(/\p{Co}/gu, "")
     .replace(/\r\n?/g, "\n")
     .replace(/[^\S\n]/g, " ");
+
+/** A number in a key (1️⃣) is a picture where it stands alone. Beside a figure or a letter it is part of a word to the renderer, which has no picture of a word: there it is the plain number. */
+const unlocked = (text: string) => [...words.segment(text)].map(({ segment: word }) => (/^.\uFE0F?\u20E3$/.test(word) ? word : word.replace(/\uFE0F?\u20E3/g, ""))).join("");
+
+/** "Ọ̀" as "Ò" and a dot. There is no drawing of the whole, and the renderer puts every loose accent where it belongs on a small letter: on a capital it would stand inside it. A dot is under them all. */
+function dotted(sign: string, has: Set<number>): string {
+  const [, letter = "", accents = ""] = /^(\p{L})\u0323(\p{M}+)$/u.exec(sign.normalize("NFD")) ?? [];
+  const whole = (letter + accents).normalize("NFC");
+  return [...whole].length === 1 && [...sign.normalize("NFC")].length > 1 && inside(whole, has) ? `${whole}\u0323` : sign;
+}
 
 /** A line drawn through a letter. What was struck out was taken back, and the line itself can't be drawn. */
 const STRUCK = /[\u0335-\u0338]/;
@@ -112,7 +123,7 @@ async function fetched(family: string, letters: string): Promise<Font | null> {
  * they said.
  */
 export async function lettered(raw: string[]): Promise<{ texts: string[]; fonts: Font[] }> {
-  const all = raw.map(tidy);
+  const all = raw.map((text) => unlocked(tidy(text)));
   const emoji = new Set<string>();
   const wanted = new Map<string, Set<string>>();
   for (const text of all)
@@ -134,7 +145,8 @@ export async function lettered(raw: string[]): Promise<{ texts: string[]; fonts:
 
   const texts = all.map((text) => {
     let out = "";
-    for (const { segment: sign } of signs.segment(text)) {
+    for (const { segment } of signs.segment(text)) {
+      const sign = dotted(segment, known);
       if (sign === "\n" || sign === " " || inside(sign, known) || drawn.has(sign)) out += sign;
       else if (STRUCK.test(sign)) out += " ";
       else {

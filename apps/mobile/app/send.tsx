@@ -81,7 +81,7 @@ export default function Send() {
     const wait = setTimeout(async () => {
       try {
         const found = await wallet.resolveRecipient(client, typed);
-        if (!stale) setLookup({ for: typed, state: "found", address: found.address });
+        if (!stale) setLookup({ for: found.name ?? typed, state: "found", address: found.address });
       } catch (e) {
         if (!stale) setLookup({ for: typed, state: "problem", text: problem(e) });
       }

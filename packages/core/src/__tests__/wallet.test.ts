@@ -206,11 +206,13 @@ describe("who a payment goes to: an address or a .sui name", () => {
     expect(asked).toEqual([]);
   });
 
-  it("looks a name up, tidied, and keeps it beside the address", async () => {
+  it("looks a name up, written out in full, and keeps it beside the address", async () => {
     const { client, asked } = resolver(() => ADDR);
     expect(await wallet.resolveRecipient(client, "  Adeniyi.SUI ")).toEqual({ address: ADDR, name: "adeniyi.sui" });
-    expect(await wallet.resolveRecipient(client, "@adeniyi")).toEqual({ address: ADDR, name: "@adeniyi" });
-    expect(asked).toEqual(["adeniyi.sui", "@adeniyi"]);
+    // the feed's way of writing a name: here it is a .sui name, and nobody may take it for a friend's
+    expect(await wallet.resolveRecipient(client, "@Adeniyi")).toEqual({ address: ADDR, name: "adeniyi.sui" });
+    expect(await wallet.resolveRecipient(client, "pay@adeniyi")).toEqual({ address: ADDR, name: "pay.adeniyi.sui" });
+    expect(asked).toEqual(["adeniyi.sui", "adeniyi.sui", "pay.adeniyi.sui"]);
   });
 
   it("refuses a name nobody holds, a name that isn't one, and anything that is neither", async () => {

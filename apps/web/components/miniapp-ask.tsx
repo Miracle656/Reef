@@ -17,7 +17,7 @@ export type Asked =
   | { kind: "transaction"; id: number; execute: boolean; prepared: apps.PreparedAppTx | null; error: string | null }
   | { kind: "link"; id: number; url: string };
 
-const Statement = ({ children }: { children: ReactNode }) => <p className="max-w-[640px] text-[42px] font-black leading-[0.98] tracking-[-0.03em] [overflow-wrap:anywhere] [text-wrap:balance] md:text-[60px]">{children}</p>;
+const Statement = ({ children }: { children: ReactNode }) => <p className="max-w-[640px] text-[42px] font-black leading-none tracking-[-0.03em] [overflow-wrap:anywhere] [text-wrap:balance] md:text-[60px]">{children}</p>;
 
 /** Who is asking. An app can call itself anything, so its web address is always here, whole. */
 const From = ({ app, host }: { app: MiniApp; host: string }) => (

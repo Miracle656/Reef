@@ -37,7 +37,7 @@ function PasskeySheet({ open, onClose }: { open: boolean; onClose: () => void })
         top={
           <>
             <Fingerprint className="block w-[104px] @3xl:w-[170px]" />
-            <p className="mt-6 text-[42px] font-black leading-[0.96] tracking-[-0.03em] [text-wrap:balance] @3xl:text-[60px]">Keep it, and only you can open this wallet.</p>
+            <p className="mt-6 text-[42px] font-black leading-none tracking-[-0.03em] [text-wrap:balance] @3xl:text-[60px]">Keep it, and only you can open this wallet.</p>
           </>
         }
       >

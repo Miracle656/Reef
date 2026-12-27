@@ -1,5 +1,4 @@
 /* eslint-disable @next/next/no-img-element */
-import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Big } from "@/components/big";
 import { DocsPicture } from "@/components/docs-pictures";
@@ -7,14 +6,12 @@ import { Fingerprint } from "@/components/fingerprint";
 import { GLYPH, Glyph } from "@/components/glyph";
 import { ReefMark } from "@/components/reef-mark";
 import { ems } from "@/lib/big-type";
+import { about } from "@/lib/cards";
 import { TONE, type Tone } from "@/lib/tones";
 import { cn } from "@/lib/utils";
 import { DeckKeys } from "./keys";
 
-export const metadata: Metadata = {
-  title: "ReeF: the pitch",
-  description: "ReeF is the Sui super app: a passkey dollar wallet, a feed of posts you own, and every Sui app, behind one passkey.",
-};
+export const metadata = about("pitch");
 
 /**
  * The pitch deck, as a page (intodreef.xyz/pitch): a colour a slide, one thing
@@ -24,7 +21,7 @@ export const metadata: Metadata = {
  */
 
 const PAGE = "mx-auto w-full px-5 sm:px-10 lg:max-w-[calc(var(--u)*108)] lg:px-[calc(var(--u)*4)]";
-const HEAD = "font-black leading-[0.92] tracking-[-0.03em] [text-wrap:balance] text-[clamp(52px,14.4vw,128px)] lg:text-[min(calc(var(--u)*9.4),var(--fit))]";
+const HEAD = "font-black leading-none tracking-[-0.03em] [text-wrap:balance] text-[clamp(52px,14.4vw,128px)] lg:text-[min(calc(var(--u)*9.4),var(--fit))]";
 /** On a wide screen a slide is drawn in this unit, so all of it grows and shrinks together, like a slide on a projector. */
 const UNIT = "min(1vw, 1.7dvh)";
 const REPO = "https://github.com/Miracle656/Reef";
@@ -66,7 +63,7 @@ const Tag = ({ children, on = false }: { children: ReactNode; on?: boolean }) =>
 const PLUGS: { tone: Tone; name: string; says: string; line: string; live: boolean }[] = [
   { tone: "home", name: "Wallet", says: "Live", live: true, line: "Hold dollars, send them free, put them in a link, and move between them and naira." },
   { tone: "feed", name: "Feed", says: "Preview on testnet", live: false, line: "Profiles, posts and follows that are objects you own." },
-  { tone: "shop", name: "Apps", says: "Live", live: true, line: "Sui's apps with your wallet in them. You see what they will do before you sign." },
+  { tone: "shop", name: "Apps", says: "Live", live: true, line: "Sui's apps in one place, and mini apps with your wallet in them. You see what they will do before you sign." },
 ];
 
 const PROOF: [what: string, state: string, says: string, live: boolean][] = [
@@ -76,7 +73,7 @@ const PROOF: [what: string, state: string, says: string, live: boolean][] = [
   ["Mini apps", "Connect and sign work. A full transaction is not yet proven end to end.", "Live", true],
   ["Feed", "On testnet, with sponsored posting.", "Preview", false],
   ["Android", "A build to install, with the wallet, the feed and an app browser. In no store yet.", "Preview", false],
-  ["Recovery", "A lost passkey that wasn't synced is lost money. A backup passkey is planned.", "None yet", false],
+  ["Recovery", "A lost passkey that wasn't synced is lost money. A backup is planned.", "None yet", false],
 ];
 
 export default function PitchPage() {
@@ -109,7 +106,7 @@ export default function PitchPage() {
           One passkey.
         </h1>
         <div className="max-lg:pb-32 lg:max-w-[56%]">
-          <Lead>The Sui super app: a dollar wallet you open with your fingerprint, a feed where your posts are yours, and Sui&apos;s apps with your wallet already in them.</Lead>
+          <Lead>The Sui super app: a dollar wallet you open with your fingerprint, a feed where your posts are yours, and a way into Sui&apos;s apps.</Lead>
         </div>
       </Slide>
 
@@ -209,7 +206,7 @@ export default function PitchPage() {
       </Slide>
 
       {/* 8 */}
-      <Slide tone="profile" room="lg:py-[calc(var(--u)*3.8)]">
+      <Slide tone="profile" room="lg:py-[calc(var(--u)*3.2)]">
         <Head says={["Any Sui app, with", "your wallet in it."]} />
         <Lead>An open protocol, not a private list. A builder adds one file and one script, and ReeF is in their wallet list. On a phone, ReeF opens any Sui site as it is.</Lead>
         <ol className="grid gap-x-10 gap-y-7 lg:grid-cols-4">
@@ -269,7 +266,7 @@ export default function PitchPage() {
         <div className="grid gap-x-14 gap-y-9 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.3fr)] lg:items-center">
           <ul className="space-y-5 lg:space-y-[calc(var(--u)*1.8)]">
             {[
-              ["563", "automated tests: 511 in the shared core, 36 in the server, 16 in Move."],
+              ["570", "automated tests: 518 in the shared core, 36 in the server, 16 in Move."],
               ["29", "design decisions written down with their reasons, in the open repo."],
             ].map(([n, line]) => (
               <li key={n}>

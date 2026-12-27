@@ -204,7 +204,7 @@ export default function WalletPage() {
     return (
       <AppShell bare flush>
         <div className="md:p-5">
-          <Job tone="home" title="Wallet" top={<p className="mt-auto max-w-[680px] text-[44px] font-black leading-[0.98] tracking-[-0.03em] md:text-[72px]">The wallet isn&apos;t available here yet.</p>} />
+          <Job tone="home" title="Wallet" top={<p className="mt-auto max-w-[680px] text-[44px] font-black leading-none tracking-[-0.03em] md:text-[72px]">The wallet isn&apos;t available here yet.</p>} />
         </div>
       </AppShell>
     );
@@ -238,7 +238,7 @@ export default function WalletPage() {
   }
   if (!address) {
     return (
-      <SignedOut tone="home" title="Your wallet" words={["Your", "wallet"]} note={test ? "Test money on Sui testnet" : undefined}>
+      <SignedOut tone="home" title="Your wallet" words={["Your", "wallet"]} picture="wallet" note={test ? "Test money on Sui testnet" : undefined}>
         Create a wallet, or open yours, to get paid and send money.
       </SignedOut>
     );

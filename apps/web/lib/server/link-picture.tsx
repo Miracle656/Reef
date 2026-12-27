@@ -1,95 +1,21 @@
-import { ImageResponse } from "next/og";
-import type { ReactElement } from "react";
 import sharp from "sharp";
-import { DROP } from "@/components/reef-mark";
-import { broken, posterSize } from "@/lib/poster";
 import { readPost, readable } from "@/lib/post-text";
-import { TONE, coloursOf, toneOf } from "@/lib/tones";
+import { toneOf } from "@/lib/tones";
 import { asking, personAt, personCalled, sharedPost, storedPicture, type Asking, type SharedPerson } from "./feed-read";
-import { FONTS, fewer, lettered, type Font } from "./link-letters";
+import { fewer, lettered } from "./link-letters";
+import { Face, Ground, H, LINK_PICTURE, Line, Lockup, PAD, W, Words, once, send } from "./picture-parts";
+
+export { LINK_PICTURE };
 
 /**
  * The picture a chat app shows for a link to a post or to somebody's page: the
  * same poster the site draws, in the same colour, 1200 by 630. No counts on it,
  * because apps keep these pictures for days. Whoever isn't there, or took their
- * post down, gets the feed's own.
+ * post down, gets the one of a link to the feed.
  */
-export const LINK_PICTURE = { width: 1200, height: 630 };
 
-const { width: W, height: H } = LINK_PICTURE;
-const PAD = 56;
-const INK = "#15151a";
 /** how much of the width a picture, or a quoted post, takes */
 const BESIDE = 560;
-
-// ---- drawing -----------------------------------------------------------------------
-
-/** Under this size, words are read rather than looked at: their lines stand further apart. */
-const READ = 64;
-
-/** Words at the largest size that fits `w` by `h`. Where they are too many they are cut at a word, and "…" says so. */
-function fitted(text: string, w: number, h: number, most: number, least: number): { words: string; px: number } {
-  let words = broken(text.trim(), (least / w) * 100);
-  for (;;) {
-    const fits = posterSize(words, (h / w) * 100, (least / w) * 100, (most / w) * 100);
-    if (fits || words.length < 3) return { words, px: ((fits?.size ?? (least / w) * 100) * w) / 100 };
-    const letters = [...words.replace(/…$/, "")];
-    const cut = letters.slice(0, Math.floor(letters.length * 0.9)).join("");
-    const space = cut.lastIndexOf(" ");
-    words = `${(space > cut.length - 24 && space > 0 ? cut.slice(0, space) : cut).trimEnd()}…`;
-  }
-}
-
-function Words({ text, w, h, most = 420, least = 38 }: { text: string; w: number; h: number; most?: number; least?: number }) {
-  let { words, px } = fitted(text, w, h * 0.94, most, least);
-  if (px < READ) ({ words, px } = fitted(text, w, h * 0.84, READ, least));
-  return <div style={{ width: w, fontSize: px, fontWeight: 900, lineHeight: px < READ ? 1.12 : 0.98, letterSpacing: "-0.018em", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{words}</div>;
-}
-
-/** One line, cut off with "…" where it is too long. */
-const line = (px: number, weight: 500 | 900, max: number) => ({ maxWidth: max, fontSize: px, fontWeight: weight, lineHeight: 1.18, letterSpacing: weight === 900 ? "-0.02em" : "0", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }) as const;
-
-/** Somebody's picture, or the one their address draws (components/wallet-mark.tsx). */
-function Face({ src, address, size }: { src: string | null; address: string; size: number }) {
-  // eslint-disable-next-line @next/next/no-img-element
-  if (src) return <img src={src} width={size} height={size} style={{ borderRadius: size }} alt="" />;
-  const turned = (parseInt(address.slice(10, 12), 16) || 0) % 2 === 1;
-  return (
-    <svg width={size} height={size} viewBox="-132 -132 264 264">
-      <circle r="132" fill={INK} />
-      {coloursOf(address).map((fill, i) => (
-        <path key={fill} d={DROP} fill={fill} transform={`rotate(${i * 90 + (turned ? 45 : 0)})`} />
-      ))}
-    </svg>
-  );
-}
-
-function Lockup() {
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-      <svg width={46} height={46} viewBox="-100 -100 200 200">
-        {[0, 90, 180, 270].map((turn) => (
-          <path key={turn} d={DROP} fill={INK} transform={`rotate(${turn})`} />
-        ))}
-      </svg>
-      <div style={{ fontSize: 44, fontWeight: 900, letterSpacing: "-0.03em", lineHeight: 1 }}>ReeF</div>
-    </div>
-  );
-}
-
-/** A colour with the site's rings on it. */
-function Ground({ tone, children }: { tone: string; children: React.ReactNode }) {
-  return (
-    <div style={{ width: W, height: H, display: "flex", position: "relative", overflow: "hidden", background: tone, color: INK, fontFamily: "Expose" }}>
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: "absolute", top: 0, left: 0 }}>
-        {[1200, 860, 660, 520].map((side, i) => (
-          <rect key={side} x={940 - side / 2} y={360 - side / 2} width={side} height={side} rx={side * 0.3 + i * 4} fill="#ffffff" fillOpacity={0.08} />
-        ))}
-      </svg>
-      {children}
-    </div>
-  );
-}
 
 // ---- who and what --------------------------------------------------------------------
 
@@ -159,15 +85,6 @@ async function who(address: string, person: SharedPerson | null, of: Asking): Pr
 /** Under a name that can be drawn; for any other, the one they are found by. */
 const called = (is: Who, name: string | undefined): Who => ({ ...is, name: name || is.under.replace("@", "") });
 
-const FeedPicture = () => (
-  <Ground tone={TONE.feed}>
-    <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", width: W, height: H, padding: PAD }}>
-      <Lockup />
-      <Words text="The feed" w={W - PAD * 2} h={330} />
-    </div>
-  </Ground>
-);
-
 function PersonPicture({ person }: { person: Who }) {
   const w = W - PAD * 2;
   return (
@@ -179,7 +96,7 @@ function PersonPicture({ person }: { person: Who }) {
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <Words text={person.name} w={w} h={250} />
-          <div style={line(44, 500, w)}>{person.under}</div>
+          <Line text={person.under} px={44} weight={500} max={w} />
         </div>
       </div>
     </Ground>
@@ -198,8 +115,8 @@ function PostPicture({ by, text, picture, quoted }: { by: Who; text: string; pic
           <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
             <Face src={by.face} address={by.address} size={88} />
             <div style={{ display: "flex", flexDirection: "column" }}>
-              <div style={line(36, 900, beside ? w - 108 : 720)}>{by.name}</div>
-              <div style={line(28, 500, beside ? w - 108 : 720)}>{by.under}</div>
+              <Line text={by.name} px={36} weight={900} max={beside ? w - 108 : 720} />
+              <Line text={by.under} px={28} weight={500} max={beside ? w - 108 : 720} />
             </div>
           </div>
           {beside ? null : <Lockup />}
@@ -219,7 +136,7 @@ function PostPicture({ by, text, picture, quoted }: { by: Who; text: string; pic
           <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", width: BESIDE - PAD, height: H - PAD * 2, padding: 36, borderRadius: 48, background: toneOf(quoted.by.address) === tone ? "rgba(21,21,26,0.12)" : toneOf(quoted.by.address) }}>
             <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
               <Face src={quoted.by.face} address={quoted.by.address} size={56} />
-              <div style={line(29, 900, BESIDE - PAD - 72 - 70)}>{quoted.by.name}</div>
+              <Line text={quoted.by.name} px={29} weight={900} max={BESIDE - PAD - 72 - 70} />
             </div>
             <Words text={quoted.text || (quoted.picture ? "A picture" : "A post")} w={BESIDE - PAD - 72} h={330} most={190} least={30} />
           </div>
@@ -231,56 +148,32 @@ function PostPicture({ by, text, picture, quoted }: { by: Who; text: string; pic
 
 // ---- sending -------------------------------------------------------------------------
 
-/** A chat app waits a few seconds for a picture, so there is an end to waiting for each part: asking the feed's server for all of it and opening the pictures (the letters have their own, lib/server/link-letters.ts), then drawing. */
+/** A chat app waits a few seconds for a picture, so there is an end to waiting for each part: this one for asking the feed's server for all of it and opening the pictures. The letters have their own (./link-letters.ts), and so has the drawing (./picture-parts.tsx). */
 const ASK_MS = 5_000;
-const DRAW_MS = 3_000;
-/** Drawing holds everything else up, the clock too. One that was only late still gets to finish. */
-const LATE_MS = 1_000;
 /** An emoji takes a server some hundredths of a second to draw. */
 const MOST_EMOJI = 40;
 const MOST_EMOJI_QUOTED = 15;
 
-/** As a JPEG: some chat apps show no picture that is over a few hundred kilobytes. */
-async function drawn(picture: ReactElement, fonts: Font[]): Promise<Buffer> {
-  const png = await new ImageResponse(picture, { ...LINK_PICTURE, fonts }).arrayBuffer();
-  return sharp(Buffer.from(png)).jpeg({ quality: 88, mozjpeg: true, chromaSubsampling: "4:4:4" }).toBuffer();
-}
-
-/** The feed's own picture, drawn once. */
-let ours: Promise<Buffer> | null = null;
-const feedPicture = () => (ours ??= drawn(<FeedPicture />, FONTS).catch((e) => ((ours = null), Promise.reject(e))));
-
-/** Kept for a few minutes only: a post that was taken down, or a new face, shows soon. One with something missing is made again half a minute later. */
-async function send(picture: ReactElement | null, fonts: Font[], { missed }: Asking): Promise<Response> {
-  let body: Buffer | null = null;
-  try {
-    // An emoji's drawing is fetched while drawing, and that can fail, or hang.
-    if (picture) body = await Promise.race([drawn(picture, fonts), new Promise<never>((_, no) => setTimeout(() => setTimeout(no, LATE_MS, new Error("drawing took too long")), DRAW_MS))]);
-  } catch (e) {
-    console.error("[link picture]", e instanceof Error ? e.message : e);
-  }
-  const whole = body !== null && !missed;
-  body ??= await feedPicture();
-  return new Response(new Uint8Array(body), { headers: { "Content-Type": "image/jpeg", "Cache-Control": whole ? "public, max-age=300, s-maxage=300, stale-while-revalidate=600" : "public, max-age=30, s-maxage=30" } });
-}
+/** The picture of a link to the feed itself (./page-picture.tsx). */
+const ofTheFeed = () => once("feed", async () => (await import("./page-picture")).pagePicture("feed"));
 
 export async function personPicture(handle: string): Promise<Response> {
   const of = asking(ASK_MS);
   const person = await personCalled(handle, of);
-  if (!person) return send(null, [], of);
+  if (!person) return send(null, [], ofTheFeed);
   const is = await who(person.owner, person, of);
   const { texts, fonts } = await lettered([is.name]);
-  return send(<PersonPicture person={called(is, texts[0])} />, fonts, of);
+  return send(<PersonPicture person={called(is, texts[0])} />, fonts, ofTheFeed, of.missed);
 }
 
 export async function postPicture(id: string): Promise<Response> {
   const of = asking(ASK_MS);
   const post = await sharedPost(id, of);
-  if (!post) return send(null, [], of);
+  if (!post) return send(null, [], ofTheFeed);
   const { text, quotes } = readPost(post.text);
   const writer = (address: string) => personAt(address, of).then((p) => who(address, p, of));
   const [by, picture, about] = await Promise.all([writer(post.author), photo(post.media[0], BESIDE, H, of), quotes && !post.media.length ? sharedPost(quotes, of) : null]);
   const quoted = about ? { by: await writer(about.author), text: readPost(about.text).text, picture: about.media.length > 0 } : null;
   const { texts, fonts } = await lettered([by.name, fewer(readable(text), MOST_EMOJI), quoted?.by.name ?? "", fewer(readable(quoted?.text ?? ""), MOST_EMOJI_QUOTED)]);
-  return send(<PostPicture by={called(by, texts[0])} text={texts[1]!} picture={picture} quoted={quoted && { ...quoted, by: called(quoted.by, texts[2]), text: texts[3]! }} />, fonts, of);
+  return send(<PostPicture by={called(by, texts[0])} text={texts[1]!} picture={picture} quoted={quoted && { ...quoted, by: called(quoted.by, texts[2]), text: texts[3]! }} />, fonts, ofTheFeed, of.missed);
 }

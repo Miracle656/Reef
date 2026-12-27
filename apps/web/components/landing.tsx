@@ -35,7 +35,7 @@ const ANDROID = appRelease.android;
 const PAPER = "#f6f5f1";
 const INK = "#15151a";
 const WIDE = "mx-auto w-full max-w-[1480px] px-4 md:px-10";
-const BIG = "font-black leading-[0.94] tracking-[-0.03em] [text-wrap:balance]";
+const BIG = "font-black leading-none tracking-[-0.03em] [text-wrap:balance]";
 const LEAD = "text-[16.5px] font-medium leading-[1.42] md:text-[20px]";
 
 /** What the dollars can do, one at a time: the word, the colour of the whole screen, and the wallet's own screen for it. */
@@ -396,7 +396,7 @@ function ShopPart() {
 function Tile({ title, line, tint, className = "", children }: { title: string; line: ReactNode; tint: string; className?: string; children?: ReactNode }) {
   return (
     <div className={`group relative flex min-h-[210px] flex-col overflow-hidden rounded-[28px] p-4 text-[#15151a] md:min-h-[290px] md:rounded-[34px] md:p-6 ${className}`} style={{ background: tint }}>
-      <h3 className="relative z-10 text-[23px] font-black leading-[0.98] tracking-[-0.035em] md:text-[34px]">{title}</h3>
+      <h3 className="relative z-10 text-[23px] font-black leading-none tracking-[-0.035em] md:text-[34px]">{title}</h3>
       <p className="relative z-10 mt-2 max-w-[330px] text-[13.5px] font-medium leading-snug md:text-[16px]">{line}</p>
       {children}
     </div>

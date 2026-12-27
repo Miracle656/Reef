@@ -29,6 +29,7 @@ export function WalletPay() {
   const orderId = query === null ? null : new URLSearchParams(query).get("order");
   const read = useMemo((): { order: string } | { req: payRequest.PayRequest } | { problem: string } | null => {
     if (query === null || !walletConfig) return null;
+    if (!payRequest.asksOnce(query)) return { problem: "It asks for two different things." };
     if (orderId !== null) return { order: orderId };
     try {
       return { req: payRequest.parsePayRequest(query, walletConfig) };

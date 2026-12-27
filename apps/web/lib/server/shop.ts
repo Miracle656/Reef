@@ -1,5 +1,6 @@
 /**
- * SERVER-ONLY (imported by route handlers under app/api/shop). Builds the shop
+ * SERVER-ONLY (imported by the route handlers under app/api/shop, and by
+ * ./asked-for, which reads what a shared link is about). Builds the shop
  * service. The rules live in `@umbra/core` (`shop`, and `createShopService` in
  * `@umbra/core/server`); this file supplies the real pieces: Postgres,
  * wallet-signature verification, and the chain.

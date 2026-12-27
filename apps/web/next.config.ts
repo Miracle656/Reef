@@ -1,5 +1,7 @@
 import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
+import { HTML_LIMITED_BOT_UA_RE } from "next/dist/shared/lib/router/utils/html-bots";
+import { READERS } from "./lib/readers";
 
 /**
  * A claim link's page holds the key to someone's money in its address, so it
@@ -38,6 +40,8 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/social/[[...path]]": ["../../node_modules/.prisma/client/**", "../../node_modules/@prisma/client/**"],
   },
+  // Who gets a page's title and picture in its head and not after it: Next's own list, which a list here replaces, and the chat apps it leaves out.
+  htmlLimitedBots: new RegExp(`${HTML_LIMITED_BOT_UA_RE.source}|${READERS.source}`, "i"),
   // Which build this is, fixed at build time (lib/build.ts): the About page compares it with the newest.
   env: {
     NEXT_PUBLIC_BUILD_ID: process.env.VERCEL_GIT_COMMIT_SHA ?? "dev",

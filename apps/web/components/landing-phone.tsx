@@ -149,7 +149,7 @@ export function LinkScreen() {
         </span>
       </div>
       <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-4">
-        <span className="text-[30px] font-black leading-[0.98] tracking-[-0.04em]">Your link is ready</span>
+        <span className="text-[30px] font-black leading-none tracking-[-0.04em]">Your link is ready</span>
         <span className="mt-2 text-[13.5px] leading-snug">$10.00 is inside. The first person to take it gets it.</span>
         <span className="mt-4 flex h-[50px] items-center justify-center rounded-full bg-black/[0.07] text-[14.5px] font-bold">Copy the link</span>
         <Go>Send it</Go>

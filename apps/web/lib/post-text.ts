@@ -14,6 +14,11 @@ export const bytes = (text: string) => new TextEncoder().encode(text).length;
 /** Without the unseen signs that turn the direction of writing around: with one, a link or a name can be made to read as another. */
 export const straight = (text: string) => text.replace(/[\u202a-\u202e\u2066-\u2069]/g, "");
 
+/** Every kind of quotation mark, however many stand together, and with unseen signs between them. */
+const MARKS = /(?:["'`\u00b4\u02b9-\u02bd\u02c8\u02dd\u02ee\u05f3\u05f4\u2032-\u2037\u201a\u201e\u275b-\u2760\u3003\u301d-\u301f\uff02\uff07\p{Pi}\p{Pf}][\p{M}\p{Cf}]*)+/gu;
+/** What somebody wrote, in quotes, for a title or a picture of ours. They can't close them: what stood after that would read as ReeF's own words. */
+export const quoted = (text: string) => `“${text.replace(MARKS, "'")}”`;
+
 export type Piece = { kind: "words"; text: string } | { kind: "link"; text: string; href: string } | { kind: "person"; text: string; handle: string };
 
 // An address first, so an "@" inside one is never taken for a person. A person
