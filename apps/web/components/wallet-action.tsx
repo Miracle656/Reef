@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { wallet } from "@umbra/core";
@@ -9,7 +9,7 @@ import { Door } from "./signed-out";
 import { WalletCashout } from "./wallet-cashout";
 import { WalletReceive } from "./wallet-receive";
 import { WalletSend } from "./wallet-send";
-import { useCashoutInfo } from "@/lib/cashout";
+import { useCashoutInfo, type CashoutInfo } from "@/lib/cashout";
 import { walletConfig } from "@/lib/config";
 import { useUsdPrices, useWalletBalances, useWalletOwner } from "@/lib/wallet";
 import type { WalletPanel } from "@/lib/wallet-nav";
@@ -59,12 +59,15 @@ export function WalletActionBody({ action, address, viewOnly }: { action: Wallet
   const balances = useWalletBalances(address);
   const prices = useUsdPrices();
   const cashoutInfo = useCashoutInfo(address);
+  const live = useRef<Extract<CashoutInfo, { available: true }> | null>(null);
   if (!walletConfig) return null;
   const keep = viewOnly ? window.location.search : "";
 
   const canSwap = walletConfig.network === wallet.SWAP_NETWORK;
   const suiHeld = balances.data?.find((b) => b.coin.symbol === "SUI")?.total ?? 0n;
-  const cashoutOn = cashoutInfo.data?.available ? cashoutInfo.data : null;
+  // Switched off while somebody is half-way: what they started stays in front of them.
+  if (cashoutInfo.data?.available) live.current = cashoutInfo.data;
+  const cashoutOn = live.current;
 
   const loading = <JobSkeleton tone={action} title={TITLE[action]} />;
 

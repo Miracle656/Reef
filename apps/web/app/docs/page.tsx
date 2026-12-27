@@ -471,6 +471,7 @@ export default function DocsPage() {
                   { name: "not_connected", is: "Call connect() first." },
                   { name: "simulation_failed", is: "The network refused the transaction when ReeF tried it out. The message says why." },
                   { name: "execution_failed", is: "It was signed but did not go through." },
+                  { name: "unknown_outcome", is: "It was sent and the network's answer got lost, so it may have worked. Look up the error's digest before you ask again." },
                   { name: "busy", is: "One request at a time." },
                   { name: "invalid_request", is: "The request could not be read." },
                 ]}

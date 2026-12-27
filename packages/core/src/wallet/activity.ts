@@ -182,6 +182,6 @@ export async function hasDealtWith(source: { network: string }, from: string, to
 }
 
 /** The last few things that happened to `owner`'s coins, newest first. Throws if the service can't be read. */
-export async function readActivity(config: WalletConfig, owner: string, options: { limit?: number; signal?: AbortSignal; fetch?: typeof fetch } = {}): Promise<ActivityItem[]> {
+export async function readActivity(config: Parameters<typeof readActivityPage>[0], owner: string, options: { limit?: number; signal?: AbortSignal; fetch?: typeof fetch } = {}): Promise<ActivityItem[]> {
   return (await readActivityPage(config, owner, options)).items;
 }

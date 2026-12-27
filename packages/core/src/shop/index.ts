@@ -96,6 +96,8 @@ export const SignedShopSchema = z.object({
   message: ShopMessageSchema,
   /** base64 personal-message signature by `message.owner` over {@link canonicalShopBytes} */
   signature: z.string().min(1).max(4096),
+  /** `updatedAtMs` of the shop this was written over, null when there was none. Apps from before 2026-12-27 don't say. */
+  base: z.number().int().nullable().optional(),
 });
 
 /**

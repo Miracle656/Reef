@@ -1,7 +1,7 @@
 import * as SecureStore from "expo-secure-store";
 import { useQuery } from "@tanstack/react-query";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
-import { onramp, passkey } from "@umbra/core";
+import { ANSWER_MS, PAYOUT_MS, fetchWithin, onramp, passkey } from "@umbra/core";
 import { WALLET_API_URL, walletConfig } from "./config";
 import { passkeyMessage, walletPasskeyProvider } from "./passkey";
 
@@ -31,9 +31,11 @@ export function useOnrampInfo(address: string | null) {
     enabled: Boolean(address && walletConfig),
     staleTime: 30_000,
     refetchInterval: 60_000,
+    retry: 1,
     queryFn: async (): Promise<OnrampInfo> => {
-      const res = await fetch(`${WALLET_API_URL}/api/onramp?owner=${encodeURIComponent(normalizeSuiAddress(address!))}`);
-      if (!res.ok) return { available: false };
+      const res = await fetchWithin(ANSWER_MS, `${WALLET_API_URL}/api/onramp?owner=${encodeURIComponent(normalizeSuiAddress(address!))}`);
+      // A hiccup isn't a "no": what was read before stays, and so does a screen somebody is half-way through.
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return (await res.json()) as OnrampInfo;
     },
   });
@@ -91,7 +93,7 @@ export async function onrampCall<D extends OnrampDraft>(owner: passkey.PasskeyWa
   }
   let res: Response;
   try {
-    res = await fetch(`${WALLET_API_URL}/api/onramp`, {
+    res = await fetchWithin(PAYOUT_MS, `${WALLET_API_URL}/api/onramp`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message: { ...draft, owner: who, timestamp: Date.now() }, session }),
@@ -100,7 +102,7 @@ export async function onrampCall<D extends OnrampDraft>(owner: passkey.PasskeyWa
     throw new OnrampApiError("Couldn't reach ReeF. Check your connection and try again.", "network", 0);
   }
   const json = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
-  if (!res.ok) {
+  if (!res.ok || !json) {
     if (res.status === 401) sessions.delete(who);
     throw new OnrampApiError(json?.error ?? "Adding money isn't answering. Try again in a minute.", json?.code ?? "provider", res.status);
   }

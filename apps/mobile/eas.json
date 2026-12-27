@@ -38,6 +38,7 @@
     },
     "wallet": {
       "distribution": "internal",
+      "pnpm": "10.20.0",
       "autoIncrement": true,
       "android": {
         "buildType": "apk"

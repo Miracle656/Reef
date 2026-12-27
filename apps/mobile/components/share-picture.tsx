@@ -1,168 +1,183 @@
-/**
- * The picture a paid cash-out is shared as, on the phone: one sentence in naira
- * on a dark ground with a blue glow rising from the bottom and the time it
- * took, huge and faint, cut off by the edge. It is laid out as ordinary views
- * and photographed, so the preview is the file that gets shared. Same design as
- * the web's (lib/share-picture.ts), at a third of its 1080-wide measurements.
- */
 import { useRef, useState } from "react";
-import { PixelRatio, Platform, Pressable, Text, useWindowDimensions, View } from "react-native";
+import { PixelRatio, Text, View, useWindowDimensions, type TextLayoutEvent } from "react-native";
 import * as Sharing from "expo-sharing";
+import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 import { captureRef } from "react-native-view-shot";
-import Svg, { Defs, Ellipse, G, Path, RadialGradient, Rect, Stop } from "react-native-svg";
 import { cashout } from "@umbra/core";
-import type { WalletTheme } from "@/lib/wallet-theme";
-import { MONO } from "./ui";
-import { Primary } from "./wallet-kit";
+import { ems } from "@umbra/ui/big-type";
+import { touch } from "@/lib/touch";
+import { Main, ReefMark, Sheet, Switch, T, Tabs, Wrong, useRoom, type FAMILY } from "./kit";
+
+/**
+ * The picture a paid cash-out is shared as: one sentence in naira on a dark
+ * ground with a blue glow rising from the bottom and the time it took, huge
+ * and faint, cut off by the edge. The web's own (apps/web/lib/share-picture.ts),
+ * measure for measure, laid out in ordinary views and photographed. What it
+ * says is decided in `@umbra/core`.
+ */
 
 type Shape = "chat" | "status";
 
-const WIDTH = 360;
-const HEIGHT: Record<Shape, number> = { chat: 450, status: 640 };
+/** Measures are the file's own pixels. */
+const W = 1080;
+const HEIGHT: Record<Shape, number> = { chat: 1350, status: 1920 };
+const PAD = 88;
+const ROOM = W - PAD * 2;
+/** One of them on this phone, so the picture is laid out at the size it is shared in, on a cheap screen too. */
+const PX = 1 / PixelRatio.get();
+
+const GROUND = "#0e1116";
 const INK = "#f3f7f8";
 const STRONG = "#7cfcd8";
 const SOFT = "#9fb3bd";
 
-/** The brand mark: one drop, turned four times. */
-export function ReefMark({ size }: { size: number }) {
+/** How far under the top of a line its letters stand, of their size, at a line height of 1.2. */
+const FOOT = 0.95;
+
+/** One line whose letters stand on `y`, as a canvas sets them. */
+function Line({ y, size, x, right, w = "regular", color = SOFT, children }: { y: number; size: number; x?: number; right?: number; w?: keyof typeof FAMILY; color?: string; children: string }) {
   return (
-    <Svg width={size} height={size} viewBox="-100 -100 200 200">
-      {[0, 90, 180, 270].map((turn) => (
-        <G key={turn} rotation={turn} originX={0} originY={0}>
-          <Path d="M0,-98 C10,-80 38,-62 38,-40 A38 38 0 1 1 -38,-40 C-38,-62 -10,-80 0,-98 Z" fill="#18c2c2" />
-        </G>
-      ))}
-    </Svg>
+    <T w={w} size={size * PX} lh={1.2} track={0} color={color} allowFontScaling={false} numberOfLines={1} style={{ position: "absolute", lineHeight: size * 1.2 * PX, top: (y - size * FOOT) * PX, ...(right === undefined ? { left: (x ?? PAD) * PX } : { right: right * PX }) }}>
+      {children}
+    </T>
   );
 }
 
-/** `k` shrinks everything together on a screen narrower than the design. */
-function Picture({ card, shape, k }: { card: cashout.ShareCard; shape: Shape; k: number }) {
-  const w = WIDTH * k;
-  const h = HEIGHT[shape] * k;
-  const pad = 29 * k;
-  const text = (size: number, color: string, family = "Expose") => ({ fontFamily: family, fontSize: size * k, color }) as const;
+function Picture({ card, shape }: { card: cashout.ShareCard; shape: Shape }) {
+  const H = HEIGHT[shape];
+  // A long name is set smaller, so the sentence keeps to its space.
+  const [size, setSize] = useState(() => Math.max(52, Math.min(100, Math.floor(ROOM / Math.max(...card.words.map((word) => ems(word.text)))))));
+  const fit = (e: TextLayoutEvent) => {
+    if (e.nativeEvent.lines.length > 4) setSize((s) => Math.max(52, s - 6));
+  };
+  const mark = shape === "status" ? 760 : 620;
+  const last = card.facts.length - 1;
   return (
-    <View style={{ width: w, height: h, backgroundColor: "#0e1116", overflow: "hidden" }}>
-      <Svg width={w} height={h} style={{ position: "absolute" }}>
+    <View style={{ width: W * PX, height: H * PX, overflow: "hidden", backgroundColor: GROUND }}>
+      {/* a little larger than the picture: a phone rounds a drawing's size down, which left a line at the edge */}
+      <Svg width={(W + 8) * PX} height={(H + 8) * PX} viewBox={`0 0 ${W + 8} ${H + 8}`} style={{ position: "absolute" }}>
         <Defs>
           <RadialGradient id="glow" cx="50%" cy="50%" r="50%">
             <Stop offset="0" stopColor="#0a72e8" />
             <Stop offset="0.45" stopColor="#0b3566" />
-            <Stop offset="1" stopColor="#0e1116" stopOpacity="0" />
+            <Stop offset="1" stopColor={GROUND} stopOpacity="0" />
           </RadialGradient>
         </Defs>
-        <Rect width={w} height={h} fill="#0e1116" />
-        <Ellipse cx={w * 0.3} cy={h * 1.08} rx={w * 1.1} ry={h * 0.82} fill="url(#glow)" />
+        <Ellipse cx={W * 0.3} cy={H * 1.08} rx={W * 1.1} ry={H * 0.82} fill="url(#glow)" />
       </Svg>
-      <Text allowFontScaling={false} numberOfLines={1} style={{ ...text(shape === "status" ? 253 : 207, "rgba(255,255,255,0.075)", "Expose-Black"), position: "absolute", left: -15 * k, bottom: -(shape === "status" ? 62 : 50) * k, width: w * 2 }}>
+      <T w="black" size={mark * PX} lh={1.2} track={0} color="rgba(255,255,255,0.075)" allowFontScaling={false} numberOfLines={1} ellipsizeMode="clip" style={{ position: "absolute", left: -44 * PX, top: (H + 70 - mark * FOOT) * PX, width: W * 2 * PX }}>
         {card.mark}
-      </Text>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: pad, paddingTop: pad }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 * k }}>
-          <ReefMark size={17 * k} />
-          <Text allowFontScaling={false} style={text(15, INK, "Expose-Black")}>
-            ReeF
-          </Text>
-        </View>
-        <Text allowFontScaling={false} style={text(11.5, SOFT)}>
-          {card.day}
-        </Text>
+      </T>
+
+      <View style={{ position: "absolute", left: PAD * PX, top: PAD * PX }}>
+        <ReefMark size={48 * PX} color="#18c2c2" />
       </View>
-      <View style={{ paddingHorizontal: pad, marginTop: (shape === "status" ? 132 : 47) * k }}>
-        <Text allowFontScaling={false} adjustsFontSizeToFit numberOfLines={5} style={{ ...text(33, INK, "Expose-Bold"), lineHeight: 40 * k }}>
+      <Line x={PAD + 64} y={PAD + 39} size={44} w="black" color={INK}>
+        ReeF
+      </Line>
+      <Line right={PAD} y={PAD + 36} size={34}>
+        {card.day}
+      </Line>
+
+      <View style={{ position: "absolute", left: 0, top: ((shape === "status" ? 600 : 345) - size * FOOT) * PX, width: W * PX }}>
+        <T w="bold" size={size * PX} lh={1.2} track={0} color={INK} allowFontScaling={false} onTextLayout={fit} style={{ lineHeight: size * 1.2 * PX, marginLeft: PAD * PX, width: ROOM * PX }}>
           {card.words.map((word, i) => (
             // a no-break space keeps a number beside its unit
             <Text key={i} style={word.strong ? { color: STRONG } : undefined}>
-              {word.text.replace(/ /g, " ")}
-              {i < card.words.length - 1 ? " " : ""}
+              {word.text.replace(/ /g, "\u00a0") + (i < card.words.length - 1 ? " " : "")}
             </Text>
           ))}
-        </Text>
-        <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.16)", marginTop: 20 * k, marginBottom: 14 * k }} />
-        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-          {card.facts.map(([label, value], i) => (
-            <View key={label} style={{ alignItems: i === card.facts.length - 1 ? "flex-end" : "flex-start" }}>
-              <Text allowFontScaling={false} style={text(10, SOFT)}>
-                {label}
-              </Text>
-              <Text allowFontScaling={false} style={{ ...text(14.5, INK, "Expose-Bold"), marginTop: 2 * k }}>
-                {value}
-              </Text>
-            </View>
-          ))}
+        </T>
+        <View style={{ height: 2 * PX, marginTop: (110 - size * (1.2 - FOOT)) * PX, marginHorizontal: PAD * PX, backgroundColor: "rgba(255,255,255,0.16)" }} />
+        {/* the facts, measured from that line */}
+        <View style={{ height: 220 * PX }}>
+          {card.facts.flatMap(([label, value], i) => [
+            <Line key={label} y={66} size={30} x={PAD + i * 340} right={i === last ? PAD : undefined}>
+              {label}
+            </Line>,
+            <Line key={`${label} is`} y={124} size={44} w="bold" color={INK} x={PAD + i * 340} right={i === last ? PAD : undefined}>
+              {value}
+            </Line>,
+          ])}
+          <Line y={196} size={30} w="mono">
+            {card.reference}
+          </Line>
         </View>
-        <Text allowFontScaling={false} style={{ ...text(10, SOFT, MONO), marginTop: 9 * k }}>
-          {card.reference}
-        </Text>
       </View>
-      <Text allowFontScaling={false} style={{ ...text(11.5, INK, "Expose-Bold"), position: "absolute", right: pad, bottom: pad - 3 * k }}>
+      <Line right={PAD} y={H - PAD + 10} size={34} w="bold" color={INK}>
         intodreef.xyz
-      </Text>
+      </Line>
     </View>
   );
 }
 
-function Chip({ t, on, label, onPress }: { t: WalletTheme; on: boolean; label: string; onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={onPress} style={{ paddingVertical: 7, paddingHorizontal: 13, borderRadius: 999, backgroundColor: on ? t.ink : t.muted }}>
-      <Text style={{ fontFamily: "Expose-Bold", fontSize: 12.5, color: on ? t.background : t.ink }}>{label}</Text>
-    </Pressable>
-  );
-}
-
-export function SharePicture({ t, order, onBack }: { t: WalletTheme; order: cashout.CashoutOrderView; onBack: () => void }) {
-  const view = useRef<View>(null);
+/** The picture, before it goes: its shape, whether the dollars are on it, and the phone's own share sheet. */
+export function SharePicture({ order, open, onClose }: { order: cashout.CashoutOrderView; open: boolean; onClose: () => void }) {
+  const picture = useRef<View>(null);
+  const { height } = useWindowDimensions();
+  const room = useRoom();
   const [shape, setShape] = useState<Shape>("chat");
   const [hideMoney, setHideMoney] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const screen = useWindowDimensions();
   const card = cashout.shareCardOf(order, { hideMoney });
+  // Only money that arrived can be shown to anybody.
   if (!card) return null;
-  const k = Math.min(1, (screen.width - 32) / WIDTH);
+  // As tall as leaves the switch and the button in sight, and as tall in both shapes.
+  const tall = Math.max(280, Math.min(height * 0.92 - 372, room * (HEIGHT.chat / W)));
+  const scale = tall / (HEIGHT[shape] * PX);
 
   async function share() {
     setBusy(true);
     setError(null);
     try {
-      if (!(await Sharing.isAvailableAsync())) throw new Error("This phone can't share pictures.");
-      // 1080 pixels wide: Android takes pixels here, iOS takes points
-      const unit = Platform.OS === "ios" ? PixelRatio.get() : 1;
-      const uri = await captureRef(view, { format: "png", result: "tmpfile", width: 1080 / unit, height: (HEIGHT[shape] * 3) / unit });
+      if (!(await Sharing.isAvailableAsync())) return setError("This phone can't share pictures.");
+      const uri = await captureRef(picture, { format: "png", result: "tmpfile", fileName: `reef-${card!.reference.toLowerCase()}-` });
       await Sharing.shareAsync(uri, { mimeType: "image/png", UTI: "public.png" });
-    } catch (e) {
-      setError(e instanceof Error && e.message.startsWith("This phone") ? e.message : "The picture couldn't be shared. Try again.");
+    } catch {
+      touch.wrong();
+      setError("The picture couldn't be shared. Try again.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <View style={{ gap: 12 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Text onPress={onBack} style={{ fontFamily: "Expose-Bold", fontSize: 14, color: t.accent, paddingVertical: 8 }}>
-          Back to receipt
-        </Text>
-        <View style={{ flexDirection: "row", gap: 6 }}>
-          <Chip t={t} on={shape === "chat"} label="For a chat" onPress={() => setShape("chat")} />
-          <Chip t={t} on={shape === "status"} label="For a status" onPress={() => setShape("status")} />
-        </View>
-      </View>
-      <View style={{ alignSelf: "center", borderRadius: 18, overflow: "hidden" }}>
-        {/* collapsable off: Android drops a plain view otherwise, and then there is nothing to photograph */}
-        <View ref={view} collapsable={false}>
-          <Picture card={card} shape={shape} k={k} />
-        </View>
-      </View>
-      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: hideMoney }} onPress={() => setHideMoney((v) => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 }}>
-        <View style={{ width: 20, height: 20, borderRadius: 6, borderWidth: 2, borderColor: hideMoney ? t.accent : t.faint, backgroundColor: hideMoney ? t.accent : "transparent", alignItems: "center", justifyContent: "center" }}>
-          {hideMoney ? <Text style={{ color: "#fff", fontSize: 12, lineHeight: 14 }}>✓</Text> : null}
-        </View>
-        <Text style={{ fontFamily: "Expose-Bold", fontSize: 13.5, color: t.ink }}>Hide my dollars and rate</Text>
-      </Pressable>
-      {error ? <Text style={{ fontSize: 13.5, color: t.danger }}>{error}</Text> : null}
-      <Primary t={t} label="Share picture" busy={busy} onPress={() => void share()} />
-    </View>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      tone="cashout"
+      title="Share it"
+      top={
+        <>
+          <Tabs
+            label="Picture size"
+            value={shape}
+            onChange={setShape}
+            options={[
+              { value: "chat", show: "For a chat" },
+              { value: "status", show: "For a status" },
+            ]}
+          />
+          <View accessible accessibilityRole="image" accessibilityLabel={card.words.map((word) => word.text).join(" ")} style={{ alignSelf: "center", marginTop: 14, width: W * PX * scale, height: tall, borderRadius: 24, overflow: "hidden" }}>
+            {/* What is seen is the file itself, shown smaller. */}
+            <View style={{ width: W * PX, height: HEIGHT[shape] * PX, transform: [{ scale }], transformOrigin: "0% 0%" }}>
+              {/* collapsable off: Android drops a plain view otherwise, and then there is nothing to photograph */}
+              <View ref={picture} collapsable={false}>
+                <Picture card={card} shape={shape} />
+              </View>
+            </View>
+          </View>
+        </>
+      }
+      foot={
+        <>
+          {error ? <Wrong>{error}</Wrong> : null}
+          <Main icon="share" label="Share picture" busy={busy} onPress={() => void share()} />
+        </>
+      }
+    >
+      <Switch on={hideMoney} onChange={setHideMoney} title="Hide my dollars and rate" />
+    </Sheet>
   );
 }

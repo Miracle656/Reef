@@ -27,7 +27,7 @@ import type { ShopStore } from "./store";
 
 export class ShopError extends Error {
   constructor(
-    readonly code: "bad_request" | "stale" | "bad_signature" | "taken" | "not_found" | "too_many" | "not_allowed" | "not_yet",
+    readonly code: "bad_request" | "stale" | "changed" | "bad_signature" | "taken" | "not_found" | "too_many" | "not_allowed" | "not_yet",
     message: string,
     readonly status: number,
   ) {
@@ -163,7 +163,7 @@ export function createShopService(deps: ShopDeps): ShopService {
     async saveShop(body) {
       const parsed = SignedShopSchema.safeParse(body);
       if (!parsed.success) throw new ShopError("bad_request", shopProblem(parsed.error), 400);
-      const { message: m, signature } = parsed.data;
+      const { message: m, signature, base } = parsed.data;
       if (Math.abs(now() - m.timestamp) > SHOP_FRESH_MS) throw new ShopError("stale", "That took too long. Try again.", 400);
       const coin = coinBySymbol(m.coin);
       if (!coin) throw new ShopError("bad_request", "Prices can't be in that coin.", 400);
@@ -180,6 +180,8 @@ export function createShopService(deps: ShopDeps): ShopService {
       const old = await store.getShop(m.owner);
       const refused = notYours(m, old);
       if (refused) throw new ShopError("bad_request", refused, 400);
+      // The whole document is replaced, so one written over an older version would take back what another device changed since.
+      if (base !== undefined && base !== (old?.updatedAtMs ?? null)) throw new ShopError("changed", "Your shop was changed on another device, so nothing was saved.", 409);
       // A signed document is used once: nothing at or before the last change is taken again.
       if (old && m.timestamp <= old.updatedAtMs) throw new ShopError("stale", "A newer version of this shop is already saved.", 409);
       const shop: Shop = {
@@ -260,6 +262,10 @@ export function createShopService(deps: ShopDeps): ShopService {
       if (!DIGEST.test(digest)) throw new ShopError("bad_request", "That isn't a transaction.", 400);
       const order = await getOrder(id);
       if (!orderPayable(order, now())) throw new ShopError("not_allowed", "This order can't be paid any more.", 409);
+      // Promised before, and paid without the payer ever hearing so? Then nobody makes a second payment ready for it.
+      if (order.intentDigest && order.intentDigest !== digest && (await settleByDigest(order, order.intentDigest).catch(() => null))) {
+        throw new ShopError("not_allowed", "This order is paid already.", 409);
+      }
       // A promise is only worth something made before the transaction is public.
       if (await readTransfer(digest).catch(() => null)) throw new ShopError("not_allowed", "That transaction was already sent.", 409);
       if (!(await store.setIntent(id, digest))) throw new ShopError("not_allowed", "That transaction belongs to another order.", 409);

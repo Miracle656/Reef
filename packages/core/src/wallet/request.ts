@@ -146,12 +146,15 @@ export function requestAmountText(coin: WalletCoin, amount: bigint): string {
 }
 
 /**
- * Whether the request has been paid, going by the balance alone: it has grown
- * by at least what was asked since the request went up. Quick, which is what a
- * till needs; {@link findPayment} then finds the payment itself.
+ * What the balance alone says about a request, which is quick, and that is what
+ * a till needs. "paid": it has grown by exactly what was asked since the request
+ * went up. "more": it has grown by more, so somebody else's money came in too,
+ * and only the history can tell whether this payment is there ({@link findPayment}).
  */
-export function balancePaid(before: bigint, now: bigint, amount: bigint): boolean {
-  return amount > 0n && now - before >= amount;
+export function balanceSays(before: bigint, now: bigint, amount: bigint): "paid" | "more" | null {
+  const came = now - before;
+  if (amount <= 0n || came < amount) return null;
+  return came === amount ? "paid" : "more";
 }
 
 /**

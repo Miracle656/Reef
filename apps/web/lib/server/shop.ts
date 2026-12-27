@@ -16,7 +16,7 @@ import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { activity, createSuiClient, wallet } from "@umbra/core";
 import { createMemoryShopStore, createShopService, createSqlShopStore, type ChainTransfer, type ShopService, type ShopStore } from "@umbra/core/server";
-import { walletConfig } from "@/lib/config";
+import { HISTORY_NETWORK, walletConfig } from "@/lib/config";
 
 export type ShopRuntime = { ok: true; service: ShopService } | { ok: false; reason: string };
 
@@ -68,7 +68,7 @@ async function build(): Promise<ShopRuntime> {
         changes: (t.balanceChanges ?? []).map((c) => ({ address: c.address, coinType: c.coinType, amount: BigInt(c.amount) })),
       };
     },
-    recentActivity: (owner) => activity.readActivity(config, owner, { signal: AbortSignal.timeout(8_000) }),
+    recentActivity: (owner) => activity.readActivity({ ...config, network: HISTORY_NETWORK }, owner, { signal: AbortSignal.timeout(8_000) }),
     newId: () => randomBytes(16).toString("hex"),
   });
   return { ok: true, service };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cashout } from "../index";
+import { walletConfig } from "../wallet/index";
 
 const OWNER = "0x" + "a".repeat(64);
 const ORDER = "3f7c1b2a-84e9-4c11-b3d2-0a9f7e123456";
@@ -159,6 +160,18 @@ describe("amount arithmetic (integers only)", () => {
         if (cents > 0n) expect(cashout.koboForCents(cents - 1n, rate) < ngn, `${ngn} @ ${rate} minimal`).toBe(true);
       }
     }
+  });
+
+  it("never lets the most there is strand a part of a cent", () => {
+    const USDC = walletConfig("mainnet").coins.find((c) => c.symbol === "USDC")!;
+    const most = (inAddressBalance: bigint, inCoins = 0n, max = 50_000n) => cashout.centsToSpend({ coin: USDC, inAddressBalance, inCoins, total: inAddressBalance + inCoins }, max);
+    expect(most(5_000_000n)).toBe(500n);
+    expect(most(5_005_000n)).toBe(499n); // all of it would leave half a cent
+    expect(most(4_995_000n, 10_000n)).toBe(498n); // and so would a cent less, here
+    expect(most(500_005_000n)).toBe(49_999n); // stopped by the limit, and half a cent over it
+    expect(most(900_000_000n)).toBe(50_000n);
+    expect(most(9_000n)).toBe(0n);
+    expect(most(0n)).toBe(0n);
   });
 
   it("refuses a nonsense rate", () => {

@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { claimLink, wallet } from "@umbra/core";
+import { ANSWER_MS, claimLink, fetchWithin, wallet } from "@umbra/core";
 import { LinkEmptyError, UnsureError, readTries, useClaim } from "./claim-link";
 import { walletConfig } from "./config";
 import { usePasskeyWallet } from "./passkey-wallet";
@@ -90,7 +90,7 @@ export function useClaimFlow(path: string, short: ShortLink | null, first: LinkF
     retry: 1,
     refetchInterval: (q) => (q.state.data ? false : 4_000),
     queryFn: async (): Promise<ShortLink> => {
-      const res = await fetch(`/api/claim/short?code=${path}`);
+      const res = await fetchWithin(ANSWER_MS, `/api/claim/short?code=${path}`);
       if (res.status === 404) return { id: null, words: null };
       if (!res.ok) throw new Error("unread");
       return (await res.json()) as ShortLink;
@@ -163,7 +163,7 @@ export function useClaimFlow(path: string, short: ShortLink | null, first: LinkF
     retry: 2,
     refetchInterval: (q) => (q.state.data && (q.state.data.state === "claimed" || q.state.data.state === "returned") ? 30_000 : 5_000),
     queryFn: async (): Promise<LinkFacts> => {
-      const res = await fetch(`/api/claim/${id}`);
+      const res = await fetchWithin(ANSWER_MS, `/api/claim/${id}`);
       if (!res.ok) throw new Error("unread");
       return (await res.json()) as LinkFacts;
     },
@@ -241,7 +241,7 @@ export function claimErrorMessage(e: unknown): string {
   if (e instanceof LinkEmptyError || e instanceof UnsureError || e instanceof wallet.WalletInputError || e instanceof claimLink.ClaimLinkError) return e.message;
   const raw = e instanceof Error ? e.message : String(e);
   if (/too many requests|resource.?exhausted/i.test(raw)) return "The network is busy. The money is still in the link. Try again in a moment.";
-  if (/fetch|network|timeout|unavailable|load failed/i.test(raw)) return "The network isn't answering right now. Try again in a moment.";
+  if (wallet.isNoAnswer(e) || /network|unavailable/i.test(raw)) return "The network isn't answering right now. Try again in a moment.";
   // Dollars move for free, so a link never lacks "enough": if the network talks of gas or funds, it isn't running free transfers right now.
   if (/insufficient|not enough|gas/i.test(raw)) return "The network wouldn't move it just now. The money is still in the link. Try again in a few minutes.";
   if (/lock|equivocat|reserved|another transaction|not available for consumption/i.test(raw)) return "Someone else is opening this link right now. If the money is still here in a minute, try again.";

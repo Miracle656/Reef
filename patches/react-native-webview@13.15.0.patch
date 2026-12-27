@@ -1,0 +1,18 @@
+diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebChromeClient.java b/android/src/main/java/com/reactnativecommunity/webview/RNCWebChromeClient.java
+index 07f73fd..6cb26f0 100644
+--- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebChromeClient.java
++++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebChromeClient.java
+@@ -151,10 +151,9 @@ public class RNCWebChromeClient extends WebChromeClient implements LifecycleEven
+         for (String requestedResource : request.getResources()) {
+             String androidPermission = null;
+ 
+-            if (requestedResource.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+-                androidPermission = Manifest.permission.RECORD_AUDIO;
+-            } else if (requestedResource.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
+-                androidPermission = Manifest.permission.CAMERA;
++            // ReeF: the app holds the camera permission to scan codes, and it isn't a site's to use. What isn't granted here is refused.
++            if (requestedResource.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE) || requestedResource.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
++                continue;
+             } else if(requestedResource.equals(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)) {
+                 if (mAllowsProtectedMedia) {
+                   grantedPermissions.add(requestedResource);

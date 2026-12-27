@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { View, type TextInput } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { wallet } from "@umbra/core";
 import { QrScanner } from "@/components/qr-scanner";
-import { Amount, Big, Bone, Choice, CoinIcon, EVEN, Fact, Field, Finished, Found, Job, JobSkeleton, JobStuck, Main, Name, Pad, Pill, Round, T, ToneChip, Wrong, bigCoin, useGround, useKeyboard } from "@/components/kit";
+import { Amount, Big, Bone, Choice, CoinIcon, EVEN, Fact, Field, Finished, Found, Job, JobSkeleton, JobStuck, Main, Name, Pad, Pill, Round, T, ToneChip, Wrong, bigCoin, useGround, useKeyboard, useTiny } from "@/components/kit";
+import { ToWelcome } from "@/components/to-welcome";
 import { useAuth } from "@/lib/auth";
 import { walletConfig } from "@/lib/config";
+import { screenFor } from "@/lib/scanned";
 import { touch } from "@/lib/touch";
 import { prepareTransfer, problemText, signAndRun, type PreparedTransfer } from "@/lib/wallet-actions";
 import { walletClient } from "@/lib/wallet-client";
@@ -30,7 +32,7 @@ const amountText = (coin: wallet.WalletCoin, value: bigint) => `${wallet.formatA
 export default function Send() {
   const { address } = useAuth();
   const balances = useBalances(address);
-  if (!address || !walletConfig || !walletClient) return null;
+  if (!address || !walletConfig || !walletClient) return <ToWelcome />;
   if (balances.isLoading) return <JobSkeleton tone="send" title="Send" />;
   if (!balances.data) {
     return (
@@ -47,9 +49,12 @@ function SendForm({ address, held }: { address: string; held: wallet.WalletBalan
   const qc = useQueryClient();
   const { passkeyWallet } = useAuth();
   const typing = useKeyboard();
+  const tiny = useTiny();
+  const who = useRef<TextInput>(null);
 
-  // Start on the first coin the wallet actually holds.
-  const [symbol, setSymbol] = useState(() => (held.find((b) => b.total > 0n) ?? held[0])!.coin.symbol);
+  // The coin whose page led here, or else the first one the wallet actually holds.
+  const { coin: from } = useLocalSearchParams<{ coin?: string }>();
+  const [symbol, setSymbol] = useState(() => (held.find((b) => b.coin.symbol === from) ?? held.find((b) => b.total > 0n) ?? held[0])!.coin.symbol);
   const [amount, setAmount] = useState("");
   const [recipient, setRecipient] = useState("");
   const [step, setStep] = useState<Step>({ name: "form" });
@@ -96,6 +101,8 @@ function SendForm({ address, held }: { address: string; held: wallet.WalletBalan
   }
   const over = typedAmount !== null && typedAmount > selected.total;
   const amountReady = typedAmount !== null && typedAmount > 0n && !over;
+  // The amount is there and nobody to send it to: the button leads on, for on a small phone the field is out of sight.
+  const asks = amountReady && !recipient.trim() && !typing;
 
   // A tap fills in an amount: round dollar sums for a dollar coin, shares of the balance otherwise.
   const unit = 10n ** BigInt(coin.decimals);
@@ -111,6 +118,13 @@ function SendForm({ address, held }: { address: string; held: wallet.WalletBalan
 
   const set = (v: string) => {
     setAmount(v);
+    setError(null);
+  };
+  /** Into "To". One of ReeF's own links, pasted there, opens its screen instead: a money link, or a request to be paid. */
+  const fill = (v: string) => {
+    const screen = v.length > recipient.length + 10 ? screenFor(v) : null;
+    if (screen) return router.push(screen as never);
+    setRecipient(v);
     setError(null);
   };
   const back = () => {
@@ -142,11 +156,16 @@ function SendForm({ address, held }: { address: string; held: wallet.WalletBalan
     setBusy(true);
     try {
       const { digest } = await signAndRun(passkeyWallet, prepared.bytes, "send", "The transfer failed on the network. Nothing was sent.");
-      await Promise.all([qc.invalidateQueries({ queryKey: ["wallet-balances"] }), qc.invalidateQueries({ queryKey: ["wallet-activity"] })]);
       setStep({ name: "done", prepared, digest });
+      void qc.invalidateQueries({ queryKey: ["wallet-balances"] });
+      void qc.invalidateQueries({ queryKey: ["wallet-activity"] });
     } catch (e) {
       touch.wrong();
       setError(problemText(e));
+      if (e instanceof wallet.LostAnswerError) {
+        void qc.invalidateQueries({ queryKey: ["wallet-balances"] });
+        void qc.invalidateQueries({ queryKey: ["wallet-activity"] });
+      }
     } finally {
       setBusy(false);
     }
@@ -242,11 +261,13 @@ function SendForm({ address, held }: { address: string; held: wallet.WalletBalan
             <T w="bold" size={15} color={over ? "danger" : "ink"} accessibilityLiveRegion="polite" style={{ marginTop: 10 }}>
               {over ? `You only have ${amountText(coin, selected.total)}.` : `You have ${amountText(coin, selected.total)}. ${coin.gasless ? "No fee to send" : "A small network fee to send"}.`}
             </T>
-            <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
-              {quick.map((q) => (
-                <Pill key={q.label} label={q.label} on={typedAmount === q.value} onPress={() => set(wallet.formatUnits(q.value, coin.decimals))} style={EVEN} />
-              ))}
-            </View>
+            {tiny ? null : (
+              <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
+                {quick.map((q) => (
+                  <Pill key={q.label} label={q.label} on={typedAmount === q.value} onPress={() => set(wallet.formatUnits(q.value, coin.decimals))} style={EVEN} />
+                ))}
+              </View>
+            )}
             <Choice
               label="Coin"
               style={{ marginTop: 8 }}
@@ -263,17 +284,19 @@ function SendForm({ address, held }: { address: string; held: wallet.WalletBalan
           <>
             {error ? <Wrong>{error}</Wrong> : null}
             {typing ? null : <Pad value={amount} onValue={set} decimals={coin.decimals > 6 ? 9 : coin.decimals} disabled={busy} />}
-            <Main label={busy ? "Checking…" : amountReady ? `Review ${wallet.formatAmount(typedAmount!, coin.decimals, coin.stable ? 2 : 4)} ${coin.symbol}` : "Review"} busy={busy} disabled={!amountReady || !toReady} onPress={() => void review()} />
+            {asks ? (
+              <Main label="Next: who it's for" onPress={() => who.current?.focus()} />
+            ) : (
+              <Main label={busy ? "Checking…" : amountReady ? `Review ${wallet.formatAmount(typedAmount!, coin.decimals, coin.stable ? 2 : 4)} ${coin.symbol}` : "Review"} busy={busy} disabled={!amountReady || !toReady} onPress={() => void review()} />
+            )}
           </>
         }
       >
         <Name aside={<ToneChip tone="link" icon="link" label="No wallet? Send a link" onPress={() => router.push("/link" as never)} />}>To</Name>
         <Field
+          ref={who}
           value={recipient}
-          onChangeText={(v) => {
-            setRecipient(v);
-            setError(null);
-          }}
+          onChangeText={fill}
           placeholder="name.sui or 0x… address"
           autoCapitalize="none"
           autoCorrect={false}
@@ -282,7 +305,7 @@ function SendForm({ address, held }: { address: string; held: wallet.WalletBalan
           accessibilityLabel="Who to send to"
           right={
             <View style={{ flexDirection: "row", gap: 6 }}>
-              {recipient ? null : <Round icon="paste" label="Paste" onPress={() => void Clipboard.getStringAsync().then((v) => v.trim() && setRecipient(v.trim()))} />}
+              {recipient ? null : <Round icon="paste" label="Paste" onPress={() => void Clipboard.getStringAsync().then((v) => v.trim() && fill(v.trim()))} />}
               <Round icon="scan" label="Scan a QR code" solid onPress={() => setScanning(true)} />
             </View>
           }
@@ -317,13 +340,12 @@ function SendForm({ address, held }: { address: string; held: wallet.WalletBalan
         open={scanning}
         onClose={() => setScanning(false)}
         onFound={(found) => {
-          setRecipient(found);
-          setError(null);
           setScanning(false);
+          fill(found);
         }}
-        onRequest={(query) => {
+        onOpen={(screen) => {
           setScanning(false);
-          router.push({ pathname: "/pay", params: { q: query } } as never);
+          router.push(screen as never);
         }}
       />
     </>

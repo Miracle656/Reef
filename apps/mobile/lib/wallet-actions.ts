@@ -1,7 +1,7 @@
 import * as Crypto from "expo-crypto";
 import { useQuery } from "@tanstack/react-query";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
-import { cashout, passkey, wallet } from "@umbra/core";
+import { ANSWER_MS, PAYOUT_MS, cashout, fetchWithin, passkey, wallet } from "@umbra/core";
 import { WALLET_API_URL, walletConfig } from "./config";
 import { forgetReceipts, saveReceipts } from "./kept-receipts";
 import { passkeyMessage, walletPasskeyProvider } from "./passkey";
@@ -15,56 +15,40 @@ import { walletClient } from "./wallet-client";
 
 /** Turn what building, signing or sending can throw into a sentence for the screen. */
 export function problemText(e: unknown, noun = "transfer"): string {
-  if (e instanceof wallet.WalletInputError || e instanceof CashoutApiError) return e.message;
+  if (e instanceof wallet.WalletInputError || e instanceof wallet.LostAnswerError || e instanceof wallet.TooLateError || e instanceof NotSignedError || e instanceof CashoutApiError) return e.message;
   const raw = e instanceof Error ? e.message : String(e);
   // A transaction is built against the wallet's balance at that instant (see repo CLAUDE.md D-16).
   if (/withdraw reservation|insufficient address balance|unable to perform gas selection/i.test(raw)) return `Your balance changed while this ${noun} was being prepared. Nothing moved. Try again.`;
+  if (wallet.isCrumbsError(e)) return "That would leave less than 0.01 behind, which the network doesn't allow. Send all of it, or a little less.";
   if (/insufficient\s*gas|gas\s*balance|no valid gas/i.test(raw)) return `This ${noun} needs a little SUI for the network fee, and this wallet doesn't have enough.`;
   if (/abort code:? 12\b[^]*swap_exact_quantity/i.test(raw)) return "The price moved while the swap was being prepared. Try again.";
   if (/insufficient|not enough/i.test(raw)) return `You don't have enough for this ${noun}.`;
-  if (/network request failed|fetch failed|timeout|aborted/i.test(raw)) return "Couldn't reach the network. Check your connection and try again.";
+  if (wallet.isNoAnswer(e)) return "Couldn't reach the network. Check your connection and try again.";
   return raw.length > 160 ? `The ${noun} couldn't be prepared. Nothing moved.` : raw;
 }
 
 /** The passkey prompt was closed or refused: nothing was signed, so nothing can have moved. */
 export class NotSignedError extends Error {}
 
-export interface Ran {
-  digest: string;
-  balanceChanges: { coinType: string; address: string; amount: string }[];
-  gasUsed: { computationCost: string; storageCost: string; storageRebate: string } | null;
-}
-
 /**
  * Sign exactly these reviewed bytes with the wallet's passkey (and its quantum-safe key, when
  * the wallet has that switched on) and run them.
- * `failed` is what to say if the network runs the transaction and it fails.
+ * `failed` is what to say if the network runs the transaction and it fails, `what` names
+ * something that can't happen twice, such as paying an order, and after `until` (ms) it isn't
+ * sent any more. An answer that got lost is never taken for a failure: a `wallet.MaybeSentError`
+ * says so, and as long as `wallet.mayArrive` these very bytes are the ones to try again
+ * (`runSigned` in core has the whole rule).
  */
-export async function signAndRun(owner: passkey.PasskeyWallet, bytes: Uint8Array, step: passkey.PasskeyStep, failed: string): Promise<Ran> {
+export async function signAndRun(owner: passkey.PasskeyWallet, bytes: Uint8Array, step: passkey.PasskeyStep, failed: string, what?: string, until?: number): Promise<wallet.Ran> {
   if (!walletClient) throw new Error("The wallet isn't part of this build.");
-  let signature: string;
-  try {
-    signature = await signWalletTransaction(owner, bytes);
-  } catch (e) {
-    throw new NotSignedError(passkeyMessage(e, step));
-  }
-  const res = await walletClient.core.executeTransaction({ transaction: bytes, signatures: [signature], include: { effects: true, balanceChanges: true } });
-  const done = res.Transaction ?? res.FailedTransaction;
-  if (done?.digest) await walletClient.core.waitForTransaction({ digest: done.digest }).catch(() => undefined);
-  if (res.$kind !== "Transaction" || done?.effects?.status.success === false) throw new Error(failed);
-  const g = res.Transaction.effects?.gasUsed;
-  return {
-    digest: res.Transaction.digest,
-    balanceChanges: (res.Transaction.balanceChanges ?? []).map((c) => ({ coinType: c.coinType, address: c.address, amount: String(c.amount) })),
-    gasUsed: g ? { computationCost: String(g.computationCost), storageCost: String(g.storageCost), storageRebate: String(g.storageRebate) } : null,
-  };
+  const sign = (b: Uint8Array) =>
+    signWalletTransaction(owner, b).catch((e: unknown) => {
+      throw new NotSignedError(passkeyMessage(e, step));
+    });
+  return wallet.runSigned(walletClient, bytes, sign, { failed, what, until });
 }
 
-export interface PreparedTransfer {
-  bytes: Uint8Array;
-  /** network fee in MIST; 0 for a dollar transfer that travels free */
-  fee: bigint;
-}
+export type PreparedTransfer = wallet.BuiltTransfer;
 
 /**
  * Build a transfer and try it out on the network, so what is later signed is
@@ -72,15 +56,7 @@ export interface PreparedTransfer {
  */
 export async function prepareTransfer(sender: string, coin: wallet.WalletCoin, amount: bigint, recipient: string): Promise<PreparedTransfer> {
   if (!walletClient) throw new Error("The wallet isn't part of this build.");
-  const tx = wallet.buildSendTx({ sender, coin, amount, recipient });
-  const bytes = await tx.build({ client: walletClient });
-  const gasless = wallet.isGaslessBuilt(tx);
-  const sim = await walletClient.core.simulateTransaction({ transaction: bytes, include: { effects: true } });
-  const effects = (sim.Transaction ?? sim.FailedTransaction)?.effects;
-  if (sim.$kind !== "Transaction" || !effects?.status.success) throw new Error(effects?.status.error?.message ?? "The network rejected this transfer");
-  const g = effects.gasUsed;
-  const fee = gasless ? 0n : BigInt(g.computationCost) + BigInt(g.storageCost) - BigInt(g.storageRebate);
-  return { bytes, fee: fee > 0n ? fee : 0n };
+  return wallet.buildTransfer(walletClient, { sender, coin, amount, recipient });
 }
 
 // ---- cash-out: the web wallet's own API, the same rules and the same orders ----
@@ -95,9 +71,11 @@ export function useCashoutInfo(address: string | null) {
     enabled: Boolean(address && walletConfig),
     staleTime: 30_000,
     refetchInterval: 60_000,
+    retry: 1,
     queryFn: async (): Promise<CashoutInfo> => {
-      const res = await fetch(`${WALLET_API_URL}/api/cashout?owner=${encodeURIComponent(normalizeSuiAddress(address!))}`);
-      if (!res.ok) return { available: false };
+      const res = await fetchWithin(ANSWER_MS, `${WALLET_API_URL}/api/cashout?owner=${encodeURIComponent(normalizeSuiAddress(address!))}`);
+      // A hiccup isn't a "no": what was read before stays, and so does a screen somebody is half-way through.
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return (await res.json()) as CashoutInfo;
     },
   });
@@ -159,13 +137,14 @@ export async function cashoutCall<D extends Draft<cashout.CashoutMessage>>(
     sessions.set(who, session);
   }
   const message = { ...draft, owner: who, timestamp: Date.now() } as cashout.CashoutMessage;
-  const res = await fetch(`${WALLET_API_URL}/api/cashout`, {
+  const res = await fetchWithin(PAYOUT_MS, `${WALLET_API_URL}/api/cashout`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(session ? { message, session } : { message }),
   });
   const json = (await res.json().catch(() => null)) as { error?: string } | null;
-  if (!res.ok) {
+  // An answer that was cut off halfway is no answer either.
+  if (!res.ok || !json) {
     // The server no longer takes this confirmation: the next tap makes a new one.
     if (res.status === 401) sessions.delete(who);
     throw new CashoutApiError(json?.error ?? "Cash-out isn't answering. Try again in a minute.", res.status);

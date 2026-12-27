@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { useQuery } from "@tanstack/react-query";
-import { claimLink } from "@umbra/core";
+import { ANSWER_MS, claimLink, fetchWithin } from "@umbra/core";
 import { useDirectory } from "@/lib/apps";
 import { appRelease } from "@/lib/app-release";
 import { ems } from "@/lib/big-type";
@@ -236,7 +236,7 @@ function CashPart() {
     staleTime: 60_000,
     retry: 1,
     queryFn: async (): Promise<number | null> => {
-      const res = await fetch("/api/cashout", { cache: "no-store" });
+      const res = await fetchWithin(ANSWER_MS, "/api/cashout", { cache: "no-store" });
       const body = (await res.json()) as { available?: boolean; rate?: number | null };
       return res.ok && body.available && body.rate ? body.rate : null;
     },

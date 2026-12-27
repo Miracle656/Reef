@@ -37,7 +37,13 @@ export const WALLET_PREVIEW = /^0x[0-9a-fA-F]{64}$/.test(process.env.EXPO_PUBLIC
 
 /** Address that owns uploaded Walrus blobs so the indexer can renew them (#7). */
 const WALRUS_BLOB_OWNER = process.env.EXPO_PUBLIC_WALRUS_BLOB_OWNER || undefined;
-export const umbraConfig: UmbraConfig = testnetConfig(PACKAGE_ID, REGISTRY_ID, { walrusBlobOwner: WALRUS_BLOB_OWNER });
+export const umbraConfig: UmbraConfig = devFeed(testnetConfig(PACKAGE_ID, REGISTRY_ID, { walrusBlobOwner: WALRUS_BLOB_OWNER }));
+
+/** Development only: one local server in place of the feed's node and picture store (EXPO_PUBLIC_DEV_FEED), so posting can be tried without posting. */
+function devFeed(config: UmbraConfig): UmbraConfig {
+  const at = __DEV__ ? process.env.EXPO_PUBLIC_DEV_FEED : undefined;
+  return at ? { ...config, fullnodeUrl: at, walrus: { ...config.walrus, publishers: [`${at}/walrus/v1/blobs`], aggregators: [`${at}/walrus/v1/blobs`] } } : config;
+}
 
 /**
  * The indexer runs on the same machine as the Expo dev server, so derive its

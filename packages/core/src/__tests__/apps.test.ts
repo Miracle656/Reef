@@ -1,5 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
+import * as core from "../index";
 import { apps } from "../index";
 import {
   APP_REVIEW_DDL,
@@ -285,6 +286,34 @@ describe("used this app", () => {
     const fetch = (async () => Response.json({ errors: [{ message: "busy" }] })) as unknown as typeof globalThis.fetch;
     const check = createUsageChecker({ network: "mainnet", packages: { [APP]: [V(1)] }, fetch });
     await expect(check(APP, A)).rejects.toThrow("busy");
+  });
+});
+
+describe("ReeF's own confirmations", () => {
+  const at = { owner: A, timestamp: T0 };
+  const own: Record<string, Uint8Array> = {
+    canonicalCashoutSessionBytes: core.cashout.canonicalCashoutSessionBytes("mainnet", A, T0),
+    canonicalCashoutBytes: core.cashout.canonicalCashoutBytes({ action: "list", ...at }),
+    canonicalOnrampSessionBytes: core.onramp.canonicalOnrampSessionBytes("mainnet", A, T0),
+    canonicalShopBytes: core.shop.canonicalShopBytes({ ...at, handle: "ada", name: "Ada", about: "", coin: "USDC", items: [], readers: [] }),
+    canonicalReviewBytes: apps.canonicalReviewBytes({ action: "remove", app: APP, ...at }),
+    canonicalReactionSessionBytes: core.canonicalReactionSessionBytes(A, B, T0),
+    canonicalReactionBytes: core.canonicalReactionBytes({ kind: "like", postId: B, reactor: A, value: 1, timestamp: T0 }),
+    canonicalStatusBytes: core.canonicalStatusBytes({ ...at, type: "text", content: "hi" } as Parameters<typeof core.canonicalStatusBytes>[0]),
+    canonicalStatusDeleteBytes: core.canonicalStatusDeleteBytes({ ...at, statusId: "1" } as Parameters<typeof core.canonicalStatusDeleteBytes>[0]),
+    canonicalWalletLinkBytes: core.canonicalWalletLinkBytes({ ...at, linked: B } as Parameters<typeof core.canonicalWalletLinkBytes>[0]),
+    canonicalPasskeyRecordBytes: core.canonicalPasskeyRecordBytes({ ...at, action: "add", passkey: B, publicKey: "k", credentialId: "c", label: "" } as Parameters<typeof core.canonicalPasskeyRecordBytes>[0]),
+  };
+  it("are recognised, every one there is", () => {
+    for (const [name, bytes] of Object.entries(own)) expect(apps.isReefMessage(bytes), name).toBe(true);
+    const all = [core, core.cashout, core.onramp, core.shop, core.apps].flatMap((m) => Object.keys(m)).filter((n) => /^canonical.*Bytes$/.test(n));
+    // A new one belongs in the list above.
+    expect(Object.keys(own).sort()).toEqual([...new Set(all)].sort());
+  });
+  it("aren't hidden by what an app writes around them", () => {
+    const said = (text: string) => apps.isReefMessage(new TextEncoder().encode(text));
+    for (const text of [`Sign in to the game\n\n\nreef:cashout:session:mainnet:${A}:${T0}`, `\r\n  reef:shop:1\n[]`, `x\rREEF:onramp:session`]) expect(said(text), text).toBe(true);
+    for (const text of ["Welcome to Cetus. Sign in with 0xabc at 12:00", "I love reef: it's a wallet", "coral-reef:1", "umbrella: 1", ""]) expect(said(text), text).toBe(false);
   });
 });
 

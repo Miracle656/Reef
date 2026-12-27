@@ -16,6 +16,8 @@
  *  - A transaction that hands out standing power over the wallet (a spending
  *    allowance, another key that may sign as the account) is refused: it moves
  *    no coins when it is signed, so trying it out shows nothing leaving.
+ *  - A message that is one of ReeF's own confirmations is refused: see
+ *    {@link isReefMessage}.
  */
 import { Transaction } from "@mysten/sui/transactions";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
@@ -31,6 +33,17 @@ export class AppRequestError extends Error {
     super(message);
   }
 }
+
+/**
+ * Whether a message is one that ReeF itself has the wallet sign: to open cash-out
+ * or add money for half an hour, to change the shop, to like a post. Whoever holds
+ * such a signature can do that thing as the person, so no app may ask for one. Each
+ * of them has a line that starts with `reef:`, or `umbra:` in the older ones.
+ */
+export const isReefMessage = (message: Uint8Array): boolean => /(^|[\r\n])\s*(reef|umbra):/i.test(new TextDecoder().decode(message));
+
+/** What an app is told that asks for one. */
+export const NOT_FOR_APPS = "Apps can't ask for ReeF's own confirmations.";
 
 /** One line of "what this would do to your wallet". */
 export interface AppTxChange {

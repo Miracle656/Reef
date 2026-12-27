@@ -1,145 +1,231 @@
-import { useState } from "react";
-import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { Redirect, useRouter } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useQuery } from "@tanstack/react-query";
-import { type Post } from "@umbra/core";
-import { palette } from "@umbra/ui";
-import { FEED, imgUrl } from "@/lib/config";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { View } from "react-native";
+import { Redirect, useFocusEffect, useNavigation, useRouter } from "expo-router";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import type { Profile } from "@umbra/core";
 import { useAuth } from "@/lib/auth";
+import { FEED } from "@/lib/config";
 import { useFeedReady } from "@/lib/gasless";
 import { useUnreadNotifications } from "@/lib/notifications";
+import { useProfile } from "@/lib/people";
 import { trpc } from "@/lib/trpc";
-import { Avatar, Button, MONO, Spinner } from "@/components/ui";
-import { PostCard } from "@/components/post-card";
-import { NAV_SPACE, WalletNav } from "@/components/wallet-nav";
-
-/**
- * Said wherever the feed is: it runs on Sui's test network, beside a wallet
- * that holds real money. People must be able to tell the two apart at a
- * glance, and know that what they post here may not last.
- */
-export function FeedPreviewNote() {
-  return (
-    <View style={{ borderRadius: 16, borderWidth: 1, borderColor: palette.light.border, backgroundColor: palette.light.surfaceMuted, paddingHorizontal: 14, paddingVertical: 11 }}>
-      <Text style={{ fontSize: 13, lineHeight: 19, color: palette.light.inkSoft }}>
-        <Text style={{ fontFamily: "Expose-Bold", color: palette.light.ink }}>The feed is a preview.</Text> It runs on Sui&apos;s test network, so posts and profiles here may be reset. It
-        never touches your money: your wallet is separate.
-      </Text>
-    </View>
-  );
-}
+import { FeedPreviewNote } from "@/components/feed-ready";
+import { Big, Bone, Glyph, Main, OnTone, Round, T, Tabs, Wrong, paintOf, useBack, useGround, useRoom } from "@/components/kit";
+import { Nothing, PostsComing } from "@/components/nothing";
+import { PersonRow, useNewPeople } from "@/components/people";
+import { FeedState, PostList, WriteHere, type PostListRef, type Row } from "@/components/post-list";
+import { ToWelcome } from "@/components/to-welcome";
+import { toast } from "@/components/toaster";
 
 /** The feed, in the wallet build: the tab beside the wallet, signed by the same passkey (repo CLAUDE.md D-18). */
 export default function Feed() {
   const { address } = useAuth();
-  const insets = useSafeAreaInsets();
+  if (!FEED) return <Redirect href="/" />;
+  if (!address) return <ToWelcome />;
+  return <Home key={address} me={address} />;
+}
+
+type Side = "all" | "following";
+/** How many the feed's server sends at a time. */
+const PAGE = 30;
+/** How often it is asked for what is new, while somebody is looking at it. */
+const AGAIN_MS = 20_000;
+/** Who to follow comes after this many posts. */
+const BEFORE_PEOPLE = 3;
+
+function Home({ me }: { me: string }) {
   const router = useRouter();
-  const unread = useUnreadNotifications();
-  const ready = useFeedReady();
-  const [tab, setTab] = useState<"all" | "following">("all");
+  const qc = useQueryClient();
+  const front = useFront();
+  const mine = useProfile(me);
+  const canPost = useFeedReady().data?.canPost !== false;
+  const people = useNewPeople(3);
+  const list = useRef<PostListRef>(null);
+  const [side, setSide] = useState<Side>("all");
+  const [pulled, setPulled] = useState(false);
+  // One of the nav bar's places: from here the phone's back button leads Home.
+  useBack(router.canGoBack() ? undefined : () => router.replace("/" as never));
 
-  const profile = useQuery({
-    queryKey: ["profile-by-addr", address],
-    queryFn: () => trpc.profileByAddress.query({ address: address! }),
-    enabled: Boolean(address && FEED),
+  // Somebody without a profile follows nobody, so they are shown everyone's posts.
+  const nobody = mine.data === null;
+  const scope = nobody ? "all" : side;
+  const key = ["feed", scope, me];
+  const feed = useInfiniteQuery({
+    queryKey: key,
+    queryFn: ({ pageParam }) => trpc.feed.query({ address: me, scope, limit: PAGE, ...(pageParam ? { beforeMs: pageParam } : {}) }),
+    initialPageParam: 0,
+    getNextPageParam: (page) => (page.length === PAGE ? page[page.length - 1]!.createdAtMs : undefined),
+    // Every page that is open would be asked for again, so somebody far down asks by pulling the list down.
+    refetchInterval: ({ state }) => (front && (state.data?.pages.length ?? 1) < 2 ? AGAIN_MS : false),
   });
-  // Someone without a profile follows nobody, so they are shown everyone's posts.
-  const scope = profile.data ? tab : "all";
-  const feed = useQuery({
-    queryKey: ["feed", scope, address],
-    queryFn: () => trpc.feed.query({ address: address!, scope }),
-    enabled: Boolean(address && FEED),
-    refetchInterval: 20000,
-  });
+  const { data } = feed;
+  // Two pages can both hold a post when one is written in between.
+  const posts = useMemo(() => [...new Map((data?.pages.flat() ?? []).map((p) => [p.id, p])).values()], [data]);
+  const who = people.map((p) => p.id).join();
+  /** the post they stand under: they stay with it when something is posted above it */
+  const over = useRef<{ scope: Side; id?: string }>({ scope });
+  const rows = useMemo((): Row[] => {
+    if (!data || !who) return posts;
+    const at = over.current.scope === scope ? posts.findIndex((p) => p.id === over.current.id) + 1 : 0;
+    const place = at || Math.min(BEFORE_PEOPLE, posts.length);
+    over.current = { scope, id: posts[place - 1]?.id };
+    return [...posts.slice(0, place), { id: "people", draw: <NewHere people={people} /> }, ...posts.slice(place)];
+  }, [posts, data, who, scope]);
 
-  if (!FEED || !address) return <Redirect href="/" />;
+  const refresh = async () => {
+    setPulled(true);
+    // From the top again: older posts are asked for once somebody gets down to them.
+    over.current = { scope };
+    qc.setQueryData<typeof data>(key, (was) => was && { pages: was.pages.slice(0, 1), pageParams: was.pageParams.slice(0, 1) });
+    for (const about of ["feed-health", "post-actions", "notifications", "suggested-profiles", "following", "profile-by-addr"]) void qc.invalidateQueries({ queryKey: [about] });
+    const { isError } = await feed.refetch();
+    setPulled(false);
+    // What was there stays.
+    if (isError && data) toast("The feed can't be loaded right now. Try again in a moment.");
+  };
+  const choose = (to: Side) => {
+    setSide(to);
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+  };
 
-  const icon = { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" } as const;
-
-  return (
-    <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingTop: 10 }}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontFamily: "Expose-Black", fontSize: 28, color: palette.light.ink }}>Feed</Text>
-          <Text style={{ fontFamily: MONO, fontSize: 11, color: palette.light.inkFaint, marginTop: 1 }}>Preview · Sui testnet</Text>
-        </View>
-        <Pressable accessibilityLabel="Search" onPress={() => router.push("/search" as never)} style={icon} hitSlop={6}>
-          <Ionicons name="search-outline" size={21} color={palette.light.ink} />
-        </Pressable>
-        <Pressable accessibilityLabel="Notifications" onPress={() => router.push("/notifications" as never)} style={icon} hitSlop={6}>
-          <Ionicons name="notifications-outline" size={21} color={palette.light.ink} />
-          {unread > 0 ? <View style={{ position: "absolute", top: 8, right: 8, width: 9, height: 9, borderRadius: 5, backgroundColor: palette.light.accent, borderWidth: 1.5, borderColor: palette.light.background }} /> : null}
-        </Pressable>
+  const steer = (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <View style={{ flex: 1 }}>
+        {nobody ? (
+          <T w="bold" size={17}>
+            Everyone&apos;s posts
+          </T>
+        ) : (
+          <Tabs<Side>
+            label="Whose posts"
+            value={side}
+            onChange={choose}
+            options={[
+              { value: "all", show: "Everyone" },
+              { value: "following", show: "Following" },
+            ]}
+          />
+        )}
       </View>
-
-      <FlatList
-        data={feed.data ?? []}
-        keyExtractor={(p: Post) => p.id}
-        renderItem={({ item }) => <PostCard post={item} />}
-        contentContainerStyle={{ paddingBottom: insets.bottom + NAV_SPACE + 12 }}
-        refreshControl={<RefreshControl refreshing={feed.isRefetching} onRefresh={() => feed.refetch()} />}
-        ListHeaderComponent={
-          <View>
-            <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: 10 }}>
-              <FeedPreviewNote />
-              {ready.data?.up === false ? (
-                <Text style={{ fontSize: 13, lineHeight: 19, color: palette.light.inkSoft }}>The feed can&apos;t be reached right now. Pull down to try again.</Text>
-              ) : ready.data && !ready.data.canPost ? (
-                <Text style={{ fontSize: 13, lineHeight: 19, color: palette.light.inkSoft }}>
-                  <Text style={{ fontFamily: "Expose-Bold", color: palette.light.ink }}>Reading only for now.</Text> Posting, following and new profiles are switched on once the feed&apos;s gas
-                  sponsor is set up.
-                </Text>
-              ) : null}
-            </View>
-
-            {profile.isLoading ? null : !profile.data ? (
-              <View style={{ margin: 16, padding: 18, borderRadius: 20, borderWidth: 1, borderColor: palette.light.border, backgroundColor: palette.light.surface, gap: 6 }}>
-                <Text style={{ fontFamily: "Expose-Bold", fontSize: 19, color: palette.light.ink }}>Pick a name to join in</Text>
-                <Text style={{ fontSize: 14, lineHeight: 20, color: palette.light.inkSoft, marginBottom: 8 }}>Claim a handle and set up your profile to post, follow and like. It costs nothing.</Text>
-                <Button label="Set up profile" onPress={() => router.push("/onboarding" as never)} />
-              </View>
-            ) : (
-              <>
-                <Pressable onPress={() => router.push("/compose" as never)} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 14 }}>
-                  <Avatar name={profile.data.handle} uri={profile.data.avatarBlobId ? imgUrl(profile.data.avatarBlobId) : null} size={42} />
-                  <View style={{ flex: 1, height: 44, borderRadius: 22, backgroundColor: palette.light.surfaceMuted, justifyContent: "center", paddingHorizontal: 16 }}>
-                    <Text style={{ fontSize: 14.5, color: palette.light.inkFaint }}>What is happening on the reef?</Text>
-                  </View>
-                </Pressable>
-                <View className="flex-row border-b border-border" style={{ gap: 26, paddingHorizontal: 16 }}>
-                  {(
-                    [
-                      ["all", "For you"],
-                      ["following", "Following"],
-                    ] as const
-                  ).map(([key, label]) => {
-                    const on = tab === key;
-                    return (
-                      <Pressable key={key} onPress={() => setTab(key)} style={{ paddingBottom: 11, borderBottomWidth: 2.5, borderBottomColor: on ? palette.light.accent : "transparent" }}>
-                        <Text style={{ fontFamily: on ? "Expose-Bold" : "Expose-Medium", fontSize: 15, color: on ? palette.light.ink : palette.light.inkFaint }}>{label}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </>
-            )}
-          </View>
-        }
-        ListEmptyComponent={
-          feed.isLoading ? (
-            <View style={{ paddingVertical: 40, alignItems: "center" }}>
-              <Spinner />
-            </View>
-          ) : feed.isError ? (
-            <Text className="px-6 py-12 text-center text-ink-soft">The feed couldn&apos;t be loaded. Pull down to try again.</Text>
-          ) : (
-            <Text className="px-6 py-12 text-center text-ink-soft">{scope === "following" ? "Nothing yet from the people you follow." : "Nobody has posted yet."}</Text>
-          )
-        }
-      />
-      <WalletNav />
+      <Round icon="search" size={52} label="Search" onPress={() => router.push("/search" as never)} />
+      <Bell />
     </View>
   );
+
+  return (
+    <PostList
+      ref={list}
+      tone="feed"
+      rows={rows}
+      bar={steer}
+      refreshing={pulled}
+      onRefresh={() => void refresh()}
+      onEnd={() => {
+        if (feed.hasNextPage && !feed.isFetchingNextPage && !feed.isFetchNextPageError) void feed.fetchNextPage();
+      }}
+      top={
+        <>
+          {steer}
+          <View accessible accessibilityRole="header" accessibilityLabel="The feed" style={{ marginTop: 22 }}>
+            <Big text="The feed" max={220} />
+          </View>
+          <FeedPreviewNote style={{ marginTop: 10 }} />
+        </>
+      }
+      head={
+        <>
+          <FeedState />
+          {mine.isPending ? <Bone width="100%" height={84} radius={28} /> : !canPost ? null : nobody ? <Join /> : <WriteHere me={me} empty="Say something" />}
+          {!data ? (
+            feed.isError ? (
+              <Nothing title="The feed can't be loaded right now." action={<Main label="Try again" busy={feed.isFetching} onPress={() => void feed.refetch()} />} />
+            ) : (
+              <PostsComing rows={3} />
+            )
+          ) : posts.length > 0 ? null : scope === "following" ? (
+            <Nothing title="Your feed is quiet." action={<Main label="Find people" icon="search" onPress={() => router.push("/search" as never)} />}>
+              Follow people to fill it up.
+            </Nothing>
+          ) : (
+            <Nothing title="Nothing on the reef yet." action={canPost && !nobody ? <Main label="Say something" onPress={() => router.push("/compose" as never)} /> : undefined}>
+              {canPost ? "Be the first to post." : undefined}
+            </Nothing>
+          )}
+        </>
+      }
+      foot={
+        feed.isFetchNextPageError ? (
+          <View style={{ gap: 12, paddingTop: 4 }}>
+            <Wrong>Older posts can&apos;t be loaded right now. Check your connection and try again.</Wrong>
+            <Main label="Try again" busy={feed.isFetchingNextPage} onPress={() => void feed.fetchNextPage()} />
+          </View>
+        ) : feed.hasNextPage ? (
+          <PostsComing rows={1} />
+        ) : null
+      }
+    />
+  );
 }
+
+/** Whether this screen is the one being looked at. The ones underneath are still there, and have nothing to ask for. */
+function useFront(): boolean {
+  const navigation = useNavigation();
+  const [front, setFront] = useState(() => navigation.isFocused());
+  useFocusEffect(
+    useCallback(() => {
+      setFront(true);
+      return () => setFront(false);
+    }, []),
+  );
+  return front;
+}
+
+/** What people did about you, and how much of it is new. */
+function Bell() {
+  const g = useGround();
+  const router = useRouter();
+  const unread = useUnreadNotifications();
+  return (
+    <Round size={52} label={unread ? `Notifications, ${unread} new` : "Notifications"} onPress={() => router.push("/notifications" as never)}>
+      <Glyph name="bell" size={24} width={2.6} />
+      {unread ? (
+        <View style={{ position: "absolute", right: -2, top: -2, minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 5, alignItems: "center", justifyContent: "center", backgroundColor: g.ink }}>
+          <T w="black" size={12} lh={1.2} color="onInk" maxFontSizeMultiplier={1}>
+            {unread > 9 ? "9+" : unread}
+          </T>
+        </View>
+      ) : null}
+    </Round>
+  );
+}
+
+/** Somebody with a wallet and no name here yet. They can read; to do more, they pick one. */
+function Join() {
+  const router = useRouter();
+  const size = Math.max(38, Math.min(60, useRoom(-32) * 0.115));
+  return (
+    <OnTone tone="shop">
+      <View style={{ borderRadius: 28, overflow: "hidden", padding: 20, paddingBottom: 22, backgroundColor: paintOf("shop") }}>
+        <T w="black" size={size} lh={0.94} track={-0.03} accessibilityRole="header">
+          Pick a name to join in
+        </T>
+        <T size={17} lh={1.35} style={{ marginTop: 12 }}>
+          Claim a handle and set up your profile to post and follow. It costs nothing.
+        </T>
+        <Main label="Set up profile" onPress={() => router.push("/onboarding" as never)} style={{ marginTop: 20 }} />
+      </View>
+    </OnTone>
+  );
+}
+
+/** Who to follow, among the posts. */
+const NewHere = ({ people }: { people: readonly Profile[] }) => (
+  <View style={{ paddingVertical: 14, gap: 8 }}>
+    <T w="black" size={22} track={-0.025} accessibilityRole="header" style={{ marginBottom: 4 }}>
+      Who to follow
+    </T>
+    {people.map((p) => (
+      <PersonRow key={p.id} person={p} />
+    ))}
+  </View>
+);

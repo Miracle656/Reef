@@ -62,6 +62,9 @@ export function WalletAddMoney() {
     if (!walletConfig) router.replace("/wallet");
   }, [router]);
   const info = useOnrampInfo(address);
+  // Switched off while somebody is paying: the bank details they were given stay in front of them.
+  const live = useRef<LiveInfo | null>(null);
+  if (info.data?.available) live.current = info.data;
   const keep = mounted && viewOnly ? window.location.search : "";
 
   if (mounted && walletConfig && !address) return <Door to="add" />;
@@ -69,17 +72,17 @@ export function WalletAddMoney() {
     <JobPage href={`/wallet${keep}`}>
       {!mounted || !walletConfig || !address || info.isLoading ? (
         <JobSkeleton tone="add" title={TITLE} />
-      ) : !info.data?.available ? (
+      ) : !live.current ? (
         <JobStuck
           tone="add"
           title={TITLE}
-          body={`${info.data?.reason ?? "Try again later."} Until then, anyone can pay you in dollars at your address.`}
+          body={`${(info.data && !info.data.available && info.data.reason) || "Try again later."} Until then, anyone can pay you in dollars at your address.`}
           action={<GoLink href={`/wallet/receive${keep}`}>Show my address</GoLink>}
         >
           Adding money by bank transfer isn&apos;t available yet
         </JobStuck>
       ) : (
-        <AddMoney address={address} info={info.data} viewOnly={viewOnly} onHome={() => router.push(`/wallet${keep}`)} />
+        <AddMoney address={address} info={live.current} viewOnly={viewOnly} onHome={() => router.push(`/wallet${keep}`)} />
       )}
     </JobPage>
   );

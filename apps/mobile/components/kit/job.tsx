@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, BackHandler, Easing, Keyboard, Platform, RefreshControl, ScrollView, View, type KeyboardEvent, type StyleProp, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Animated, BackHandler, Easing, Keyboard, Platform, RefreshControl, ScrollView, View, type KeyboardEvent, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type ViewStyle } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { stack } from "@umbra/ui/big-type";
@@ -104,6 +104,15 @@ export function useLeave(): () => void {
   return useCallback(() => (router.canGoBack() ? router.back() : router.replace("/" as never)), [router]);
 }
 
+/** All the way home, whatever was opened on the way here, so the phone's back button doesn't lead into it again. */
+export function useHome(): () => void {
+  const router = useRouter();
+  return useCallback(() => {
+    if (router.canDismiss()) router.dismissAll();
+    router.replace("/" as never);
+  }, [router]);
+}
+
 export function Job({
   tone,
   title,
@@ -165,6 +174,14 @@ export function Job({
     AccessibilityInfo.announceForAccessibility(title);
   }, [step, title]);
 
+  // Typing in the last field: an answer that comes up under it (who a name belongs to, what is wrong with it) is brought into view.
+  const atEnd = useRef(false);
+  const [moved, setMoved] = useState(false);
+  const onScroll = ({ nativeEvent: e }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    atEnd.current = e.contentOffset.y + e.layoutMeasurement.height >= e.contentSize.height - 40;
+    setMoved(e.contentOffset.y > 1);
+  };
+
   const under = Math.max(insets.bottom, 10) + 8;
   const feet = foot ? <View style={{ paddingHorizontal: SIDE, paddingTop: 10, paddingBottom: under, gap: 10, width: "100%", maxWidth: WIDEST, alignSelf: "center" }}>{foot}</View> : null;
 
@@ -178,6 +195,11 @@ export function Job({
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
+          scrollEventThrottle={48}
+          onScroll={onScroll}
+          onContentSizeChange={() => {
+            if (keyboard > 0 && atEnd.current) scroll.current?.scrollToEnd({ animated: true });
+          }}
           overScrollMode={onRefresh ? "auto" : "never"}
           contentContainerStyle={{ flexGrow: 1, paddingBottom: foot ? 0 : under + (nav ? 84 : 0) }}
           refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={["#15151a"]} progressBackgroundColor={paint} tintColor="#15151a" progressViewOffset={insets.top} /> : undefined}
@@ -220,8 +242,8 @@ export function Job({
         </ScrollView>
         {alone ? null : feet}
       </View>
-      {/* What scrolls never runs under the clock: that strip stays the colour. */}
-      {alone ? null : <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, backgroundColor: paint }} />}
+      {/* What scrolls never runs under the clock: that strip stays the colour. At rest there is nothing to hide, and the rings run on to the top. */}
+      {alone || !moved ? null : <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, backgroundColor: paint }} />}
       {nav}
     </View>
   );

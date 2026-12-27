@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { cashout, wallet, type activity } from "@umbra/core";
+import { ANSWER_MS, cashout, fetchWithin, wallet, type activity } from "@umbra/core";
 import { TONE } from "@/lib/tones";
 import { dayOf, timeOf, when } from "@/lib/when";
 import { Job, Pill, Wrong } from "./job";
@@ -22,7 +22,7 @@ function useActivity(address: string, network: string) {
     initialPageParam: null as string | null,
     getNextPageParam: (last: { older: string | null }) => last.older,
     queryFn: async ({ pageParam }): Promise<{ items: activity.ActivityItem[]; older: string | null }> => {
-      const res = await fetch(`/api/activity?owner=${address}${pageParam ? `&before=${encodeURIComponent(pageParam)}` : ""}`);
+      const res = await fetchWithin(ANSWER_MS, `/api/activity?owner=${address}${pageParam ? `&before=${encodeURIComponent(pageParam)}` : ""}`);
       if (!res.ok) throw new Error("History can't be read right now.");
       const body = (await res.json()) as { items: Wire[]; older?: string | null };
       return { items: body.items.map((i) => ({ ...i, changes: i.changes.map((c) => ({ ...c, amount: BigInt(c.amount) })) })), older: body.older ?? null };

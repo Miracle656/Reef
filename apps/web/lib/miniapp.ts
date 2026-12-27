@@ -7,6 +7,7 @@
  * components/miniapp-host.tsx). The spec people build against is
  * docs/miniapps.md: keep the three in step.
  */
+import { ANSWER_MS, fetchWithin } from "@umbra/core";
 import directory from "./miniapps.json";
 
 export const MINIAPP_PROTOCOL = 1;
@@ -96,7 +97,7 @@ export function parseManifest(json: unknown, origin: string): MiniApp {
 
 /** Read an app's manifest through this site's server (an app's own server needn't allow other sites to fetch it). */
 export async function fetchMiniApp(origin: string): Promise<MiniApp> {
-  const res = await fetch(`/api/miniapp/manifest?origin=${encodeURIComponent(origin)}`);
+  const res = await fetchWithin(ANSWER_MS, `/api/miniapp/manifest?origin=${encodeURIComponent(origin)}`);
   const body = (await res.json().catch(() => null)) as { app?: MiniApp; error?: string } | null;
   if (!res.ok || !body?.app) throw new ManifestError(body?.error ?? "Couldn't read that app's manifest.");
   return body.app;

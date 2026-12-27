@@ -1,202 +1,211 @@
 import { useState } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ionicons } from "@expo/vector-icons";
-import { buildCreatePostTx, type Post } from "@umbra/core";
-import { palette } from "@umbra/ui";
-import { SOCIAL_EXTRAS, imgUrl, umbraConfig } from "@/lib/config";
+import { View } from "react-native";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Post } from "@umbra/core";
+import { readPost } from "@umbra/ui/post-text";
+import { toneOf } from "@umbra/ui/tones";
 import { useAuth } from "@/lib/auth";
-import { useGasless } from "@/lib/gasless";
+import { FEED, WALLET_ONLY } from "@/lib/config";
+import { useFeedReady } from "@/lib/gasless";
+import { nameOf, useProfile } from "@/lib/people";
 import { trpc } from "@/lib/trpc";
-import { Avatar, MONO, Spinner } from "@/components/ui";
-import { PostCard, PredictEmbed, detectPredictMarket } from "@/components/post-card";
-import { ActionBar } from "@/components/action-bar";
-import { RemoteImage } from "@/components/remote-image";
-import { BottomNav } from "@/components/bottom-nav";
+import { Face } from "@/components/face";
+import { PREVIEW } from "@/components/feed-ready";
+import { Bone, JobSkeleton, JobStuck, Main, Pill, T, Tap, useGround, useHome } from "@/components/kit";
+import { Nothing, PostsComing } from "@/components/nothing";
+import { PostAlone } from "@/components/post-card";
+import { FeedState, PostList, WriteHere } from "@/components/post-list";
+import { usePost } from "@/components/quote-card";
 import { RichText } from "@/components/rich-text";
-import { QuoteCard } from "@/components/quote-card";
-import { isOnlyEmoji } from "@/lib/emoji";
 import { toast } from "@/components/toaster";
+import { WalletNav } from "@/components/wallet-nav";
 
-const bold = { fontFamily: "Expose-Bold" } as const;
-const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
-
-/** Design screen 6 — post page: hero post, mono meta line, replies, reply bar. */
-export default function PostDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+/** One post on its author's colour, what it answers above it, and the answers to it under it. */
+export default function PostPage() {
   const router = useRouter();
-  const { address } = useAuth();
-  const run = useGasless();
+  const id = String(useLocalSearchParams<{ id: string }>().id ?? "");
+  const { post, loading, failed, again } = usePost(id);
+  if (WALLET_ONLY && !FEED) return <Redirect href="/" />;
+  if (loading)
+    return (
+      <>
+        <JobSkeleton tone="plain" title="Post" note={PREVIEW}>
+          <PostsComing rows={1} />
+        </JobSkeleton>
+        {FEED ? <WalletNav /> : null}
+      </>
+    );
+  if (failed)
+    return (
+      <JobStuck tone="plain" title="Post" note={PREVIEW} onRetry={() => void again()}>
+        This post can&apos;t be loaded right now.
+      </JobStuck>
+    );
+  if (!post)
+    return (
+      <JobStuck tone="plain" title="Post" note={PREVIEW} body="It was deleted, or part of its address is missing. The feed is a preview, so posts can also be reset." action={<Main label="See the feed" onPress={() => router.dismissTo((FEED ? "/feed" : "/") as never)} />}>
+        This post isn&apos;t here.
+      </JobStuck>
+    );
+  return <Thread key={post.id} post={post} again={again} />;
+}
+
+/** The most answers the feed's server sends. */
+const MOST = 100;
+
+function Thread({ post, again }: { post: Post; again: () => Promise<{ isError: boolean }> }) {
   const qc = useQueryClient();
+  const canPost = useFeedReady().data?.canPost !== false;
+  const [pulled, setPulled] = useState(false);
+  const replies = useQuery({ queryKey: ["replies", post.id], queryFn: () => trpc.repliesForPost.query({ postId: post.id, limit: MOST }) });
+  const sent = replies.data?.length ?? 0;
+  const n = sent === MOST ? Math.max(sent, post.replyCount) : sent;
 
-  const post = useQuery({ queryKey: ["post", id], queryFn: () => trpc.post.query({ id: id! }), enabled: Boolean(id) });
-  const replies = useQuery({ queryKey: ["replies", id], queryFn: () => trpc.repliesForPost.query({ postId: id! }), enabled: Boolean(id) });
-  const author = useQuery({
-    queryKey: ["profile-by-addr", post.data?.author],
-    queryFn: () => trpc.profileByAddress.query({ address: post.data!.author }),
-    enabled: Boolean(post.data),
-  });
-  const me = useQuery({
-    queryKey: ["profile-by-addr", address],
-    queryFn: () => trpc.profileByAddress.query({ address: address! }),
-    enabled: Boolean(address),
-  });
-
-  const [text, setText] = useState("");
-  const reply = useMutation({
-    mutationFn: async () => {
-      await run(buildCreatePostTx(umbraConfig, { text: text.trim(), media: [], replyTo: id! }));
-    },
-    onSuccess: () => {
-      setText("");
-      const bump = () => {
-        qc.invalidateQueries({ queryKey: ["replies", id] });
-        qc.invalidateQueries({ queryKey: ["post-actions", id] });
-      };
-      bump();
-      setTimeout(bump, 4500);
-    },
-    onError: (e) => toast(e instanceof Error ? e.message : "The reply wasn't posted. Try again."),
-  });
-
-  const a = author.data;
-  const p = post.data;
-  // Same embed rules as the feed: /m/<id> → market card, /p/<id> → quote card.
-  const market = SOCIAL_EXTRAS && p?.text ? detectPredictMarket(p.text) : null;
-  const quoteId = p?.text?.match(/(?:https?:\/\/[^\s]+)?\/p\/(0x[0-9a-fA-F]+)/)?.[1] ?? null;
-  let bodyText = p?.text ?? "";
-  if (market) bodyText = bodyText.replace(/\/m\/[A-Za-z0-9_-]+(?:\?strike=[0-9.]+)?/, "");
-  if (quoteId) bodyText = bodyText.replace(/(?:https?:\/\/[^\s]+)?\/p\/0x[0-9a-fA-F]+/, "");
-  bodyText = bodyText.trim();
-  const when = p
-    ? `${new Date(p.createdAtMs).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} · ${new Date(p.createdAtMs).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`
-    : "";
+  const refresh = async () => {
+    setPulled(true);
+    for (const about of ["feed-health", "post-actions", "thread-ancestors", "profile-by-addr"]) void qc.invalidateQueries({ queryKey: [about] });
+    const [a, b] = await Promise.all([again(), replies.refetch()]);
+    setPulled(false);
+    // What was there stays.
+    if (a.isError || (b.isError && b.data)) toast("This post can't be loaded right now. Try again in a moment.");
+  };
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
-      {/* header */}
-      <View className="flex-row items-center border-b border-border" style={{ gap: 14, paddingHorizontal: 20, paddingBottom: 12, paddingTop: 4 }}>
-        <Pressable onPress={() => router.back()} hitSlop={10}>
-          <Ionicons name="arrow-back" size={20} color={palette.light.ink} />
-        </Pressable>
-        <Text style={{ fontFamily: "Expose-Black", fontSize: 18 }} className="text-ink">Post</Text>
+    <PostList
+      tone={toneOf(post.author)}
+      title={post.replyTo ? "Thread" : "Post"}
+      note={PREVIEW}
+      rows={replies.data ?? NONE}
+      thread
+      refreshing={pulled}
+      onRefresh={() => void refresh()}
+      top={
+        <>
+          {post.replyTo ? <Above id={post.replyTo} /> : null}
+          <PostAlone post={post} />
+        </>
+      }
+      head={
+        <>
+          <Answer to={post} />
+          {!replies.data ? (
+            replies.isError ? (
+              <Nothing title="The replies can't be loaded right now." action={<Main label="Try again" busy={replies.isFetching} onPress={() => void replies.refetch()} />} />
+            ) : (
+              <PostsComing rows={2} />
+            )
+          ) : n === 0 ? (
+            <Nothing title="No replies yet.">{canPost ? "Be the first." : undefined}</Nothing>
+          ) : (
+            <T w="black" size={26} lh={1.1} track={-0.03} accessibilityRole="header" style={{ marginTop: 10 }}>
+              {n === 1 ? "1 reply" : `${n} replies`}
+            </T>
+          )}
+        </>
+      }
+      foot={
+        sent >= MOST ? (
+          <T size={15} color="soft" center>
+            Only the first {MOST} are shown.
+          </T>
+        ) : null
+      }
+    />
+  );
+}
+
+const NONE: Post[] = [];
+
+/** Where an answer is written, or what has to happen first. */
+function Answer({ to }: { to: Post }) {
+  const router = useRouter();
+  const home = useHome();
+  const { address: me } = useAuth();
+  const mine = useProfile(me);
+  const ready = useFeedReady();
+  if (!me)
+    return (
+      <Nothing
+        title="Join in."
+        action={<Main label="Open your wallet" onPress={home} />}
+      >
+        Open your wallet to reply, like and follow. It is your account here too, and it costs nothing.
+      </Nothing>
+    );
+  if (ready.data?.canPost === false) return <FeedState />;
+  if (mine.data === null)
+    return (
+      <Nothing title="Pick a name first" action={<Main label="Pick a name" onPress={() => router.push("/onboarding" as never)} />}>
+        So people know who is talking. It costs nothing.
+      </Nothing>
+    );
+  return <WriteHere me={me} replyTo={to.id} empty="Post your reply" />;
+}
+
+/** The furthest a thread is followed up. */
+const MOST_ABOVE = 8;
+
+/** What this answers, from the first post down: a line each, and each one leads to its own page. */
+function Above({ id }: { id: string }) {
+  const g = useGround();
+  const [all, setAll] = useState(false);
+  const above = useQuery({
+    queryKey: ["thread-ancestors", id],
+    queryFn: async () => {
+      const chain: Post[] = [];
+      let next: string | null = id;
+      while (next && chain.length < MOST_ABOVE) {
+        const p: Post | null = await trpc.post.query({ id: next });
+        if (!p || p.deleted) break;
+        chain.unshift(p);
+        next = p.replyTo;
+      }
+      return chain;
+    },
+  });
+  if (above.isPending) return <Bone width="100%" height={56} radius={22} style={{ marginBottom: 24 }} />;
+  const posts = above.data ?? [];
+  const shown = all || posts.length <= 3 ? posts : posts.slice(-2);
+  return (
+    <View style={{ marginBottom: 24, gap: 6 }}>
+      {posts.length === 0 ? (
+        <View style={{ borderRadius: 22, paddingHorizontal: 16, paddingVertical: 14, backgroundColor: g.muted }}>
+          <T size={15}>{above.isError ? "The post this answers can't be loaded right now." : "The post this answers is gone."}</T>
+        </View>
+      ) : null}
+      {shown.length < posts.length ? <Pill label={`${posts.length - shown.length} posts before these`} onPress={() => setAll(true)} style={{ alignSelf: "flex-start" }} /> : null}
+      {shown.map((p) => (
+        <Before key={p.id} post={p} />
+      ))}
+    </View>
+  );
+}
+
+function Before({ post }: { post: Post }) {
+  const g = useGround();
+  const router = useRouter();
+  const author = useProfile(post.author);
+  const { text, quotes } = readPost(post.text);
+  return (
+    <Tap scale={0.985} onPress={() => router.push(`/p/${post.id}` as never)} style={{ flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 22, padding: 10, paddingRight: 16, backgroundColor: g.muted }}>
+      <Face address={post.author} blob={author.data?.avatarBlobId} size={36} />
+      <View style={{ flex: 1 }}>
+        <View style={{ flexDirection: "row", gap: 6 }}>
+          <T w="black" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>
+            {nameOf(author.data, post.author)}
+          </T>
+          {/* a name can be anything, and the handle is only theirs: the name gives way */}
+          {author.data ? (
+            <T size={15} numberOfLines={1} style={{ maxWidth: "64%" }}>
+              @{author.data.handle}
+            </T>
+          ) : null}
+        </View>
+        <T size={15} lh={1.35} numberOfLines={2}>
+          {text ? <RichText text={text} size={15} still /> : post.media.length > 0 ? "A picture" : quotes ? "A quote" : ""}
+        </T>
       </View>
-
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <FlatList
-          className="flex-1"
-          data={replies.data ?? []}
-          keyExtractor={(r: Post) => r.id}
-          renderItem={({ item }) => <PostCard post={item} />}
-          contentContainerStyle={{ paddingBottom: 90 }}
-          ListHeaderComponent={
-            <View>
-              {post.isLoading ? (
-                <View className="items-center py-10"><Spinner /></View>
-              ) : !p ? (
-                <Text className="py-10 text-center text-ink-soft">Post not found.</Text>
-              ) : (
-                <View className="border-b border-border" style={{ paddingHorizontal: 20, paddingVertical: 18 }}>
-                  {/* author row */}
-                  <Pressable
-                    onPress={() => a && router.push(`/u/${a.handle}` as never)}
-                    className="flex-row items-center"
-                    style={{ gap: 12 }}
-                  >
-                    <Avatar name={a?.handle ?? p.author} uri={a?.avatarBlobId ? imgUrl(a.avatarBlobId) : null} size={48} />
-                    <View>
-                      <View className="flex-row items-center" style={{ gap: 5 }}>
-                        <Text style={[bold, { fontSize: 15 }]} className="text-ink">{a?.displayName || a?.handle || "Someone"}</Text>
-                        {a?.suinsName ? <Ionicons name="shield-checkmark" size={14} color={palette.light.accent} /> : null}
-                      </View>
-                      <Text style={{ fontFamily: MONO, fontSize: 12, color: palette.light.inkFaint }}>
-                        @{a?.handle ?? short(p.author)}.reef
-                      </Text>
-                    </View>
-                  </Pressable>
-
-                  {/* body */}
-                  {bodyText ? (
-                    <Text style={{ marginVertical: 14, fontSize: 18, lineHeight: isOnlyEmoji(bodyText) ? 52 : 26 }} className="text-ink">
-                      <RichText text={bodyText} emojiSize={isOnlyEmoji(bodyText) ? 44 : 22} />
-                    </Text>
-                  ) : (
-                    <View style={{ height: 14 }} />
-                  )}
-                  {p.media.length > 0 ? (
-                    <View className="mb-3 flex-row" style={{ gap: 5, borderRadius: 14, overflow: "hidden" }}>
-                      {p.media.slice(0, 4).map((blob) => (
-                        <RemoteImage
-                          key={blob}
-                          uri={imgUrl(blob)}
-                          style={{ flex: 1, height: p.media.length > 1 ? 170 : 230, borderRadius: 14, backgroundColor: palette.light.surfaceMuted }}
-                        />
-                      ))}
-                    </View>
-                  ) : null}
-
-                  {quoteId && quoteId !== p.id ? <View style={{ marginBottom: 12 }}><QuoteCard id={quoteId} /></View> : null}
-                  {market ? <View style={{ marginBottom: 12 }}><PredictEmbed id={market.id} strike={market.strike} /></View> : null}
-
-                  {/* meta line */}
-                  <Text
-                    style={{ fontFamily: MONO, fontSize: 11.5, color: palette.light.inkFaint, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: palette.light.border }}
-                  >
-                    {when} · <Text style={{ color: palette.light.ink, fontWeight: "700" }}>testnet</Text> post
-                  </Text>
-
-                  {/* actions (live counts) */}
-                  <ActionBar post={p} />
-                </View>
-              )}
-
-              <Text
-                style={{ fontFamily: MONO, fontSize: 11, letterSpacing: 1 }}
-                className="px-5 pb-1 pt-3 uppercase text-ink-faint"
-              >
-                {replies.data?.length ? `${replies.data.length} replies` : "Replies"}
-              </Text>
-            </View>
-          }
-          ListEmptyComponent={p ? <Text className="py-8 text-center text-ink-soft">No replies yet. Be the first.</Text> : null}
-        />
-
-        {/* reply bar */}
-        {address && p ? (
-          <View
-            className="flex-row items-center border-t border-border bg-background"
-            style={{ gap: 11, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 14 }}
-          >
-            <Avatar name={me.data?.handle ?? "?"} uri={me.data?.avatarBlobId ? imgUrl(me.data.avatarBlobId) : null} size={34} />
-            <TextInput
-              value={text}
-              onChangeText={setText}
-              placeholder="Post your reply…"
-              placeholderTextColor={palette.light.inkFaint}
-              maxLength={560}
-              multiline
-              className="flex-1 text-ink"
-              style={{ fontFamily: "Expose", fontSize: 14, maxHeight: 90, paddingVertical: 4 }}
-            />
-            <Pressable
-              onPress={() => reply.mutate()}
-              disabled={reply.isPending || text.trim().length === 0}
-              style={{
-                backgroundColor: palette.light.accent,
-                borderRadius: 100,
-                paddingHorizontal: 18,
-                paddingVertical: 8,
-                opacity: reply.isPending || text.trim().length === 0 ? 0.5 : 1,
-              }}
-            >
-              <Text style={[bold, { fontSize: 13, color: "#fff" }]}>{reply.isPending ? "…" : "Reply"}</Text>
-            </Pressable>
-          </View>
-        ) : null}
-      </KeyboardAvoidingView>
-      {!address ? <BottomNav /> : null}
-    </SafeAreaView>
+    </Tap>
   );
 }

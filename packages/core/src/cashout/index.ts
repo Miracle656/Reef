@@ -14,6 +14,8 @@
  * the owner of an address can look up bank names, create orders or read them.
  */
 import { z } from "zod";
+import { ANSWER_MS } from "../fetch-within";
+import { crumbsLeft, type WalletBalance } from "../wallet/index";
 
 // ---- coins ------------------------------------------------------------------
 
@@ -308,6 +310,22 @@ export function fromHundredths(value: bigint): string {
   const abs = negative ? -value : value;
   return `${negative ? "-" : ""}${abs / 100n}.${(abs % 100n).toString().padStart(2, "0")}`;
 }
+
+/**
+ * The most of a balance that can be cashed out, in cents and up to `max`: all
+ * of it, or a cent less when that would strand a part of a cent in the wallet,
+ * which the network doesn't allow for a free transfer (`crumbsLeft`).
+ */
+export function centsToSpend(balance: WalletBalance, max: bigint): bigint {
+  const cent = 10n ** BigInt(balance.coin.decimals - 2);
+  const all = balance.total / cent;
+  let cents = all < max ? all : max;
+  while (cents > 0n && crumbsLeft(balance, cents * cent) > 0n) cents -= 1n;
+  return cents;
+}
+
+/** The last moment (ms) an order's dollars may leave. Sending is given up on after `ANSWER_MS`, so even the slowest try is over before the order is. */
+export const sendBy = (order: { expiresAtMs: number }): number => order.expiresAtMs - ANSWER_MS;
 
 // ---- receipts ---------------------------------------------------------------
 

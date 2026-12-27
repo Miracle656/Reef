@@ -13,6 +13,7 @@
       "expo-secure-store",
       "expo-web-browser",
       "./plugins/text-width",
+      "./plugins/left-to-right",
       [
         "expo-splash-screen",
         {
@@ -36,11 +37,13 @@
       "supportsTablet": true,
       "bundleIdentifier": "app.umbra.mobile",
       "associatedDomains": [
-        "webcredentials:intodreef.xyz"
+        "webcredentials:intodreef.xyz",
+        "applinks:intodreef.xyz"
       ]
     },
     "android": {
       "package": "app.umbra.mobile",
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#18C2C2"

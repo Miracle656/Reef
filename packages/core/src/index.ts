@@ -17,6 +17,7 @@ export * from "./contracts/address-alias";
 
 // storage + gasless client
 export * as walrus from "./walrus/index";
+export { ANSWER_MS, PAYOUT_MS, fetchWithin } from "./fetch-within";
 export * from "./auth/sponsor-client";
 
 // wallet on the value network: balances + gasless stablecoin transfers

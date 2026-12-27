@@ -8,7 +8,7 @@
 import { useCallback } from "react";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { useQuery } from "@tanstack/react-query";
-import { cashout } from "@umbra/core";
+import { ANSWER_MS, PAYOUT_MS, cashout, fetchWithin } from "@umbra/core";
 import { SIGN_IN, WALLET_NETWORK } from "./config";
 import { forgetReceipts, saveReceipts } from "./kept-receipts";
 import { useWalletSignMessage } from "./wallet";
@@ -36,9 +36,11 @@ export function useCashoutInfo(address: string | null) {
     enabled: Boolean(WALLET_NETWORK && address),
     staleTime: 30_000,
     refetchInterval: 60_000,
+    retry: 1,
     queryFn: async (): Promise<CashoutInfo> => {
-      const res = await fetch(`/api/cashout?owner=${encodeURIComponent(normalizeSuiAddress(address!))}`, { cache: "no-store" });
-      if (!res.ok) return { available: false };
+      const res = await fetchWithin(ANSWER_MS, `/api/cashout?owner=${encodeURIComponent(normalizeSuiAddress(address!))}`, { cache: "no-store" });
+      // A hiccup isn't a "no": what was read before stays, and so does a screen somebody is half-way through.
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return (await res.json()) as CashoutInfo;
     },
   });
@@ -126,14 +128,15 @@ export function useCashoutApi() {
       }
 
       const message = { ...draft, owner, timestamp: Date.now() } as cashout.CashoutMessage;
-      const res = await fetch("/api/cashout", {
+      const res = await fetchWithin(PAYOUT_MS, "/api/cashout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(session ? { message, session } : { message }),
         cache: "no-store",
       });
       const json = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
-      if (!res.ok) {
+      // An answer that was cut off halfway is no answer either.
+      if (!res.ok || !json) {
         // The server no longer takes this confirmation: the next tap makes a new one.
         if (res.status === 401) sessions.delete(owner);
         throw new CashoutApiError(json?.error ?? "Cash-out isn't answering. Try again in a minute.", json?.code ?? "provider", res.status);

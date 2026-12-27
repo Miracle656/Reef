@@ -1,10 +1,11 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FlatList, View, type NativeScrollEvent, type NativeSyntheticEvent, type TextInput } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { claimLink, wallet } from "@umbra/core";
+import { claimLink, fetchWithin, wallet } from "@umbra/core";
 import { ClaimCard, MovingCard, TypedCard } from "@/components/claim-card";
 import { ShareButtons } from "@/components/share-buttons";
-import { Bone, Choice, CoinIcon, EVEN, Fact, Field, Glyph, Job, JobSkeleton, JobStuck, Main, Name, Notice, OnTone, Pad, Pill, Quiet, SIDE, Sentence, Sheet, StepIn, Switch, T, Tap, ToneChip, Wrong, paintOf, useRoom } from "@/components/kit";
+import { Bone, Choice, CoinIcon, EVEN, Fact, Field, Glyph, Job, JobSkeleton, JobStuck, Main, Name, Notice, OnTone, Pad, Pill, Quiet, SIDE, Sentence, Sheet, StepIn, Switch, T, Tap, ToneChip, Wrong, paintOf, useHome, useRoom, useTiny } from "@/components/kit";
+import { ToWelcome } from "@/components/to-welcome";
 import { useAuth } from "@/lib/auth";
 import { UnsureError, shorten, useMakeLink, useOwnLinks, useTakeBack, type OwnLink, type PreparedLink, type ReadyToTakeBack } from "@/lib/claim-link";
 import { WALLET_API_URL, walletConfig } from "@/lib/config";
@@ -23,7 +24,7 @@ export default function MoneyLinks() {
   const { address } = useAuth();
   const { yours } = useLocalSearchParams<{ yours?: string }>();
   const balances = useBalances(address);
-  if (!address || !walletConfig) return null;
+  if (!address || !walletConfig) return <ToWelcome />;
   if (balances.isLoading) return <JobSkeleton tone="link" title={TITLE} />;
   if (!balances.data) {
     return (
@@ -39,6 +40,7 @@ type Step = { name: "amount" } | { name: "words" } | { name: "check"; prepared: 
 
 function Maker({ address, balances, first }: { address: string; balances: wallet.WalletBalance[]; first: "amount" | "yours" }) {
   const router = useRouter();
+  const tiny = useTiny();
   const { prepare, make, canSign } = useMakeLink();
   const own = useOwnLinks(address);
   const [step, setStep] = useState<Step>(first === "yours" ? { name: "yours" } : { name: "amount" });
@@ -288,7 +290,7 @@ function Maker({ address, balances, first }: { address: string; balances: wallet
           <T w="bold" size={15} color={problem ? "danger" : "ink"} center accessibilityLiveRegion="polite" style={{ marginTop: 12 }}>
             {problem ?? (max > 0n ? `You have ${coin.stable ? "$" : ""}${wallet.formatAmount(total, coin.decimals, coin.stable ? 2 : 4)}${coin.stable ? "" : ` ${coin.symbol}`}. Swipe to change the card.` : `This wallet has no ${coin.symbol} yet.`)}
           </T>
-          {quick.length > 0 ? (
+          {quick.length > 0 && !tiny ? (
             <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
               {quick.map(([name, v]) => (
                 <Pill key={name} label={name} on={now === v} onPress={() => set(wallet.formatUnits(v, coin.decimals))} style={EVEN} />
@@ -375,7 +377,7 @@ function CardPicker({ card, onCard, amount }: { card: claimLink.CardSlug; onCard
   const room = useRoom();
   const later = useDeferredValue(amount);
   const [start] = useState(() => Math.max(0, claimLink.CARDS.findIndex((c) => c.slug === card)));
-  const width = Math.round(room * 0.9);
+  const width = Math.round(room * (useTiny() ? 0.72 : 0.9));
   const step = width + 12;
   const settle = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const at = claimLink.CARDS[Math.min(claimLink.CARDS.length - 1, Math.max(0, Math.round(e.nativeEvent.contentOffset.x / step)))]!;
@@ -408,7 +410,7 @@ function CardPicker({ card, onCard, amount }: { card: claimLink.CardSlug; onCard
 
 /** The link is made: the card, and the ways to hand it over. */
 function Ready({ prepared, onAgain }: { prepared: PreparedLink; onAgain: () => void }) {
-  const router = useRouter();
+  const home = useHome();
   const money = claimLink.moneyText(prepared.parts);
   // Chat apps fetch the picture once and give it a few seconds. So wait until our server sees
   // the money and has that very picture drawn, but never for long: the link works either way.
@@ -420,7 +422,7 @@ function Ready({ prepared, onAgain }: { prepared: PreparedLink; onAgain: () => v
     const until = Date.now() + 9_000;
     void (async () => {
       while (!gone && Date.now() < until) {
-        const seen = await fetch(`${WALLET_API_URL}/api/claim/${prepared.id}`, { signal: AbortSignal.timeout(5_000) })
+        const seen = await fetchWithin(5_000, `${WALLET_API_URL}/api/claim/${prepared.id}`)
           .then(async (r) => (r.ok ? ((await r.json()) as { state: string }) : null))
           .catch(() => null);
         if (seen?.state === "waiting") {
@@ -428,10 +430,10 @@ function Ready({ prepared, onAgain }: { prepared: PreparedLink; onAgain: () => v
           if (gone) return;
           setUrl(short);
           // Opening its page once, as a chat app would, has the picture drawn and kept.
-          await fetch(short.split("#")[0]!, { signal: AbortSignal.timeout(4_000) })
+          await fetchWithin(4_000, short.split("#")[0]!)
             .then((r) => r.text())
             .then((page) => /property="og:image" content="([^"]+)"/.exec(page)?.[1]?.replace(/&amp;/g, "&"))
-            .then((picture) => (picture ? fetch(picture, { signal: AbortSignal.timeout(4_000) }) : null))
+            .then((picture) => (picture ? fetchWithin(4_000, picture) : null))
             .catch(() => null);
           return;
         }
@@ -452,10 +454,7 @@ function Ready({ prepared, onAgain }: { prepared: PreparedLink; onAgain: () => v
       tone="link"
       title=""
       step="ready"
-      onBack={() => {
-        router.dismissAll();
-        router.replace("/" as never);
-      }}
+      onBack={home}
       right={<Pill label="Make another" onPress={onAgain} />}
       top={
         <View accessibilityRole="alert" style={{ flexGrow: 1, justifyContent: "center", paddingBottom: 10 }}>
@@ -611,6 +610,8 @@ function OneLink({ address, link, open, onClose }: { address: string; link: OwnL
   }
   const used = back || link.state === "returned" ? "back" : link.state === "claimed" ? "collected" : false;
   const alive = !back && (link.state === "waiting" || link.state === "unknown");
+  // The answer to its transaction got lost: nobody can say yet that there is money in it.
+  const unsure = link.state === "unknown";
   const card = <ClaimCard look={{ card: link.kept?.card ?? "cash", surprise: false }} amount={link.amount} used={used} />;
 
   if (!alive) {
@@ -660,12 +661,14 @@ function OneLink({ address, link, open, onClose }: { address: string; link: OwnL
       top={
         <>
           {card}
-          <Sentence size={40} style={{ marginTop: 16 }}>{`${link.amount || "Money"}, waiting`}</Sentence>
+          <Sentence size={40} style={{ marginTop: 16 }}>{unsure ? `Checking if ${link.amount || "the money"} went in` : `${link.amount || "Money"}, waiting`}</Sentence>
           {link.kept?.note ? <T size={17} style={{ marginTop: 6 }}>{`“${link.kept.note}”`}</T> : null}
         </>
       }
       foot={
-        asking ? (
+        unsure ? (
+          <Main label="Done" onPress={onClose} />
+        ) : asking ? (
           <StepIn id="take">
             <T w="black" size={24} track={-0.03}>{`Take ${link.amount || "it"} back?`}</T>
             <T size={15.5} color="soft" style={{ marginTop: 2, marginBottom: 14 }}>
@@ -685,7 +688,11 @@ function OneLink({ address, link, open, onClose }: { address: string; link: OwnL
         )
       }
     >
-      {url ? undefined : (
+      {unsure ? (
+        <T size={16} color="soft">
+          The connection dropped while the money was going in, so don&apos;t send this link yet. In a few minutes it is ready to send, or it is gone from your list because the money never left your wallet.
+        </T>
+      ) : url ? undefined : (
         <T size={16} color="soft">
           This link was made on another device, or before you last signed out, so it can&apos;t be sent again from here. You can still take the money back.
         </T>

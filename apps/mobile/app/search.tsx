@@ -1,211 +1,154 @@
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, View, type TextInput } from "react-native";
 import { useRouter } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
-import { Ionicons } from "@expo/vector-icons";
-import { palette } from "@umbra/ui";
-import { useAuth } from "@/lib/auth";
-import { trpc } from "@/lib/trpc";
-import { SOCIAL_EXTRAS, imgUrl } from "@/lib/config";
+import { keepPreviousData, useIsFetching, useQuery } from "@tanstack/react-query";
+import type { Profile } from "@umbra/core";
+import { SOCIAL_EXTRAS } from "@/lib/config";
 import { PAIRS, fetchMid, type Pair } from "@/lib/deepbook";
-import { Avatar, MONO } from "@/components/ui";
+import { trpc } from "@/lib/trpc";
+import { BigField } from "@/components/big-field";
+import { PREVIEW } from "@/components/feed-ready";
+import { Bone, Job, Main, Pill, T, Tap, useGround } from "@/components/kit";
 import { PairIcons } from "@/components/market-select";
-import { BottomNav } from "@/components/bottom-nav";
+import { Nothing } from "@/components/nothing";
+import { PersonRow, useNewPeople } from "@/components/people";
+import { Rise } from "@/components/rise";
+import { WalletNav } from "@/components/wallet-nav";
 
-const bold = { fontFamily: "Expose-Bold" } as const;
+/** The longest name the feed's server looks for. */
+const MOST = 64;
+const asked = (words: string) => words.trim().replace(/^@+/, "").slice(0, MOST);
 
-type Tab = "all" | "people" | "pairs";
-// Token pairs are prices and trades: only in the old Google build, never beside the wallet (repo CLAUDE.md D-18).
-const TABS: readonly Tab[] = SOCIAL_EXTRAS ? ["all", "people", "pairs"] : [];
-
-/** Design screen 5 — pill search, mono filter chips, PEOPLE + TOKEN PAIRS sections. */
+/** Find somebody by what they are called. Before anything is written: the newest people here. */
 export default function Search() {
-  const router = useRouter();
-  const [raw, setRaw] = useState("");
+  const [words, setWords] = useState("");
   const [q, setQ] = useState("");
-  const [tab, setTab] = useState<Tab>("all");
-
+  // It has the focus only once it is touched: the keyboard would cover the people who are shown first.
+  const field = useRef<TextInput>(null);
   useEffect(() => {
-    const t = setTimeout(() => setQ(raw.trim()), 250);
+    const t = setTimeout(() => setQ(asked(words)), 250);
     return () => clearTimeout(t);
-  }, [raw]);
+  }, [words]);
 
-  const people = useQuery({
-    queryKey: ["search-profiles", q],
-    queryFn: () => trpc.searchProfiles.query({ q }),
-    enabled: tab !== "pairs" && q.length >= 1,
-  });
-
-  // Nothing typed yet: the newest people, as the web's "Who to follow" shows.
-  const { address } = useAuth();
-  const suggested = useQuery({
-    queryKey: ["suggested-profiles", address],
-    queryFn: () => trpc.suggestedProfiles.query({ viewer: address ?? undefined, limit: 8 }),
-    enabled: tab !== "pairs" && q.length < 1,
-  });
-  const shown = q.length < 1 ? suggested.data : people.data;
-  const loading = q.length < 1 ? suggested.isLoading : people.isLoading;
-
-  const ql = q.toLowerCase();
-  const markets = q ? PAIRS.filter((p) => `${p.base} ${p.quote} ${p.key}`.toLowerCase().includes(ql)) : PAIRS;
-
-  const showPeople = tab !== "pairs";
-  const showPairs = SOCIAL_EXTRAS && tab !== "people";
+  const found = useQuery({ queryKey: ["search-profiles", q], queryFn: () => trpc.searchProfiles.query({ q }), enabled: q !== "", placeholderData: keepPreviousData });
+  const people = q ? found.data : undefined;
+  const aloud = people && !found.isPlaceholderData ? (people.length === 0 ? "Nobody found" : people.length === 1 ? "1 person" : `${people.length} people`) : "";
+  useEffect(() => {
+    if (aloud) AccessibilityInfo.announceForAccessibility(aloud);
+  }, [aloud, q]);
+  const again = () => {
+    setWords("");
+    setQ("");
+    // With the keyboard put away it still has the focus, and wouldn't bring it back.
+    field.current?.blur();
+    field.current?.focus();
+  };
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
-      <View style={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 14 }}>
-        {/* white pill search */}
-        <View
-          className="flex-row items-center"
-          style={{
-            gap: 10,
-            backgroundColor: "#fff",
-            borderWidth: 1,
-            borderColor: "rgba(21,21,26,.12)",
-            borderRadius: 100,
-            paddingHorizontal: 16,
-            paddingVertical: 4,
-          }}
-        >
-          <Ionicons name="search" size={18} color={palette.light.accent} />
-          <TextInput
-            autoFocus
-            value={raw}
-            onChangeText={setRaw}
-            placeholder="People, tokens or pairs…"
-            placeholderTextColor={palette.light.inkFaint}
-            className="flex-1 text-ink"
-            style={{ fontFamily: "Expose", fontSize: 15, paddingVertical: 8 }}
-          />
-          {raw ? (
-            <Pressable onPress={() => setRaw("")} hitSlop={8}>
-              <Ionicons name="close-circle" size={18} color={palette.light.inkFaint} />
-            </Pressable>
-          ) : null}
-        </View>
-
-        {/* mono filter chips */}
-        <View className="flex-row" style={{ gap: 8, marginTop: 12 }}>
-          {TABS.map((t) => {
-            const active = tab === t;
-            return (
-              <Pressable
-                key={t}
-                onPress={() => setTab(t)}
-                style={{
-                  paddingHorizontal: 13,
-                  paddingVertical: 6,
-                  borderRadius: 100,
-                  backgroundColor: active ? palette.light.ink : "transparent",
-                  borderWidth: active ? 0 : 1,
-                  borderColor: "rgba(21,21,26,.2)",
-                }}
-              >
-                <Text style={{ fontFamily: MONO, fontSize: 11.5, color: active ? "#fff" : palette.light.ink, textTransform: "capitalize" }}>
-                  {t}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 110 }}
-        keyboardShouldPersistTaps="handled"
-      >
-        {showPeople ? (
-          <>
-            <SectionLabel>{q.length < 1 ? "People to follow" : "People"}</SectionLabel>
-            {loading ? (
-              <View className="items-center py-6"><ActivityIndicator color={palette.light.accent} /></View>
-            ) : !shown?.length ? (
-              <Empty>{q.length < 1 ? "Search a handle or name to find people." : `No people match “${q}”.`}</Empty>
-            ) : (
-              shown.map((p) => (
-                <Pressable
-                  key={p.id}
-                  onPress={() => router.push(`/u/${p.handle}` as never)}
-                  className="flex-row items-center"
-                  style={{ gap: 12, paddingVertical: 11 }}
-                >
-                  <Avatar name={p.handle} uri={p.avatarBlobId ? imgUrl(p.avatarBlobId) : null} size={44} />
-                  <View className="flex-1" style={{ minWidth: 0 }}>
-                    <View className="flex-row items-center" style={{ gap: 5 }}>
-                      <Text style={[bold, { fontSize: 14.5 }]} className="text-ink" numberOfLines={1}>
-                        {p.displayName || p.handle}
-                      </Text>
-                      {p.suinsName ? <Ionicons name="shield-checkmark" size={13} color={palette.light.accent} /> : null}
-                    </View>
-                    <Text style={{ fontFamily: MONO, fontSize: 11.5, color: palette.light.inkFaint }} numberOfLines={1}>
-                      @{p.handle}.reef
-                    </Text>
-                  </View>
-                  <View style={{ backgroundColor: palette.light.ink, borderRadius: 100, paddingHorizontal: 16, paddingVertical: 7 }}>
-                    <Text style={[bold, { fontSize: 12.5, color: "#fff" }]}>View</Text>
-                  </View>
-                </Pressable>
-              ))
-            )}
-          </>
-        ) : null}
-
-        {showPairs ? (
-          <>
-            <SectionLabel style={{ marginTop: showPeople ? 18 : 0 }}>Token pairs</SectionLabel>
-            {!markets.length ? (
-              <Empty>No markets match “{q}”.</Empty>
-            ) : (
-              markets.map((p) => <PairRow key={p.key} pair={p} onPress={() => router.push(`/asset/${p.key}` as never)} />)
-            )}
-          </>
-        ) : null}
-      </ScrollView>
-
-      <BottomNav />
-    </SafeAreaView>
-  );
-}
-
-function PairRow({ pair, onPress }: { pair: Pair; onPress: () => void }) {
-  const mid = useQuery({ queryKey: ["mid", pair.key], queryFn: () => fetchMid(pair.key), refetchInterval: 20000 });
-  const price = mid.data;
-  return (
-    <Pressable onPress={onPress} className="flex-row items-center" style={{ gap: 12, paddingVertical: 11 }}>
-      <PairIcons base={pair.base} quote={pair.quote} size={34} />
-      <View className="flex-1">
-        <Text style={[bold, { fontSize: 14.5 }]} className="text-ink">
-          {pair.base} <Text style={{ color: palette.light.inkFaint }}>/</Text> {pair.quote}
-        </Text>
-        <Text style={{ fontFamily: MONO, fontSize: 11.5, color: palette.light.inkFaint }}>DeepBook market</Text>
-      </View>
-      <View style={{ alignItems: "flex-end" }}>
-        <Text style={{ fontFamily: MONO, fontWeight: "700", fontSize: 13.5 }} className="text-ink">
-          {price != null && price > 0
-            ? price < 1
-              ? price.toPrecision(4)
-              : price.toLocaleString(undefined, { maximumFractionDigits: 2 })
-            : "—"}
-        </Text>
-        <Text style={{ fontFamily: MONO, fontSize: 11.5, color: palette.light.inkFaint }}>{pair.quote}</Text>
-      </View>
-    </Pressable>
-  );
-}
-
-function SectionLabel({ children, style }: { children: React.ReactNode; style?: object }) {
-  return (
-    <Text
-      style={[{ fontFamily: MONO, fontSize: 10, letterSpacing: 1.2, textTransform: "uppercase", color: "#565660", marginTop: 12, marginBottom: 6 }, style]}
+    <Job
+      tone="home"
+      title="Search"
+      note={PREVIEW}
+      nav={<WalletNav />}
+      top={
+        <>
+          <BigField ref={field} label="Find people" empty="Find people" value={words} onValue={setWords} maxLength={MOST} max={104} autoCapitalize="none" inputMode="search" returnKeyType="search" onSubmitEditing={() => setQ(asked(words))} />
+          <View style={{ marginTop: 12, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <T size={17} style={{ flex: 1 }}>
+              By their handle or their name.
+            </T>
+            {words ? <Pill label="Clear" onPress={again} /> : null}
+          </View>
+        </>
+      }
     >
-      {children}
-    </Text>
+      {!q ? (
+        <NewHere />
+      ) : people ? (
+        people.length > 0 ? (
+          <People people={people} faint={found.isPlaceholderData} />
+        ) : (
+          <Nothing title={`Nobody called “${q.length > 24 ? `${q.slice(0, 23)}…` : q}”.`} action={<Main label="Search again" onPress={again} />}>
+            Try their handle, or fewer letters.
+          </Nothing>
+        )
+      ) : found.isError ? (
+        <Nothing title="The search didn't go through." action={<Main label={found.isFetching ? "Trying…" : "Try again"} busy={found.isFetching} onPress={() => void found.refetch()} />} />
+      ) : (
+        <Coming />
+      )}
+      {SOCIAL_EXTRAS ? <Pairs q={q} /> : null}
+    </Job>
   );
 }
 
-function Empty({ children }: { children: React.ReactNode }) {
-  return <Text style={{ paddingVertical: 24, textAlign: "center", color: palette.light.inkSoft, fontSize: 13.5 }}>{children}</Text>;
+const People = ({ people, faint = false }: { people: Profile[]; faint?: boolean }) => (
+  <View collapsable={false} style={{ gap: 8, opacity: faint ? 0.5 : 1 }}>
+    {people.map((p, i) => (
+      <Rise key={p.id} at={i}>
+        <PersonRow person={p} />
+      </Rise>
+    ))}
+  </View>
+);
+
+const Coming = () => (
+  <View accessibilityLabel="Loading" style={{ gap: 8 }}>
+    {[0, 1, 2, 3].map((i) => (
+      <Bone key={i} width="100%" height={80} radius={26} />
+    ))}
+  </View>
+);
+
+const Heading = ({ children }: { children: string }) => (
+  <T w="black" size={26} track={-0.03} accessibilityRole="header" style={{ marginBottom: 12 }}>
+    {children}
+  </T>
+);
+
+function NewHere() {
+  const people = useNewPeople(20);
+  const coming = useIsFetching({ queryKey: ["suggested-profiles"] }) + useIsFetching({ queryKey: ["following"] }) > 0;
+  if (people.length === 0) return coming ? <Coming /> : null;
+  return (
+    <>
+      <Heading>New here</Heading>
+      <People people={people} />
+    </>
+  );
+}
+
+/** What can be traded. Only in the old Google build, never beside the wallet (lib/config.ts: SOCIAL_EXTRAS). */
+function Pairs({ q }: { q: string }) {
+  const pairs = PAIRS.filter((p) => `${p.base} ${p.quote} ${p.key}`.toLowerCase().includes(q.toLowerCase()));
+  if (pairs.length === 0) return null;
+  return (
+    <View style={{ marginTop: 28 }}>
+      <Heading>Token pairs</Heading>
+      <View style={{ gap: 8 }}>
+        {pairs.map((p) => (
+          <PairRow key={p.key} pair={p} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function PairRow({ pair }: { pair: Pair }) {
+  const g = useGround();
+  const router = useRouter();
+  const mid = useQuery({ queryKey: ["mid", pair.key], queryFn: () => fetchMid(pair.key), refetchInterval: 20_000 });
+  return (
+    <Tap scale={0.985} onPress={() => router.push(`/asset/${pair.key}` as never)} style={{ flexDirection: "row", alignItems: "center", gap: 14, borderRadius: 22, padding: 14, backgroundColor: g.field }}>
+      <PairIcons base={pair.base} quote={pair.quote} size={40} />
+      <T w="black" size={17} style={{ flex: 1 }}>
+        {pair.base}/{pair.quote}
+      </T>
+      {mid.data ? (
+        <T w="black" size={17}>
+          {mid.data < 1 ? mid.data.toPrecision(4) : mid.data.toLocaleString("en-US", { maximumFractionDigits: 2 })}
+        </T>
+      ) : null}
+    </Tap>
+  );
 }

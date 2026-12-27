@@ -1,141 +1,225 @@
-import { useState } from "react";
-import { Image, KeyboardAvoidingView, Linking, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { StatusBar } from "expo-status-bar";
-import { Ionicons } from "@expo/vector-icons";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { Animated, Easing, View } from "react-native";
 import { useRouter } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { fromBase64 } from "@mysten/sui/utils";
+import { useQueryClient } from "@tanstack/react-query";
 import { earn, wallet } from "@umbra/core";
+import { useFigures } from "@/components/figures";
+import { Amount, Big, BigBalance, Bone, CoinIcon, Fact, Finished, Glyph, Job, JobStuck, Main, Numbered, OnTone, Pad, Pill, Quiet, StepIn, T, Tap, Words, Wrong, bigCoin, paintOf, useGround, useLeave, useRoom, useShort, useTiny } from "@/components/kit";
+import { Passing } from "@/components/seam";
+import { SignedOut } from "@/components/signed-out";
 import { useAuth } from "@/lib/auth";
-import { WALLET_API_URL, walletConfig } from "@/lib/config";
-import { problemText, signAndRun } from "@/lib/wallet-actions";
+import { walletConfig } from "@/lib/config";
+import { earnProblem, prepareEarn, runEarn, useEarn, yearly, type EarnInfo, type PreparedEarn } from "@/lib/earn";
+import { useHidden } from "@/lib/hidden";
+import { touch } from "@/lib/touch";
+import { NotSignedError } from "@/lib/wallet-actions";
 import { walletClient } from "@/lib/wallet-client";
 import { useBalances } from "@/lib/wallet-data";
-import { cardStyle, useWalletTheme, type WalletTheme } from "@/lib/wallet-theme";
-import { MONO, Spinner } from "@/components/ui";
-import { Bone } from "@/components/skeleton";
-import { DoneMark, Line, Panel, Primary, ScreenHeader, Secondary } from "@/components/wallet-kit";
 
-const ICON: Record<string, number> = { USDC: require("../assets/usdc.png"), USDSUI: require("../assets/usdc.png"), SUI: require("../assets/sui.png") };
+type Step =
+  | { name: "list" }
+  | { name: "form"; action: earn.EarnAction; coin: wallet.WalletCoin }
+  /** built by the server, run and checked here; nothing has been signed */
+  | { name: "review"; prepared: PreparedEarn }
+  | { name: "done"; prepared: PreparedEarn; digest: string };
 
-interface Prepared extends earn.EarnOutcome {
-  action: earn.EarnAction;
-  coin: wallet.WalletCoin;
-  amount: bigint;
-  /** exactly what will be signed */
-  bytes: Uint8Array;
-}
-type Step = { name: "list" } | { name: "form"; action: earn.EarnAction; symbol: string } | { name: "review"; prepared: Prepared } | { name: "done"; prepared: Prepared; digest: string };
+const text = (c: wallet.WalletCoin, v: bigint, digits = 2) => `${wallet.formatAmount(v, c.decimals, digits)} ${c.symbol}`;
+const bigOf = (c: wallet.WalletCoin, v: bigint) => bigCoin(c.stable, c.symbol, wallet.formatAmount(v, c.decimals, 2));
+/** "$8.48" as `Big` takes it: the cents small. */
+const split = (dollars: string) => {
+  const [whole = "", cents] = dollars.split(".");
+  return { text: whole, small: cents ? `.${cents}` : "" };
+};
 
-const RISKS: [string, string][] = [
+const RISKS: readonly (readonly [string, string])[] = [
   ["The rate moves.", "It is what borrowers are paying today, not a promise. Part of it may be paid in a reward token."],
   ["Withdrawals can wait.", "Your dollars are lent out. If most of the pool is on loan, you may have to try again later."],
   ["It isn't a bank.", "Your dollars go to NAVI, a lending protocol on Sui, not to ReeF. NAVI can pause, and lending protocols have lost money before. Nothing here is insured."],
   ["Each step needs a little SUI", "for the network fee, unlike sending dollars."],
 ];
 
+/** What anyone putting money here should know: one line always in view, the rest a tap away. */
+function Risks() {
+  const { muted } = useGround();
+  const [open, setOpen] = useState(false);
+  const turn = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(turn, { toValue: open ? 1 : 0, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [open, turn]);
+  return (
+    <View style={{ borderRadius: 28, backgroundColor: paintOf("plain") }}>
+      <Tap scale={0.98} accessibilityLabel="This isn't a bank account. The rate moves, withdrawals can wait, and nothing is insured." accessibilityState={{ expanded: open }} onPress={() => setOpen((o) => !o)} style={{ padding: 18, flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+        <View style={{ flex: 1 }}>
+          <T w="black" size={24} lh={1.08} track={-0.035}>
+            This isn&apos;t a bank account.
+          </T>
+          <T size={16} lh={1.35} style={{ marginTop: 6 }}>
+            The rate moves, withdrawals can wait, and nothing is insured.
+          </T>
+        </View>
+        <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: muted }}>
+          <Animated.View style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }) }] }}>
+            <Glyph name="unfold" size={20} width={2.6} />
+          </Animated.View>
+        </View>
+      </Tap>
+      {open ? (
+        <StepIn id="risks" always style={{ paddingHorizontal: 18, paddingBottom: 20, gap: 12 }}>
+          {RISKS.map(([title, body]) => (
+            <T key={title} size={16} lh={1.4}>
+              <T w="black" size={16}>
+                {title}
+              </T>
+              {` ${body}`}
+            </T>
+          ))}
+        </StepIn>
+      ) : null}
+    </View>
+  );
+}
+
+/** The three things that happen, in order. */
+const HowItWorks = () => (
+  <View style={{ gap: 18, paddingHorizontal: 2 }}>
+    <T w="black" size={28} track={-0.03} accessibilityRole="header">
+      How it works
+    </T>
+    <Numbered
+      tone="earn"
+      items={[
+        ["You deposit dollars", "They leave your wallet and are lent out on NAVI."],
+        ["Borrowers pay you", "What they pay is the rate. It is added to your deposit as it goes."],
+        ["Take it back when you like", "Your deposit and what it earned return to this wallet."],
+      ]}
+    />
+  </View>
+);
+
+/** The page on its way: a few words, and a place for each coin. */
+const Loading = () => (
+  <Job
+    tone="earn"
+    title="Earn"
+    step="loading"
+    top={
+      <View accessibilityLabel="Loading" style={{ gap: 9 }}>
+        <Bone width="84%" height={52} radius={18} />
+        <Bone width="92%" height={52} radius={18} />
+        <Bone width="48%" height={52} radius={18} />
+        <Bone width="78%" height={16} radius={8} style={{ marginTop: 12 }} />
+      </View>
+    }
+  >
+    <View style={{ gap: 12 }}>
+      <Bone width="100%" height={262} radius={28} />
+      <Bone width="100%" height={220} radius={28} />
+    </View>
+  </Job>
+);
+
 /**
  * "Earn", on the phone: lend the wallet's dollars on NAVI and take them back.
- * The web wallet's server builds the transaction; this screen runs those exact
- * bytes on the network and checks they do what it says and nothing else
- * (`earn.checkEarnOutcome`) before the passkey signs them.
+ * The same shape as sending: say how much, see what the network says would
+ * happen, then the passkey signs exactly that (lib/earn.ts has the checks).
  */
 export default function Earn() {
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const t = useWalletTheme();
-  const qc = useQueryClient();
-  const { address, passkeyWallet } = useAuth();
+  const leave = useLeave();
+  const { address } = useAuth();
   const balances = useBalances(address);
+  const info = useEarn(address);
 
-  const info = useQuery({
-    queryKey: ["earn", address],
-    enabled: Boolean(address),
-    refetchInterval: 60_000,
-    queryFn: async () => {
-      const res = await fetch(`${WALLET_API_URL}/api/earn?owner=${address}`);
-      if (!res.ok) throw new Error("Earn can't be read right now.");
-      const body = (await res.json()) as { available?: boolean; rates?: earn.EarnRate[]; positions?: { symbol: string; supplied: string }[] };
-      return { available: Boolean(body.available), rates: body.rates ?? [], positions: (body.positions ?? []).map((p) => ({ symbol: p.symbol, supplied: BigInt(p.supplied) })) };
-    },
-  });
+  const coins = walletConfig ? earn.earnCoins(walletConfig) : [];
+  if (!walletClient || coins.length === 0) {
+    return (
+      <JobStuck tone="earn" title="Earn" body="Earn lends real dollars on NAVI. What this wallet holds is test money, and nobody borrows that." action={<Main label="Back to your wallet" onPress={leave} />}>
+        Earn isn&apos;t available on the test network
+      </JobStuck>
+    );
+  }
+  if (!address) {
+    return (
+      <SignedOut tone="earn" title="Earn" words="Let your dollars earn" note="It isn't a bank account: the rate moves, withdrawals can wait, and nothing is insured.">
+        Lend them out on NAVI for a rate that moves, and take them back when you like.
+      </SignedOut>
+    );
+  }
+  if (balances.isLoading || info.isLoading) return <Loading />;
+  // Without either there is no honest page: "you have none" would only mean that nobody could look.
+  if (!balances.data || !info.data) {
+    return (
+      <JobStuck tone="earn" title="Earn" body="Your money isn't affected." onRetry={() => void (balances.data ? info : balances).refetch()}>
+        {balances.data ? "Earn can't be read right now" : "Couldn't load your wallet"}
+      </JobStuck>
+    );
+  }
+  if (!info.data.available) {
+    return (
+      <JobStuck tone="earn" title="Earn" body="NAVI isn't giving its rates. Your money isn't affected." onRetry={() => void info.refetch()}>
+        Earn isn&apos;t available right now
+      </JobStuck>
+    );
+  }
+  return <Mine key={address} address={address} coins={coins} balances={balances.data} info={info.data} failed={info.isError} refresh={() => Promise.all([info.refetch(), balances.refetch()])} />;
+}
 
+function Mine({ address, coins, balances, info, failed, refresh }: { address: string; coins: wallet.WalletCoin[]; balances: wallet.WalletBalance[]; info: EarnInfo; failed: boolean; refresh: () => Promise<unknown> }) {
+  const qc = useQueryClient();
+  const { passkeyWallet } = useAuth();
+  const short = useShort();
   const [step, setStep] = useState<Step>({ name: "list" });
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** the total as it was last seen, for the next one to roll from */
+  const seen = useRef<string | undefined>(undefined);
+  /** counts what was asked for, so that an answer to a form somebody has left goes nowhere */
+  const asked = useRef(0);
 
-  if (!address || !walletConfig) return null;
-  const coins = earn.earnCoins(walletConfig);
-  const held = (s: string) => balances.data?.find((b) => b.coin.symbol === s)?.total ?? 0n;
-  const supplied = (s: string) => info.data?.positions.find((p) => p.symbol === s)?.supplied ?? 0n;
-  const rate = (s: string) => info.data?.rates.find((r) => r.symbol === s);
-  const rateText = (s: string) => (rate(s) ? `${rate(s)!.apy.toFixed(2)}%` : "--");
-  const text = (c: wallet.WalletCoin, v: bigint) => `${wallet.formatAmount(v, c.decimals, 2)} ${c.symbol}`;
-  const total = coins.reduce((sum, c) => sum + supplied(c.symbol), 0n);
+  const held = (c: wallet.WalletCoin) => balances.find((b) => b.coin.symbol === c.symbol)?.total ?? 0n;
+  const supplied = (c: wallet.WalletCoin) => info.positions.find((p) => p.symbol === c.symbol)?.supplied ?? 0n;
+  const rate = (c: wallet.WalletCoin) => info.rates.find((r) => r.symbol === c.symbol);
 
-  const shell = (children: React.ReactNode, refreshable = false) => (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: t.background, paddingTop: insets.top }}>
-      <StatusBar style={t.dark ? "light" : "dark"} />
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingTop: 10, paddingHorizontal: 16, paddingBottom: insets.bottom + 28, gap: 12 }}
-        refreshControl={refreshable ? <RefreshControl tintColor={t.accent} refreshing={info.isRefetching} onRefresh={() => void Promise.all([info.refetch(), balances.refetch()])} /> : undefined}
-      >
-        <ScreenHeader t={t} title="Earn" />
-        {children}
-      </ScrollView>
-    </KeyboardAvoidingView>
-  );
-
-  if (coins.length === 0 || !walletClient || (info.data && !info.data.available)) {
-    return shell(
-      <Panel t={t}>
-        <Text style={{ fontSize: 14, color: t.soft }}>Earn isn&apos;t available here right now.</Text>
-      </Panel>,
-    );
-  }
+  const open = (action: earn.EarnAction, coin: wallet.WalletCoin) => {
+    setAmount("");
+    setError(null);
+    setStep({ name: "form", action, coin });
+  };
 
   async function review(action: earn.EarnAction, coin: wallet.WalletCoin, available: bigint) {
+    const mine = ++asked.current;
     setError(null);
-    let value: bigint;
-    try {
-      value = wallet.toBaseUnits(amount, coin.decimals);
-      earn.checkEarnAmount(action, coin, value, available);
-    } catch (e) {
-      return setError(problemText(e, action === "deposit" ? "deposit" : "withdrawal"));
-    }
     setBusy(true);
     try {
-      const res = await fetch(`${WALLET_API_URL}/api/earn`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner: address, symbol: coin.symbol, amount: value.toString(), action }) });
-      const body = (await res.json().catch(() => null)) as { bytes?: string; error?: string } | null;
-      if (!res.ok || !body?.bytes) throw new wallet.WalletInputError(body?.error ?? "Earn isn't answering. Try again in a minute.");
-      const bytes = fromBase64(body.bytes);
-      // Run what the server built on the network from here, and make sure it does what this screen says and nothing else.
-      const sim = await walletClient!.core.simulateTransaction({ transaction: bytes, include: { effects: true, balanceChanges: true } });
-      const ran = sim.Transaction ?? sim.FailedTransaction;
-      if (sim.$kind !== "Transaction" || !ran?.effects?.status.success) throw new Error(ran?.effects?.status.error?.message ?? "The network rejected this.");
-      const outcome = earn.checkEarnOutcome(address!, action, coin, value, ran.balanceChanges ?? []);
-      setStep({ name: "review", prepared: { action, coin, amount: value, bytes, ...outcome } });
+      const value = wallet.toBaseUnits(amount, coin.decimals);
+      earn.checkEarnAmount(action, coin, value, available);
+      const prepared = await prepareEarn(address, action, coin, value);
+      if (asked.current === mine) setStep({ name: "review", prepared });
     } catch (e) {
-      setError(problemText(e, action === "deposit" ? "deposit" : "withdrawal"));
+      if (asked.current !== mine) return;
+      touch.wrong();
+      setError(earnProblem(e, action));
     } finally {
-      setBusy(false);
+      if (asked.current === mine) setBusy(false);
     }
   }
 
-  async function confirm(p: Prepared) {
+  async function confirm(p: PreparedEarn) {
     if (!passkeyWallet) return;
+    const look = () => Promise.all(["earn", "wallet-balances", "wallet-activity"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
     setError(null);
     setBusy(true);
     try {
-      const { digest } = await signAndRun(passkeyWallet, p.bytes, "confirm", p.action === "deposit" ? "The deposit failed on the network. Nothing moved." : "The withdrawal failed on the network. Nothing moved.");
-      await Promise.all([qc.invalidateQueries({ queryKey: ["earn"] }), qc.invalidateQueries({ queryKey: ["wallet-balances"] }), qc.invalidateQueries({ queryKey: ["wallet-activity"] })]);
+      const { digest } = await runEarn(passkeyWallet, p);
+      await look();
       setStep({ name: "done", prepared: p, digest });
     } catch (e) {
-      setError(problemText(e, p.action === "deposit" ? "deposit" : "withdrawal"));
+      touch.wrong();
+      setError(earnProblem(e, p.action));
+      if (e instanceof NotSignedError) return;
+      void look();
+      // It ran and failed, or was turned down: what was built is spent, so it is prepared again from the form.
+      if (!wallet.mayArrive(p.bytes)) setStep({ name: "form", action: p.action, coin: p.coin });
     } finally {
       setBusy(false);
     }
@@ -143,238 +227,322 @@ export default function Earn() {
 
   if (step.name === "done") {
     const p = step.prepared;
-    return shell(
-      <Panel t={t}>
-        <DoneMark />
-        <Text style={{ fontFamily: "Expose-Black", fontSize: 24, color: t.ink }}>{p.action === "deposit" ? `Deposited ${text(p.coin, p.moved)}` : `Withdrew ${text(p.coin, p.moved)}`}</Text>
-        <Text style={{ fontSize: 14, color: t.soft }}>{p.action === "deposit" ? "It is earning on NAVI now." : "It is back in this wallet."}</Text>
-        <Primary t={t} label="Done" onPress={() => (setAmount(""), setStep({ name: "list" }))} />
-        <Text onPress={() => void Linking.openURL(wallet.explorerTxUrl(walletConfig!.network, step.digest))} style={{ textAlign: "center", fontFamily: "Expose-Bold", fontSize: 14, color: t.accent }}>
-          View receipt
-        </Text>
-      </Panel>,
+    const deposit = p.action === "deposit";
+    const what = `${deposit ? "Deposited" : "Withdrew"} ${text(p.coin, p.moved)}`;
+    return (
+      <Finished
+        tone="earn"
+        word={deposit ? "Deposited" : "Withdrew"}
+        amount={bigOf(p.coin, p.moved)}
+        title={what}
+        detail={deposit ? "It is earning on NAVI now." : "It is back in this wallet."}
+        justNow={`${what} just now`}
+        receiptUrl={wallet.explorerTxUrl(walletConfig!.network, step.digest)}
+        again="Back to Earn"
+        onAgain={() => {
+          setAmount("");
+          setStep({ name: "list" });
+        }}
+      />
     );
   }
 
   if (step.name === "review") {
     const p = step.prepared;
-    const r = rate(p.coin.symbol);
-    return shell(
-      <Panel t={t} gap={6}>
-        <Text style={{ fontFamily: "Expose-Black", fontSize: 20, color: t.ink, marginBottom: 6 }}>{p.action === "deposit" ? "Check and deposit" : "Check and withdraw"}</Text>
-        <Line t={t} label={p.action === "deposit" ? "You deposit" : "You get back"}>{text(p.coin, p.moved)}</Line>
-        <Line t={t} label={p.action === "deposit" ? "Into" : "From"}>NAVI, on Sui</Line>
-        {p.action === "deposit" ? (
-          <Line t={t} label="Rate today">
-            <Text style={{ fontFamily: "Expose-Bold", fontSize: 15, color: t.ink }}>{rateText(p.coin.symbol)} a year</Text>
-            <Text style={{ fontSize: 11.5, color: t.faint, textAlign: "right" }}>it changes{r && r.rewardApy > 0 ? `; ${r.rewardApy.toFixed(2)}% of it is a reward token` : ""}</Text>
-          </Line>
+    const deposit = p.action === "deposit";
+    const r = rate(p.coin);
+    const year = yearly(p.moved, r?.apy);
+    return (
+      <Job
+        tone="earn"
+        title={deposit ? "Check and deposit" : "Check and withdraw"}
+        step="review"
+        onBack={() => {
+          setError(null);
+          setStep({ name: "form", action: p.action, coin: p.coin });
+        }}
+        held={busy}
+        seam={<Passing tone="earn" going={busy} up={!deposit} />}
+        top={
+          <View style={{ paddingBottom: 14 }}>
+            <T w="bold" size={17}>
+              {deposit ? "You deposit" : "You get back"}
+            </T>
+            <Big {...bigOf(p.coin, p.moved)} max={short ? 104 : 170} style={{ marginTop: 2 }} />
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 9, marginTop: 8 }}>
+              <CoinIcon symbol={p.coin.symbol} size={26} />
+              <T w="bold" size={17}>
+                {text(p.coin, p.moved, p.coin.decimals)}
+              </T>
+            </View>
+          </View>
+        }
+        foot={
+          <>
+            {passkeyWallet ? null : (
+              <T w="bold" size={15}>
+                Preview only: open your wallet with its passkey to do this.
+              </T>
+            )}
+            {error ? <Wrong>{error}</Wrong> : null}
+            <Main label={busy ? "Working…" : deposit ? "Confirm deposit" : "Confirm withdrawal"} busy={busy} disabled={!passkeyWallet} onPress={() => void confirm(p)} />
+          </>
+        }
+      >
+        {deposit && r ? (
+          <>
+            <T w="bold" size={17}>
+              It goes into NAVI, on Sui, to earn
+            </T>
+            <Big text={`${r.apy.toFixed(2)}%`} small=" a year" max={short ? 76 : 112} style={{ marginTop: 2 }} />
+            <T size={16} color="soft" lh={1.35} style={{ marginTop: 4 }}>
+              {`That is today's rate, and it changes.${r.rewardApy > 0 ? ` ${r.rewardApy.toFixed(2)}% of it is a reward token.` : ""}`}
+            </T>
+          </>
         ) : null}
-        <Line t={t} label="Network fee">{p.fee === 0n ? "None" : `${wallet.formatAmount(p.fee, 9, 6)} SUI`}</Line>
-        <Text style={{ fontSize: 12.5, lineHeight: 18, color: t.soft, marginTop: 10 }}>
-          {p.action === "deposit" ? "Your dollars leave this wallet and are lent out on NAVI. You can ask for them back at any time, and they come when the pool has them free." : "This was run on the network just now and it would go through."}
-        </Text>
-        {!passkeyWallet ? <Text style={{ fontFamily: "Expose-Bold", fontSize: 13.5, color: t.soft, marginTop: 10 }}>Preview only: open your wallet with its passkey to do this.</Text> : null}
-        {error ? <Text style={{ fontSize: 13.5, color: t.danger, marginTop: 10 }}>{error}</Text> : null}
-        <View style={{ gap: 10, marginTop: 16 }}>
-          <Primary t={t} label={busy ? "Working…" : p.action === "deposit" ? "Confirm deposit" : "Confirm withdrawal"} busy={busy} disabled={!passkeyWallet} onPress={() => void confirm(p)} />
-          <Secondary t={t} label="Back" disabled={busy} onPress={() => (setError(null), setStep({ name: "form", action: p.action, symbol: p.coin.symbol }))} />
+        <View style={{ marginVertical: 8 }}>
+          {deposit ? null : <Fact label="From">NAVI, on Sui</Fact>}
+          {deposit && year ? <Fact label="In a year at that rate">{year.startsWith("$") ? `About ${year}` : year}</Fact> : null}
+          <Fact label="Network fee" last>
+            {p.fee === 0n ? "None" : `${wallet.formatAmount(p.fee, 9, 6)} SUI`}
+          </Fact>
         </View>
-      </Panel>,
+        <T size={15} color="soft" lh={1.4}>
+          {deposit ? "Your dollars leave this wallet and are lent out. You can ask for them back at any time, and they come when the pool has them free." : "This was run on the network just now and it would go through."}
+        </T>
+      </Job>
     );
   }
 
   if (step.name === "form") {
-    const coin = coins.find((c) => c.symbol === step.symbol)!;
-    const available = step.action === "deposit" ? held(coin.symbol) : supplied(coin.symbol);
-    return shell(
-      <Panel t={t}>
-        <Text style={{ fontFamily: "Expose-Black", fontSize: 20, color: t.ink }}>{step.action === "deposit" ? `Deposit ${coin.name}` : `Withdraw ${coin.name}`}</Text>
-        <Text style={{ fontSize: 14, color: t.soft, marginTop: -8 }}>{step.action === "deposit" ? `Earning ${rateText(coin.symbol)} a year today` : "Back to this wallet"}</Text>
-        <TextInput value={amount} onChangeText={(v) => (setAmount(v), setError(null))} placeholder="0.00" placeholderTextColor={t.faint} keyboardType="decimal-pad" style={{ fontFamily: "Expose-Black", fontSize: 40, color: t.ink, paddingVertical: 4 }} />
-        <Text style={{ fontSize: 13, color: t.soft }}>
-          {step.action === "deposit" ? "In your wallet" : "Deposited"}: {text(coin, available)}.{" "}
-          <Text onPress={() => (setAmount(wallet.formatUnits(available, coin.decimals)), setError(null))} style={{ fontFamily: "Expose-Bold", color: t.accent }}>
-            Use all
-          </Text>
-        </Text>
-        {error ? <Text style={{ fontSize: 13.5, color: t.danger }}>{error}</Text> : null}
-        <Primary t={t} label={busy ? "Checking…" : "Review"} busy={busy} disabled={!amount.trim()} onPress={() => void review(step.action, coin, available)} />
-        <Secondary t={t} label="Back" disabled={busy} onPress={() => (setError(null), setStep({ name: "list" }))} />
-        <Text style={{ fontSize: 12, color: t.faint }}>Needs a little SUI in the wallet for the network fee.</Text>
-      </Panel>,
+    const { action, coin } = step;
+    return (
+      <Form
+        action={action}
+        coin={coin}
+        available={action === "deposit" ? held(coin) : supplied(coin)}
+        rate={rate(coin)}
+        amount={amount}
+        onAmount={(v) => {
+          setAmount(v);
+          setError(null);
+        }}
+        error={error}
+        busy={busy}
+        onBack={() => {
+          asked.current++;
+          setBusy(false);
+          setError(null);
+          setStep({ name: "list" });
+        }}
+        onReview={(available) => void review(action, coin, available)}
+      />
     );
   }
 
+  return <List coins={coins} held={held} supplied={supplied} rate={rate} seen={seen} failed={failed} refresh={refresh} onOpen={open} />;
+}
+
+/** How much, and what comes of it. */
+function Form({ action, coin, available, rate, amount, onAmount, error, busy, onBack, onReview }: { action: earn.EarnAction; coin: wallet.WalletCoin; available: bigint; rate: earn.EarnRate | undefined; amount: string; onAmount: (v: string) => void; error: string | null; busy: boolean; onBack: () => void; onReview: (available: bigint) => void }) {
+  const { faint } = useGround();
+  const deposit = action === "deposit";
+  const tiny = useTiny();
+  // Everything here but the two figures; under them, two lines of words. A very short phone has the rate under the title instead.
+  const [typedSize, comesSize] = useFigures(tiny ? 131 : 178, [50]);
+  const what = deposit ? (rate ? `Earning ${rate.apy.toFixed(2)}% a year today` : "Lent out on NAVI") : "Back to this wallet";
+
+  let typed: bigint | null = null;
+  try {
+    typed = amount.trim() ? wallet.toBaseUnits(amount, coin.decimals) : null;
+  } catch {
+    typed = null;
+  }
+  /** the same rule that is asked before anything is built: too little, or more than there is */
+  let refused: string | null = null;
+  if (typed) {
+    try {
+      earn.checkEarnAmount(action, coin, typed, available);
+    } catch (e) {
+      refused = earnProblem(e, action);
+    }
+  }
+  const ready = Boolean(typed) && !refused;
+  // Putting in: what that would earn. Taking out: what stays there.
+  const year = deposit && typed ? yearly(typed, rate?.apy) : null;
+  const crumbs = Boolean(year && !year.startsWith("$"));
+  const comes = deposit ? split(crumbs ? "$0.01" : (year ?? "$0")) : bigOf(coin, ready ? available - typed! : available);
+
+  return (
+    <Job
+      tone="earn"
+      title={`${deposit ? "Deposit" : "Withdraw"} ${coin.name}`}
+      note={tiny ? what : undefined}
+      step={`form-${action}-${coin.symbol}`}
+      onBack={onBack}
+      top={
+        <>
+          {tiny ? null : (
+            <View style={{ height: 26, marginBottom: 4, flexDirection: "row", alignItems: "center", gap: 9 }}>
+              <CoinIcon symbol={coin.symbol} size={26} />
+              <T w="bold" size={17} numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ flexShrink: 1 }}>
+                {what}
+              </T>
+            </View>
+          )}
+          <View style={{ height: typedSize + 9, justifyContent: "flex-end" }}>
+            <Amount label={`${coin.symbol} amount`} value={amount} prefix="$" max={typedSize} />
+          </View>
+          <View style={{ minHeight: 44, marginTop: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+            <T w="bold" size={15} color={refused ? "danger" : "ink"} accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>
+              {refused ?? `${deposit ? "In your wallet" : "Deposited"}: ${text(coin, available)}`}
+            </T>
+            <Pill label="Use all" on={available > 0n && typed === available} disabled={available <= 0n || busy} onPress={() => onAmount(wallet.formatUnits(available, coin.decimals))} />
+          </View>
+        </>
+      }
+      foot={
+        <>
+          {error && !tiny ? <Wrong>{error}</Wrong> : null}
+          <Pad value={amount} onValue={onAmount} decimals={coin.decimals} disabled={busy} />
+          <Main label={busy ? "Checking…" : ready ? `Review ${text(coin, typed!)}` : "Review"} busy={busy} disabled={!ready} onPress={() => onReview(available)} />
+        </>
+      }
+    >
+      {error && tiny ? (
+        // On a very short phone it would cover this figure over the pad, so it stands here instead.
+        <Wrong>{error}</Wrong>
+      ) : (
+        <>
+          <T w="bold" size={17} lh={1.3}>
+            {deposit ? (crumbs ? "In a year that would earn less than" : "In a year that would earn about") : "Stays on NAVI, earning"}
+          </T>
+          <View style={{ minHeight: comesSize, justifyContent: "flex-end", marginTop: 2 }}>
+            <Big {...comes} color={(deposit ? year : ready) ? undefined : faint} max={comesSize} />
+          </View>
+        </>
+      )}
+      <T size={15} color="soft" lh={1.35} style={{ marginTop: 8 }}>
+        {deposit ? "At today's rate, and the rate moves." : "It comes back when the pool has it free."} The network fee is paid in SUI, so the wallet needs a little.
+      </T>
+    </Job>
+  );
+}
+
+/** What is earning now, or what could be, and each dollar that can. */
+function List({ coins, held, supplied, rate, seen, failed, refresh, onOpen }: { coins: wallet.WalletCoin[]; held: (c: wallet.WalletCoin) => bigint; supplied: (c: wallet.WalletCoin) => bigint; rate: (c: wallet.WalletCoin) => earn.EarnRate | undefined; seen: RefObject<string | undefined>; failed: boolean; refresh: () => Promise<unknown>; onOpen: (action: earn.EarnAction, coin: wallet.WalletCoin) => void }) {
+  const router = useRouter();
+  const g = useGround();
+  const hidden = useHidden();
+  const inside = useRoom(36);
+  const [pulled, setPulled] = useState(false);
+
+  const show = (c: wallet.WalletCoin, v: bigint) => (hidden ? `•••• ${c.symbol}` : text(c, v));
+  const total = coins.reduce((sum, c) => sum + supplied(c), 0n);
+  const totalText = wallet.formatAmount(total, 6);
+  const lent = coins.filter((c) => supplied(c) > 0n).length;
   // What the page is for, in dollars: what is earning now, and what the wallet's idle dollars could earn.
   const best = coins.reduce<{ coin: wallet.WalletCoin; apy: number } | null>((top, c) => {
-    const apy = rate(c.symbol)?.apy ?? 0;
-    return held(c.symbol) > 0n && apy > (top?.apy ?? 0) ? { coin: c, apy } : top;
+    const apy = rate(c)?.apy ?? 0;
+    return held(c) > 0n && apy > (top?.apy ?? 0) ? { coin: c, apy } : top;
   }, null);
-  const earningYear = coins.reduce((sum, c) => sum + (Number(supplied(c.symbol)) / 1e6) * ((rate(c.symbol)?.apy ?? 0) / 100), 0);
-  const earningText = earningYear < 0.01 ? "less than $0.01" : `$${earningYear.toFixed(2)}`;
-  const open = (action: earn.EarnAction, symbol: string) => (setAmount(""), setError(null), setStep({ name: "form", action, symbol }));
-  const heroLine = { fontFamily: "Expose-Bold", fontSize: 15, lineHeight: 21, color: "#fff", marginTop: 10 } as const;
+  const could = best && !hidden ? yearly(held(best.coin), best.apy) : null;
+  const earningYear = coins.reduce((sum, c) => sum + (Number(supplied(c)) / 1e6) * ((rate(c)?.apy ?? 0) / 100), 0);
+  const earning = earningYear < 0.01 ? "less than $0.01" : `$${earningYear.toFixed(2)}`;
 
-  return shell(
-    <>
-      <LinearGradient colors={t.hero} start={{ x: 0.85, y: 0 }} end={{ x: 0.2, y: 1 }} style={{ borderRadius: 30, padding: 20 }}>
-        <Text style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: 2.2, color: "rgba(255,255,255,.82)" }}>{total > 0n ? "EARNING RIGHT NOW" : "EARN"}</Text>
-        {total > 0n ? (
+  useEffect(() => {
+    seen.current = totalText;
+  }, [seen, totalText]);
+
+  return (
+    <Job
+      tone="earn"
+      title="Earn"
+      step="list"
+      refreshing={pulled}
+      onRefresh={() => {
+        setPulled(true);
+        void refresh().finally(() => setPulled(false));
+      }}
+      top={
+        total > 0n ? (
           <>
-            <View style={{ flexDirection: "row", alignItems: "flex-start", marginTop: 6 }}>
-              <Text style={{ fontFamily: "Expose-Black", fontSize: 26, color: "#fff", marginTop: 8 }}>$</Text>
-              <Text style={{ fontFamily: "Expose-Black", fontSize: 60, lineHeight: 64, color: "#fff", letterSpacing: -2 }}>{wallet.formatAmount(total, 6)}</Text>
-            </View>
-            <Text style={heroLine}>is lent out on NAVI, earning about {earningText} a year at today&apos;s rate.</Text>
+            <T w="bold" size={17}>
+              Earning right now
+            </T>
+            <BigBalance text={totalText} from={seen.current ?? totalText} hidden={hidden} max={210} />
+            <T w="bold" size={18} lh={1.35} style={{ marginTop: 8 }}>
+              {hidden ? "is lent out on NAVI, at a rate that moves." : `is lent out on NAVI, earning about ${earning} a year at today's rate.`}
+            </T>
           </>
         ) : (
           <>
-            <Text style={{ fontFamily: "Expose-Black", fontSize: 30, lineHeight: 33, color: "#fff", letterSpacing: -0.8, marginTop: 10 }}>Let your dollars earn while they sit.</Text>
-            <Text style={heroLine}>
-              {best && yearly(held(best.coin.symbol), best.apy)
-                ? `Your ${text(best.coin, held(best.coin.symbol))} would earn about ${yearly(held(best.coin.symbol), best.apy)} a year at today's rate.`
-                : "Lend them out on NAVI for a rate that moves, and take them back when you like."}
-            </Text>
+            <Words tall={62}>Let your dollars earn while they sit.</Words>
+            <T w="bold" size={18} lh={1.35} style={{ marginTop: 10 }}>
+              {best && could ? `Your ${text(best.coin, held(best.coin))} would earn about ${could} a year at today's rate.` : "Lend them out on NAVI for a rate that moves, and take them back when you like."}
+            </T>
           </>
-        )}
-      </LinearGradient>
-
-      {info.isError ? (
-        <Panel t={t}>
-          <Text onPress={() => info.refetch()} style={{ fontSize: 14, color: t.soft }}>
-            Earn can&apos;t be read right now. Your money isn&apos;t affected. Tap to try again.
-          </Text>
-        </Panel>
-      ) : null}
-
-      {coins.map((coin) => {
-        const r = rate(coin.symbol);
-        const inWallet = held(coin.symbol);
-        const dep = supplied(coin.symbol);
-        const could = yearly(inWallet, r?.apy);
-        const does = yearly(dep, r?.apy);
-        const canAdd = Boolean(info.data) && inWallet > 0n;
-        return (
-          <View key={coin.symbol} style={{ ...cardStyle(t), padding: 16, gap: 12 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-              <View style={{ width: 44, height: 44 }}>
-                <View style={{ width: 44, height: 44, borderRadius: 22, overflow: "hidden", backgroundColor: "#fff" }}>
-                  <Image source={ICON[coin.symbol]} style={{ width: 44, height: 44 }} />
+        )
+      }
+    >
+      <View style={{ gap: 12 }}>
+        {failed ? (
+          <View style={{ alignItems: "flex-start", gap: 12, marginBottom: 8 }}>
+            <Wrong>Earn can&apos;t be read right now. Your money isn&apos;t affected.</Wrong>
+            <Pill label="Try again" on onPress={() => void refresh()} />
+          </View>
+        ) : null}
+        {coins.map((coin) => {
+          const r = rate(coin);
+          const mine = held(coin);
+          const dep = supplied(coin);
+          // Each of these is said once: the top has it already when it is about one coin.
+          const does = lent > 1 && !hidden ? yearly(dep, r?.apy) : null;
+          const would = hidden || (total === 0n && best?.coin.symbol === coin.symbol) ? null : yearly(mine, r?.apy);
+          return (
+            <View key={coin.symbol} style={{ borderRadius: 28, backgroundColor: g.field, padding: 18 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 11 }}>
+                <CoinIcon symbol={coin.symbol} size={36} ring={g.field} />
+                <T w="black" size={20} track={-0.025} accessibilityRole="header" style={{ flex: 1 }}>
+                  {coin.name}
+                </T>
+              </View>
+              {r ? <Big text={`${r.apy.toFixed(2)}%`} small=" a year" max={92} room={inside} style={{ marginTop: 6 }} /> : null}
+              <T size={15.5} color="soft" lh={1.35} style={{ marginTop: 4 }}>
+                {!r ? "NAVI isn't giving its rate right now." : r.rewardApy > 0 ? `${r.baseApy.toFixed(2)}% in dollars + ${r.rewardApy.toFixed(2)}% in a reward token` : "Paid in dollars"}
+              </T>
+              {dep > 0n || mine > 0n ? (
+                <View style={{ marginTop: 6 }}>
+                  {dep > 0n ? (
+                    <Fact label="Deposited" note={does ? `earning about ${does} a year` : undefined}>
+                      {show(coin, dep)}
+                    </Fact>
+                  ) : null}
+                  <Fact label="In your wallet" note={would ? `would earn about ${would} a year` : undefined} last>
+                    {mine > 0n ? show(coin, mine) : `No more ${coin.symbol}`}
+                  </Fact>
                 </View>
-                {coin.symbol === "USDSUI" ? (
-                  <View style={{ position: "absolute", right: -3, bottom: -3, width: 21, height: 21, borderRadius: 11, backgroundColor: "#fff", borderWidth: 2, borderColor: t.card, alignItems: "center", justifyContent: "center" }}>
-                    <Image source={ICON.SUI} style={{ width: 10, height: 10, resizeMode: "contain" }} />
-                  </View>
-                ) : null}
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontFamily: "Expose-Bold", fontSize: 16, color: t.ink }}>{coin.name}</Text>
-                <Text style={{ fontSize: 12, color: t.faint }}>{r && r.rewardApy > 0 ? `${r.baseApy.toFixed(2)}% in dollars + ${r.rewardApy.toFixed(2)}% in a reward token` : "Paid in dollars"}</Text>
-              </View>
-              <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4, backgroundColor: "rgba(22,199,132,0.14)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 }}>
-                {info.isLoading ? <Bone t={t} width={52} height={17} /> : <Text style={{ fontFamily: "Expose-Black", fontSize: 17, color: "#0f9f69" }}>{rateText(coin.symbol)}</Text>}
-                <Text style={{ fontFamily: "Expose-Bold", fontSize: 11, color: "#0f9f69" }}>a year</Text>
-              </View>
-            </View>
-
-            {dep > 0n ? (
-              <View style={{ backgroundColor: t.muted, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, gap: 3 }}>
-                <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
-                  <Text style={{ fontSize: 13, color: t.soft }}>You have deposited</Text>
-                  <Text style={{ fontFamily: "Expose-Black", fontSize: 17, color: t.ink }}>{text(coin, dep)}</Text>
-                </View>
-                {does ? <Text style={{ fontFamily: "Expose-Bold", fontSize: 12, color: "#0f9f69", textAlign: "right" }}>earning about {does} a year</Text> : null}
-              </View>
-            ) : null}
-
-            <Text style={{ fontSize: 13.5, lineHeight: 19, color: t.soft }}>
-              {inWallet > 0n ? (
-                <>
-                  You have <Text style={{ fontFamily: "Expose-Bold", color: t.ink }}>{text(coin, inWallet)}</Text> in your wallet{dep > 0n ? " as well" : ""}.{could ? ` Deposited, it would earn about ${could} a year.` : ""}
-                </>
-              ) : dep > 0n ? (
-                `No more ${coin.symbol} in your wallet to add.`
               ) : (
-                `You have no ${coin.symbol} in your wallet yet.`
+                <T size={15.5} lh={1.35} style={{ marginTop: 12 }}>
+                  You have no {coin.symbol} in your wallet yet.
+                </T>
               )}
-            </Text>
-
-            <View style={{ flexDirection: "row", gap: 10 }}>
-              <Pressable disabled={!canAdd} onPress={() => open("deposit", coin.symbol)} style={{ flex: 1, height: 48, borderRadius: 24, backgroundColor: t.accent, alignItems: "center", justifyContent: "center", opacity: canAdd ? 1 : 0.5 }}>
-                <Text style={{ fontFamily: "Expose-Black", fontSize: 15, color: "#fff" }}>{dep > 0n ? "Add more" : `Deposit ${coin.symbol}`}</Text>
-              </Pressable>
-              {dep > 0n ? (
-                <Pressable disabled={!info.data} onPress={() => open("withdraw", coin.symbol)} style={{ flex: 1, height: 48, borderRadius: 24, borderWidth: 1, borderColor: t.cardBorder, alignItems: "center", justifyContent: "center", opacity: info.data ? 1 : 0.5 }}>
-                  <Text style={{ fontFamily: "Expose-Bold", fontSize: 15, color: t.ink }}>Withdraw</Text>
-                </Pressable>
-              ) : null}
+              <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
+                {mine > 0n ? <Main label={dep > 0n ? "Add more" : `Deposit ${coin.symbol}`} onPress={() => onOpen("deposit", coin)} style={{ flex: 1 }} /> : null}
+                {dep > 0n ? <Quiet label="Withdraw" onPress={() => onOpen("withdraw", coin)} style={{ flex: 1 }} /> : null}
+                {mine <= 0n && dep <= 0n ? <Quiet label={`Receive ${coin.symbol}`} icon="down" onPress={() => router.push("/receive" as never)} style={{ flex: 1 }} /> : null}
+              </View>
             </View>
-          </View>
-        );
-      })}
-
-      {total > 0n ? null : <HowItWorks t={t} />}
-      <Risks t={t} />
-      {total > 0n ? <HowItWorks t={t} /> : null}
-    </>,
-    true,
-  );
-}
-
-/** What `amount` (6-decimal dollars) earns in a year at `apy` percent, as "$12.40" or "less than $0.01". */
-function yearly(amount: bigint, apy: number | undefined): string | null {
-  if (!apy || amount <= 0n) return null;
-  const dollars = (Number(amount) / 1e6) * (apy / 100);
-  return dollars < 0.01 ? "less than $0.01" : `$${dollars.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
-}
-
-/** What anyone putting money here should know: one line always in view, the rest a tap away. */
-function Risks({ t }: { t: WalletTheme }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <View style={{ ...cardStyle(t), padding: 18, gap: 12 }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((o) => !o)} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: t.muted, alignItems: "center", justifyContent: "center" }}>
-          <Ionicons name="information-circle-outline" size={20} color={t.ink} />
-        </View>
-        <Text style={{ flex: 1, fontSize: 13.5, lineHeight: 19, color: t.soft }}>
-          <Text style={{ fontFamily: "Expose-Bold", color: t.ink }}>This isn&apos;t a bank account.</Text> The rate moves, withdrawals can wait, and nothing is insured.
-        </Text>
-        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={17} color={t.faint} />
-      </Pressable>
-      {open
-        ? RISKS.map(([lead, rest]) => (
-            <Text key={lead} style={{ fontSize: 13.5, lineHeight: 19, color: t.soft }}>
-              <Text style={{ fontFamily: "Expose-Bold", color: t.ink }}>{lead}</Text> {rest}
-            </Text>
-          ))
-        : null}
-    </View>
-  );
-}
-
-/** The three things that happen, in order. */
-function HowItWorks({ t }: { t: WalletTheme }) {
-  const steps = [
-    ["You deposit dollars", "They leave your wallet and are lent out on NAVI."],
-    ["Borrowers pay you", "What they pay is the rate. It is added to your deposit as it goes."],
-    ["Take it back when you like", "Your deposit and what it earned return to this wallet."],
-  ] as const;
-  return (
-    <View style={{ ...cardStyle(t), padding: 18, gap: 12 }}>
-      <Text style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: 1.8, color: t.faint }}>HOW IT WORKS</Text>
-      {steps.map(([title, body], n) => (
-        <View key={title} style={{ flexDirection: "row", gap: 12 }}>
-          <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: t.ink, alignItems: "center", justifyContent: "center" }}>
-            <Text style={{ fontFamily: "Expose-Black", fontSize: 13, color: t.background }}>{n + 1}</Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontFamily: "Expose-Bold", fontSize: 14.5, color: t.ink }}>{title}</Text>
-            <Text style={{ fontSize: 13.5, lineHeight: 19, color: t.soft }}>{body}</Text>
-          </View>
-        </View>
-      ))}
-    </View>
+          );
+        })}
+      </View>
+      <View style={{ marginTop: 28, gap: 30 }}>
+        {total > 0n ? null : <HowItWorks />}
+        <OnTone tone="plain">
+          <Risks />
+        </OnTone>
+        {total > 0n ? <HowItWorks /> : null}
+      </View>
+    </Job>
   );
 }

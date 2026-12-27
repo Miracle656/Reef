@@ -138,38 +138,47 @@ function RequestPanel({ address, config, modes }: { address: string; config: wal
     gcTime: 0,
     queryFn: () => held(waiting!.req.coin),
   });
+  /** what the balance says since the code went up: this payment, more money than it, or nothing yet */
+  const came = waiting && watch.data !== undefined ? payRequest.balanceSays(waiting.before, watch.data, waiting.req.amount) : null;
   useEffect(() => {
-    if (!waiting || watch.data === undefined) return;
-    if (!payRequest.balancePaid(waiting.before, watch.data, waiting.req.amount)) return;
-    // With an order, "paid" is the order being paid: the money is here, now find which payment it was.
-    if (waiting.orderId) return setSeen(waiting.orderId);
+    // Without an order, exactly this amount arriving is all there is to go by. With one, "paid" is the order being paid.
+    if (!waiting || waiting.orderId || came !== "paid") return;
     setStep({ ...waiting, name: "paid", at: Date.now() });
     void qc.invalidateQueries({ queryKey: ["wallet-balances"] });
     void qc.invalidateQueries({ queryKey: ["wallet-activity"] });
-  }, [waiting, watch.data, qc]);
+  }, [waiting, came, qc]);
 
   // The order itself: a ReeF payer's wallet marks it paid the moment it pays.
-  const [seen, setSeen] = useState<string | null>(null);
   const order = useOrder(waiting?.orderId ?? null, waiting ? 2_000 : false);
-  const landed = Boolean(waiting?.orderId && seen === waiting.orderId);
+  /** money came in, and whether it is this payment is being looked up */
+  const [checking, setChecking] = useState(false);
+  const total = watch.data?.toString();
   useEffect(() => {
-    // A payment from another wallet says nothing to ReeF: once the money is seen, ask the server to find it.
-    if (!landed || !waiting?.orderId) return;
+    // Money came in, from anybody. A payment from another wallet says nothing to ReeF, so ask the server to
+    // find it, or the history when there is no order. Again from the start each time the balance changes.
+    if (!came || !waiting) return;
     const id = waiting.orderId;
     let stopped = false;
     let tries = 0;
+    let next: ReturnType<typeof setTimeout> | undefined;
     const look = async () => {
-      if (stopped || tries++ > 40) return;
-      const now = await orderAction(id, "check").catch(() => null);
-      if (stopped) return;
-      if (now && now.status !== "open") return void qc.setQueryData(["shop", "order", id], now);
-      setTimeout(look, 3_000);
+      // Two minutes on it was somebody else's money. The code is still up, so go on looking, less often.
+      const slowly = tries++ >= 40;
+      setChecking(!slowly);
+      if (id) {
+        const now = await orderAction(id, "check").catch(() => null);
+        if (stopped) return;
+        if (now && now.status !== "open") return void qc.setQueryData(["shop", "order", id], now);
+      } else await qc.refetchQueries({ queryKey: ["wallet-activity-newest"], type: "active" });
+      if (!stopped) next = setTimeout(look, slowly ? 12_000 : 3_000);
     };
     void look();
     return () => {
       stopped = true;
+      clearTimeout(next);
+      setChecking(false);
     };
-  }, [landed, waiting?.orderId, qc]);
+  }, [came, total, waiting?.orderId, waiting?.since, qc]);
   useEffect(() => {
     if (!waiting?.orderId || order.data?.id !== waiting.orderId || order.data.status !== "paid") return;
     setPayment({ for: waiting.since, digest: order.data.payDigest!, from: order.data.payer });
@@ -184,10 +193,15 @@ function RequestPanel({ address, config, modes }: { address: string; config: wal
   const found = paid && payment?.for === paid.since ? payment : null;
   const newest = useNewestActivity(address, paid && !found ? 4_000 : 45_000);
   useEffect(() => {
-    if (!paid || found || !newest.data) return;
-    const hit = payRequest.findPayment(newest.data.items, paid.req, paid.since);
-    if (hit) setPayment({ for: paid.since, digest: hit.digest, from: hit.counterparty });
-  }, [paid, found, newest.data]);
+    const ask = paid ?? (waiting && !waiting.orderId && came ? waiting : null);
+    if (!ask || found || !newest.data) return;
+    const hit = payRequest.findPayment(newest.data.items, ask.req, ask.since);
+    if (!hit) return;
+    setPayment({ for: ask.since, digest: hit.digest, from: hit.counterparty });
+    if (paid) return;
+    setStep({ ...ask, name: "paid", at: Date.now() });
+    void qc.invalidateQueries({ queryKey: ["wallet-balances"] });
+  }, [paid, waiting, came, found, newest.data, qc]);
 
   const midnight = new Date();
   midnight.setHours(0, 0, 0, 0);
@@ -213,7 +227,6 @@ function RequestPanel({ address, config, modes }: { address: string; config: wal
       const tidy = payRequest.tidyNote(note);
       // Kept on ReeF's server so this payment is told apart from every other. If that can't be done, the link alone still works.
       const made = await createOrder({ owner: address, coin: coin!.symbol, amount: value, ...(tidy ? { note: tidy } : {}) }).catch(() => null);
-      setSeen(null);
       // A little before now: the network's clock and this device's don't agree to the second.
       setStep({ name: "waiting", req: { to: address, coin: coin!, amount: value, note: tidy }, since: Date.now() - 30_000, before, orderId: made?.id ?? null });
     } catch {
@@ -322,7 +335,7 @@ function RequestPanel({ address, config, modes }: { address: string; config: wal
             <span className="absolute h-4 w-4 animate-ping rounded-full bg-[#16c784] opacity-60 motion-reduce:hidden" />
             <span className="h-3.5 w-3.5 rounded-full bg-[#16c784]" />
           </span>
-          {landed ? "Money received. Confirming the payment…" : "Waiting for payment"}
+          {checking ? "Money came in. Checking it's this payment…" : "Waiting for payment"}
         </p>
         <p className="mt-2 text-[15px] leading-snug text-ink-soft">
           The customer scans this with their phone camera or their ReeF wallet. This screen changes when the money lands.

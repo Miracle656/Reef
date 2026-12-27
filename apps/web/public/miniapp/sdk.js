@@ -44,10 +44,11 @@
   }
   var framed = Boolean(native) || (window.parent && window.parent !== window);
 
-  function ReefError(code, message) {
+  function ReefError(code, message, digest) {
     var e = new Error(message || code);
     e.name = "ReefError";
     e.code = code;
+    if (digest) e.digest = digest;
     return e;
   }
 
@@ -110,7 +111,7 @@
     var p = pending[m.id];
     if (!p) return;
     delete pending[m.id];
-    if (m.error) p.reject(ReefError(m.error.code, m.error.message));
+    if (m.error) p.reject(ReefError(m.error.code, m.error.message, m.error.digest));
     else p.resolve(m.result);
   }
 

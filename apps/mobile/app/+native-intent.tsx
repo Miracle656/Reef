@@ -1,4 +1,5 @@
-import { claimLink, payRequest } from "@umbra/core";
+import { claimLink } from "@umbra/core";
+import { screenFor } from "@/lib/scanned";
 
 /**
  * Web addresses of ReeF's that the phone hands to this app (app.json,
@@ -7,10 +8,11 @@ import { claimLink, payRequest } from "@umbra/core";
  */
 export function redirectSystemPath({ path }: { path: string; initial: boolean }): string {
   try {
+    const screen = screenFor(path);
+    if (screen) return screen;
+    // A money link with something missing: its own screen says so.
     const url = new URL(path);
-    if (url.protocol !== "https:" && url.protocol !== "http:") return path;
-    if (url.pathname === payRequest.PAY_PATH) return `/pay?q=${encodeURIComponent(url.search.slice(1))}`;
-    if (url.pathname.startsWith(`${claimLink.CLAIM_PATH}/`)) return `${url.pathname}${url.hash}`;
+    if (/^https?:$/.test(url.protocol) && url.pathname.startsWith(`${claimLink.CLAIM_PATH}/`)) return `${url.pathname}${url.hash}`;
   } catch {
     /* not a web address */
   }

@@ -20,7 +20,8 @@ type Signs = "passkey" | "hybrid";
 /** Turn anything one of these steps can throw into a sentence. */
 function say(e: unknown): string {
   const raw = e instanceof Error ? e.message : String(e);
-  if (e instanceof passkey.PasskeyError) return e.message;
+  if (e instanceof passkey.PasskeyError || e instanceof walletLib.LostAnswerError) return e.message;
+  if (walletLib.isNoAnswer(e)) return "Couldn't reach the network. Check your connection and try again.";
   const name = (e as { name?: string } | null)?.name ?? "";
   if (["NotAllowedError", "AbortError", "SecurityError", "NotSupportedError"].includes(name)) return passkey.describePasskeyError(e, "confirm").message;
   if (/insufficient\s*gas|gas\s*balance|no valid gas|unable to (?:find|select|perform)[^.]*gas|insufficient|not enough/i.test(raw)) {
@@ -93,19 +94,14 @@ function Change({
     setBusy(true);
     setProblem(null);
     try {
-      const signature =
-        signs === "hybrid"
-          ? (await passkey.signTransactionHybrid(stored, quantumPasskeyProvider(), ready.bytes)).signature
-          : await passkey.signTransactionWithPasskey(stored, walletPasskeyProvider(), ready.bytes);
-      const res = await walletClient!.core.executeTransaction({ transaction: ready.bytes, signatures: [signature], include: { effects: true } });
-      const done = res.Transaction ?? res.FailedTransaction;
-      if (done?.digest) await walletClient!.core.waitForTransaction({ digest: done.digest }).catch(() => {});
-      if (res.$kind !== "Transaction" || done?.effects?.status.success === false) throw new Error("The network ran this and it failed. Nothing was changed.");
+      const sign = async (bytes: Uint8Array) =>
+        signs === "hybrid" ? (await passkey.signTransactionHybrid(stored, quantumPasskeyProvider(), bytes)).signature : passkey.signTransactionWithPasskey(stored, walletPasskeyProvider(), bytes);
+      await walletLib.runSigned(walletClient!, ready.bytes, sign, { failed: "The network ran this and it failed. Nothing was changed." });
       onDone();
     } catch (e) {
       setProblem(say(e));
-      // What was built may be spent now (its gas moved): build it again for the next try.
-      setAttempt((n) => n + 1);
+      // One that may still arrive is kept: the same bytes only ever run once. Anything else may be spent now (its gas moved), so it is built again.
+      if (!walletLib.mayArrive(ready.bytes)) setAttempt((n) => n + 1);
     } finally {
       setBusy(false);
     }

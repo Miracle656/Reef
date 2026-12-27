@@ -1,9 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
-import { StatusBar } from "expo-status-bar";
-import { Ionicons } from "@expo/vector-icons";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Animated, View } from "react-native";
 import { useRouter } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Path } from "react-native-svg";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Transaction } from "@mysten/sui/transactions";
 import { buildAddAliasTx, buildEnableAliasesTx, buildRemoveAliasTx, passkey, wallet } from "@umbra/core";
@@ -12,54 +10,57 @@ import { walletConfig } from "@/lib/config";
 import { passkeyMessage, quantumPasskeyProvider, walletPasskeyProvider } from "@/lib/passkey";
 import { aliasListKey, aliasListNow, checkQuantumKey, useQuantumStatus } from "@/lib/quantum";
 import { walletClient } from "@/lib/wallet-client";
-import { useWalletTheme, type WalletTheme } from "@/lib/wallet-theme";
-import { MONO } from "@/components/ui";
-import { Line, Panel, Primary, ScreenHeader } from "@/components/wallet-kit";
+import { Big, Bone, Fact, Glyph, Job, JobStuck, Main, Notice, Quiet, T, Tap, Wrong, useGround, useRoom } from "@/components/kit";
+import { Fold, Panel } from "@/components/panel";
+import { SignedOut } from "@/components/signed-out";
 
 type Signs = "passkey" | "hybrid";
 
 /** Turn anything one of these steps can throw into a sentence. */
 function say(e: unknown): string {
-  if (e instanceof passkey.PasskeyError) return e.message;
+  if (e instanceof passkey.PasskeyError || e instanceof wallet.LostAnswerError) return e.message;
+  if (wallet.isNoAnswer(e)) return "Couldn't reach the network. Check your connection and try again.";
   const raw = e instanceof Error ? e.message : String(e);
   if (/insufficient\s*gas|gas\s*balance|no valid gas|unable to (?:find|select|perform)[^.]*gas|insufficient|not enough/i.test(raw)) {
     return "This needs a little SUI in your wallet for the network fee (about 0.02 SUI is plenty).";
   }
   if (/signature|Required Signature/i.test(raw)) return "The network didn't accept that signature. Nothing was changed.";
-  if (/network request failed|fetch failed|timeout|aborted/i.test(raw)) return "Couldn't reach the network. Check your connection and try again.";
   return raw.length > 180 ? "That couldn't be done. Nothing was changed." : raw;
 }
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
-const eyebrow = (t: WalletTheme) => ({ fontFamily: MONO, fontSize: 10.5, letterSpacing: 1.8, color: t.faint }) as const;
-const heading = (t: WalletTheme) => ({ fontFamily: "Expose-Bold", fontSize: 17, color: t.ink }) as const;
-const body = (t: WalletTheme) => ({ fontSize: 14, lineHeight: 20, color: t.soft }) as const;
 
-function Problem({ t, text }: { t: WalletTheme; text: string }) {
-  return (
-    <View accessibilityRole="alert" style={{ backgroundColor: t.muted, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12 }}>
-      <Text style={{ fontSize: 14, lineHeight: 20, color: t.ink }}>{text}</Text>
-    </View>
-  );
-}
+const Say = ({ children, soft = false }: { children: string; soft?: boolean }) => (
+  <T size={16} lh={1.38} color={soft ? "soft" : "ink"} style={{ marginTop: 10 }}>
+    {children}
+  </T>
+);
 
 /**
  * One change to the wallet's list of keys: built and tried out as soon as it is
  * shown, so the tap goes straight to the passkey prompt and signs exactly what
  * was tried.
  */
-function Change({ t, owner, build, signs, cta, danger, onDone }: { t: WalletTheme; owner: passkey.PasskeyWallet; build: () => Transaction; signs: Signs; cta: string; danger?: boolean; onDone: () => void }) {
+function Change({ owner, build, signs, cta, danger = false, onDone, onBusy }: { owner: passkey.PasskeyWallet; build: () => Transaction; signs: Signs; cta: string; danger?: boolean; onDone: () => void; /** it is on its way: nobody should walk away from it */ onBusy: (busy: boolean) => void }) {
+  const ground = useGround();
   const router = useRouter();
   const [ready, setReady] = useState<{ bytes: Uint8Array; fee: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  /** it couldn't be made ready at all: there is nothing to approve until that is tried again */
+  const [stuck, setStuck] = useState(false);
   const buildRef = useRef(build);
   buildRef.current = build;
+  useEffect(() => {
+    onBusy(busy);
+    return () => onBusy(false);
+  }, [busy, onBusy]);
 
   useEffect(() => {
     let live = true;
     setReady(null);
+    setStuck(false);
     (async () => {
       try {
         const tx = buildRef.current();
@@ -72,7 +73,9 @@ function Change({ t, owner, build, signs, cta, danger, onDone }: { t: WalletThem
         const fee = BigInt(g.computationCost) + BigInt(g.storageCost) - BigInt(g.storageRebate);
         if (live) setReady({ bytes, fee: wallet.formatAmount(fee > 0n ? fee : 0n, 9, 6, 0) });
       } catch (e) {
-        if (live) setProblem(say(e));
+        if (!live) return;
+        setProblem(say(e));
+        setStuck(true);
       }
     })();
     return () => {
@@ -85,66 +88,124 @@ function Change({ t, owner, build, signs, cta, danger, onDone }: { t: WalletThem
     setBusy(true);
     setProblem(null);
     try {
-      let signature: string;
-      try {
-        signature =
-          signs === "hybrid"
-            ? (await passkey.signTransactionHybrid(owner, quantumPasskeyProvider(), ready.bytes)).signature
-            : await passkey.signTransactionWithPasskey(owner, walletPasskeyProvider(), ready.bytes);
-      } catch (e) {
-        throw e instanceof passkey.PasskeyError ? e : new Error(passkeyMessage(e, "confirm"));
-      }
-      const res = await walletClient!.core.executeTransaction({ transaction: ready.bytes, signatures: [signature], include: { effects: true } });
-      const done = res.Transaction ?? res.FailedTransaction;
-      if (done?.digest) await walletClient!.core.waitForTransaction({ digest: done.digest }).catch(() => undefined);
-      if (res.$kind !== "Transaction" || done?.effects?.status.success === false) throw new Error("The network ran this and it failed. Nothing was changed.");
+      const sign = async (bytes: Uint8Array) => {
+        try {
+          return signs === "hybrid" ? (await passkey.signTransactionHybrid(owner, quantumPasskeyProvider(), bytes)).signature : await passkey.signTransactionWithPasskey(owner, walletPasskeyProvider(), bytes);
+        } catch (e) {
+          throw e instanceof passkey.PasskeyError ? e : new Error(passkeyMessage(e, "confirm"));
+        }
+      };
+      await wallet.runSigned(walletClient!, ready.bytes, sign, { failed: "The network ran this and it failed. Nothing was changed." });
       onDone();
     } catch (e) {
       setProblem(say(e));
-      // What was built may be spent now (its gas moved): build it again for the next try.
-      setAttempt((n) => n + 1);
+      // One that may still arrive is kept: the same bytes only ever run once. Anything else may be spent now (its gas moved), so it is built again.
+      if (!wallet.mayArrive(ready.bytes)) setAttempt((n) => n + 1);
     } finally {
       setBusy(false);
     }
   };
 
   const needsSui = problem !== null && /SUI in your wallet/.test(problem);
+  const again = () => (setProblem(null), setAttempt((n) => n + 1));
   return (
-    <View style={{ gap: 10, marginTop: 4 }}>
-      {problem ? <Problem t={t} text={problem} /> : null}
-      {needsSui ? (
-        <Pressable onPress={() => router.push("/receive" as never)} hitSlop={8}>
-          <Text style={{ fontFamily: "Expose-Bold", fontSize: 14, color: t.accent }}>Add SUI</Text>
-        </Pressable>
-      ) : null}
-      <Pressable
-        onPress={go}
-        disabled={!ready || busy}
-        accessibilityRole="button"
-        style={{ height: 56, borderRadius: 28, backgroundColor: danger ? t.danger : t.accent, alignItems: "center", justifyContent: "center", opacity: !ready || busy ? 0.55 : 1 }}
-      >
-        <Text style={{ fontFamily: "Expose-Black", fontSize: 16, color: "#fff" }}>{busy ? "Waiting for your passkey…" : ready || problem ? cta : "Getting ready…"}</Text>
-      </Pressable>
-      <Text style={{ fontSize: 12, color: t.soft, textAlign: "center" }}>{ready ? `Network fee about ${ready.fee} SUI. One passkey prompt.` : problem ? "" : "Checking with the network…"}</Text>
-      {problem && !ready && !busy ? (
-        <Pressable onPress={() => (setProblem(null), setAttempt((n) => n + 1))} hitSlop={8} style={{ alignSelf: "center" }}>
-          <Text style={{ fontFamily: "Expose-Bold", fontSize: 13, color: t.ink, textDecorationLine: "underline" }}>Try again</Text>
-        </Pressable>
-      ) : null}
+    <View style={{ gap: 12, marginTop: 16 }}>
+      {problem ? <Wrong>{problem}</Wrong> : null}
+      {!stuck ? (
+        <>
+          <Main label={busy ? "Waiting for your passkey…" : ready ? cta : "Getting ready…"} busy={busy} disabled={!ready} onPress={() => void go()} style={danger && ready ? { backgroundColor: ground.danger } : undefined} />
+          <T size={14.5} lh={1.35}>
+            {ready ? `Network fee about ${ready.fee} SUI. One passkey prompt.` : "Checking with the network…"}
+          </T>
+        </>
+      ) : needsSui ? (
+        <>
+          <Main label="Add SUI" icon="down" onPress={() => router.push("/receive" as never)} />
+          <Quiet label="Try again" onPress={again} />
+        </>
+      ) : (
+        <Main label="Try again" onPress={again} />
+      )}
     </View>
   );
 }
 
-/** A panel that opens to show a rarely used change. */
-function Fold({ t, title, open, onToggle, children }: { t: WalletTheme; title: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
+const KEY = "M83 35H204a9 9 0 0 1 0 18H196V70a5 5 0 0 1-5 5H179a5 5 0 0 1-5-5V53H162V64a5 5 0 0 1-5 5H145a5 5 0 0 1-5-5V53H83A40 40 0 1 1 83 35ZM44 29a15 15 0 1 0 0 30 15 15 0 1 0 0-30Z";
+
+/** The wallet's keys: the passkey, and the second one, which is an empty place until it signs too. */
+function Keys({ both, width }: { both: boolean; width: number }) {
+  const { ink } = useGround();
+  const there = useRef(new Animated.Value(both ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.timing(there, { toValue: both ? 1 : 0, duration: 700, useNativeDriver: true }).start();
+  }, [both, there]);
+  const height = (width * 96) / 217;
   return (
-    <Panel t={t} gap={10}>
-      <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Text style={{ fontFamily: "Expose-Bold", fontSize: 15, color: t.ink }}>{title}</Text>
-        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={18} color={t.ink} />
-      </Pressable>
-      {open ? children : null}
-    </Panel>
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Svg width={width} height={height} viewBox="0 0 217 96">
+        <Path d={KEY} fill={ink} fillRule="evenodd" />
+      </Svg>
+      <View style={{ marginTop: (width * -2) / 217 }}>
+        <Animated.View style={{ opacity: there.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}>
+          <Svg width={width} height={height} viewBox="0 0 217 96">
+            <Path d={KEY} fill="none" stroke={ink} strokeWidth={3} strokeDasharray={[7, 6]} strokeLinecap="round" />
+          </Svg>
+        </Animated.View>
+        <Animated.View style={{ position: "absolute", left: 0, top: 0, opacity: there }}>
+          <Svg width={width} height={height} viewBox="0 0 217 96">
+            <Path d={KEY} fill={ink} fillRule="evenodd" />
+          </Svg>
+        </Animated.View>
+      </View>
+    </View>
+  );
+}
+
+/** One of the steps to switch it on: done, the one to do now, or still to come. */
+function Step({ n, title, state, children }: { n: number; title: string; state: "done" | "now" | "next"; children: ReactNode }) {
+  const g = useGround();
+  const now = state === "now";
+  const number = (
+    <View accessibilityLabel={state === "done" ? "Done" : undefined} style={{ width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", backgroundColor: now ? "#15151a" : g.border }}>
+      {state === "done" ? (
+        <Glyph name="check" size={24} width={3.4} />
+      ) : (
+        <T w="black" size={21} color={now ? "#f6f5f1" : "ink"}>
+          {n}
+        </T>
+      )}
+    </View>
+  );
+  return (
+    <View style={state === "next" ? { opacity: 0.6 } : undefined}>
+      <Panel tone={now ? "quantum" : undefined} title={title} before={number}>
+        {now ? children : null}
+      </Panel>
+    </View>
+  );
+}
+
+/** A box to tick, with what is being said by ticking it. */
+function Tick({ on, onChange, children }: { on: boolean; onChange: (on: boolean) => void; children: string }) {
+  const g = useGround();
+  return (
+    <Tap feel="choose" scale={0.985} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={children} onPress={() => onChange(!on)} style={{ marginTop: 16, borderRadius: 20, padding: 16, flexDirection: "row", gap: 14, backgroundColor: g.field }}>
+      <View style={{ width: 28, height: 28, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: on ? g.ink : g.border }}>{on ? <Glyph name="check" size={18} width={4} color={g.onInk} /> : null}</View>
+      <T w="bold" size={16} lh={1.35} style={{ flex: 1 }}>
+        {children}
+      </T>
+    </Tap>
+  );
+}
+
+function PreviewMark() {
+  const g = useGround();
+  return (
+    <View style={{ height: 32, borderRadius: 16, paddingHorizontal: 12, justifyContent: "center", backgroundColor: g.muted }}>
+      <T w="bold" size={13.5} maxFontSizeMultiplier={1.1}>
+        Preview
+      </T>
+    </View>
   );
 }
 
@@ -155,8 +216,7 @@ function Fold({ t, title, open, onToggle, children }: { t: WalletTheme; title: s
  * `passkey` in @umbra/core.
  */
 export default function Quantum() {
-  const insets = useSafeAreaInsets();
-  const t = useWalletTheme();
+  const room = useRoom();
   const qc = useQueryClient();
   const { address, passkeyWallet } = useAuth();
   const { status, list, key, loading, refetch } = useQuantumStatus(passkeyWallet ? address : null);
@@ -164,6 +224,7 @@ export default function Quantum() {
   const [checkProblem, setCheckProblem] = useState<string | null>(null);
   const [sure, setSure] = useState(false);
   const [more, setMore] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   const changed = useCallback(async () => {
     setSure(false);
@@ -187,149 +248,154 @@ export default function Quantum() {
     }
   };
 
-  const shell = (children: React.ReactNode) => (
-    <View style={{ flex: 1, backgroundColor: t.background, paddingTop: insets.top }}>
-      <StatusBar style={t.dark ? "light" : "dark"} />
-      <ScrollView contentContainerStyle={{ paddingTop: 10, paddingHorizontal: 16, paddingBottom: insets.bottom + 28, gap: 14 }}>
-        <ScreenHeader t={t} title="Quantum-safe signing" />
-        {children}
-      </ScrollView>
-    </View>
-  );
-
   if (!address || !passkeyWallet || !walletClient) {
-    return shell(
-      <Panel t={t}>
-        <Text style={body(t)}>Open your wallet with its passkey first.</Text>
-      </Panel>,
+    return (
+      <SignedOut tone="quantum" title="Quantum-safe" words="Quantum-safe signing" note="A preview. Your wallet works the same without it.">
+        Open your wallet to give it a second key.
+      </SignedOut>
+    );
+  }
+  if (!loading && !list) {
+    return (
+      <JobStuck tone="quantum" title="Quantum-safe" onRetry={() => void refetch()} body="Nothing was changed. Check your connection and try again.">
+        Couldn&apos;t read this wallet&apos;s keys.
+      </JobStuck>
     );
   }
 
   const steps = list && key ? passkey.quantumStepsLeft(list, key.hybridAddress) : [];
   const next = steps[0];
-  const state = status === "on" ? "On" : status === "both" ? "On, old key still works" : "Off";
+  const on = status !== "off";
+  /** which of the three steps to switch it on comes next */
+  const at = !key ? 1 : next === "enable" ? 2 : 3;
+  const stateOf = (n: number) => (n < at ? "done" : n === at ? "now" : "next");
 
-  return shell(
-    <>
-      <Panel t={t} gap={10}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: t.muted, alignItems: "center", justifyContent: "center" }}>
-            <Ionicons name="shield-checkmark-outline" size={21} color={t.ink} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={eyebrow(t)}>PREVIEW</Text>
-            <Text style={{ fontFamily: "Expose-Black", fontSize: 20, color: t.ink }}>{loading ? "Checking…" : state}</Text>
-          </View>
-        </View>
-        <Text style={body(t)}>
-          Your passkey signs with a kind of key that a large enough quantum computer could one day break. This adds a second, quantum-safe key that signs every transaction together with it. The second key is made by your passkey each time you approve, so there is nothing new to store or write down, and it is still one prompt.
-        </Text>
-        <View>
-          <Line t={t} label="Wallet">
-            <Text style={{ fontFamily: MONO, fontSize: 14, color: t.ink }}>{short(address)}</Text>
-          </Line>
-          <Line t={t} label="Network">
-            {walletConfig?.network === "testnet" ? "Sui testnet" : "Sui"}
-          </Line>
-          {key ? (
-            <Line t={t} label="Two-key signer">
-              <Text style={{ fontFamily: MONO, fontSize: 14, color: t.ink }}>{short(key.hybridAddress)}</Text>
-            </Line>
-          ) : null}
-          {list ? (
-            <Line t={t} label="Keys that can sign">
-              {String(list.aliases.length)}
-            </Line>
-          ) : null}
-        </View>
-      </Panel>
+  const ask = (
+    <View style={{ gap: 12, marginTop: 16 }}>
+      {checkProblem ? <Wrong>{checkProblem}</Wrong> : null}
+      <Main label={checking ? "Waiting for your passkey…" : "Check for a second key"} busy={checking} onPress={() => void check()} />
+    </View>
+  );
 
-      {/* ---- 1. can this passkey do it? ---- */}
-      {!key ? (
-        <Panel t={t} gap={8}>
-          <Text style={eyebrow(t)}>{status === "on" ? "THIS PHONE" : "STEP 1"}</Text>
-          <Text style={heading(t)}>Check your passkey</Text>
-          <Text style={body(t)}>
-            {status === "on"
-              ? "This wallet already signs with two keys. Check the passkey once here so this phone knows its second key."
-              : "Not every passkey can make a second key. This asks yours once. It moves nothing and changes nothing."}
-          </Text>
-          {checkProblem ? <Problem t={t} text={checkProblem} /> : null}
-          <View style={{ marginTop: 6 }}>
-            <Primary t={t} label={checking ? "Waiting for your passkey…" : "Check for a second key"} onPress={check} disabled={checking} />
-          </View>
-        </Panel>
-      ) : null}
-
-      {/* ---- 2. switch it on ---- */}
-      {key && status === "off" && list && next ? (
-        <Panel t={t} gap={8}>
-          <Text style={eyebrow(t)}>{`STEP ${3 - steps.length} OF 2`}</Text>
-          <Text style={heading(t)}>{next === "enable" ? "Let this wallet have more than one key" : "Add the two-key signer"}</Text>
-          <Text style={body(t)}>
-            {next === "enable"
-              ? "Your passkey can make a second key. First the wallet is told it may have more than one signer. Nothing else changes yet."
-              : "This lists the two-key signer on your wallet. From then on ReeF signs with both keys. Your passkey on its own keeps working too, until you choose to retire it."}
-          </Text>
-          <Change
-            key={next}
-            t={t}
-            owner={passkeyWallet}
-            signs="passkey"
-            cta={next === "enable" ? "Continue" : "Turn on"}
-            build={() => (next === "enable" ? buildEnableAliasesTx() : buildAddAliasTx(address, key.hybridAddress))}
-            onDone={changed}
-          />
-        </Panel>
-      ) : null}
-
-      {/* ---- 3. on, with the old key still listed ---- */}
-      {key && status === "both" ? (
+  return (
+    <Job
+      tone="quantum"
+      title="Quantum-safe"
+      right={<PreviewMark />}
+      held={busy}
+      top={
         <>
-          <Panel t={t} gap={8}>
-            <Text style={eyebrow(t)}>NOW</Text>
-            <Text style={heading(t)}>Both keys sign everything you do</Text>
-            <Text style={body(t)}>Sending, swapping and the rest work as before, with one prompt. Try a small payment before going further. Your address has not changed.</Text>
-          </Panel>
-          <Panel t={t} gap={8}>
-            <Text style={eyebrow(t)}>LAST STEP, OPTIONAL</Text>
-            <Text style={heading(t)}>Retire the passkey-only key</Text>
-            <Text style={body(t)}>
-              Until this is done, the old kind of signature is still accepted, so the wallet is not yet quantum-safe. After it, every transaction needs both keys. If your passkey ever stops giving the same second key (for example after moving it to a different password manager), the wallet could not be opened. You can bring the old key back at any time while both keys still work.
-            </Text>
-            <Pressable onPress={() => setSure((v) => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: sure }} style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, marginTop: 4 }}>
-              <Ionicons name={sure ? "checkbox" : "square-outline"} size={22} color={sure ? t.accent : t.soft} />
-              <Text style={{ flex: 1, fontSize: 14, lineHeight: 20, color: t.ink }}>I have made a payment with both keys and it went through.</Text>
-            </Pressable>
-            {sure ? <Change t={t} owner={passkeyWallet} signs="hybrid" danger cta="Retire the old key" build={() => buildRemoveAliasTx(address, address)} onDone={changed} /> : null}
-          </Panel>
-          <Fold t={t} title="Turn it off" open={more} onToggle={() => setMore((v) => !v)}>
-            <Text style={body(t)}>Takes the two-key signer off your wallet. Your passkey signs alone again, as before.</Text>
-            <Change t={t} owner={passkeyWallet} signs="hybrid" cta="Turn off" build={() => buildRemoveAliasTx(address, key.hybridAddress)} onDone={changed} />
-          </Fold>
+          <Keys both={on} width={Math.min(190, room * 0.5)} />
+          <View accessibilityLiveRegion="polite" style={{ marginTop: 14 }}>
+            {loading ? <Bone width="62%" height={132} radius={34} /> : <Big text={on ? "On" : "Off"} max={210} />}
+          </View>
+          <T w="bold" size={19} lh={1.22} track={-0.015} style={{ marginTop: 8 }}>
+            {loading ? "Reading this wallet's keys…" : status === "on" ? "Every transaction needs both keys." : status === "both" ? "Both keys sign. The old key still works on its own." : "Your passkey signs alone."}
+          </T>
         </>
-      ) : null}
+      }
+    >
+      <T w="bold" size={18} lh={1.3} track={-0.01}>
+        Your passkey signs with a kind of key that a large enough quantum computer could one day break.
+      </T>
+      <T size={16} lh={1.38} color="soft" style={{ marginTop: 8 }}>
+        This adds a second, quantum-safe key that signs every transaction together with it. The second key is made by your passkey each time you approve, so there is nothing new to store or write down, and it is still one prompt.
+      </T>
 
-      {/* ---- 4. fully on ---- */}
-      {status === "on" ? (
-        <>
-          <Panel t={t} gap={8}>
-            <Text style={eyebrow(t)}>NOW</Text>
-            <Text style={heading(t)}>Every transaction needs both keys</Text>
-            <Text style={body(t)}>The passkey-only signature is no longer accepted for this wallet. Your address is the same. Keep your passkey in the same password manager.</Text>
+      <View style={{ gap: 10, marginTop: 22 }}>
+        {/* ---- 1. can this passkey do it?  2, 3. switch it on ---- */}
+        {status === "off" && !loading ? (
+          <>
+            <Step n={1} title="Check your passkey" state={stateOf(1)}>
+              <Say>Not every passkey can make a second key. This asks yours once. It moves nothing and changes nothing.</Say>
+              {ask}
+            </Step>
+            <Step n={2} title="Let this wallet have more than one key" state={stateOf(2)}>
+              <Say>Your passkey can make a second key. First the wallet is told it may have more than one signer. Nothing else changes yet.</Say>
+              <Change key="enable" owner={passkeyWallet} signs="passkey" cta="Continue" build={() => buildEnableAliasesTx()} onDone={changed} onBusy={setBusy} />
+            </Step>
+            <Step n={3} title="Add the two-key signer" state={stateOf(3)}>
+              <Say>This lists the two-key signer on your wallet. From then on ReeF signs with both keys. Your passkey on its own keeps working too, until you choose to retire it.</Say>
+              {key ? <Change key="add" owner={passkeyWallet} signs="passkey" cta="Turn on" build={() => buildAddAliasTx(address, key.hybridAddress)} onDone={changed} onBusy={setBusy} /> : null}
+            </Step>
+          </>
+        ) : null}
+
+        {/* ---- on, on a phone that has never asked this passkey ---- */}
+        {!key && on ? (
+          <Panel tone="quantum" title="Check your passkey">
+            <Say>This wallet already signs with two keys. Check the passkey once here so this phone knows its second key.</Say>
+            {ask}
           </Panel>
-          {key ? (
-            <Fold t={t} title="Bring the old key back" open={more} onToggle={() => setMore((v) => !v)}>
-              <Text style={body(t)}>Lists the passkey on its own again, so either way of signing is accepted. Do this before moving your passkey to another password manager.</Text>
-              <Change t={t} owner={passkeyWallet} signs="hybrid" cta="Bring it back" build={() => buildAddAliasTx(address, address)} onDone={changed} />
+        ) : null}
+
+        {/* ---- on, with the old key still listed ---- */}
+        {key && status === "both" ? (
+          <>
+            <Panel tone="quantum" title="Both keys sign everything you do">
+              <Say>Sending, swapping and the rest work as before, with one prompt. Try a small payment before going further. Your address has not changed.</Say>
+            </Panel>
+            <Panel title="Last step, if you want it: retire the old key">
+              <Say soft>
+                Until this is done, the old kind of signature is still accepted, so the wallet is not yet quantum-safe. After it, every transaction needs both keys. If your passkey ever stops giving the same second key (for example after moving it to a different password manager), the wallet could not be opened. You can bring the old key back at any time while both keys still work.
+              </Say>
+              <Tick on={sure} onChange={setSure}>
+                I have made a payment with both keys and it went through.
+              </Tick>
+              {sure ? <Change owner={passkeyWallet} signs="hybrid" danger cta="Retire the old key" build={() => buildRemoveAliasTx(address, address)} onDone={changed} onBusy={setBusy} /> : null}
+            </Panel>
+            <Fold title="Turn it off" open={more} onToggle={() => setMore((v) => !v)}>
+              <T size={16} lh={1.38} color="soft">
+                Takes the two-key signer off your wallet. Your passkey signs alone again, as before.
+              </T>
+              <Change owner={passkeyWallet} signs="hybrid" cta="Turn off" build={() => buildRemoveAliasTx(address, key.hybridAddress)} onDone={changed} onBusy={setBusy} />
             </Fold>
-          ) : null}
-        </>
-      ) : null}
+          </>
+        ) : null}
 
-      <Text style={{ fontSize: 12, lineHeight: 17, color: t.faint, textAlign: "center", paddingHorizontal: 8 }}>
-        This is not a backup: both keys come from the one passkey. Sui&apos;s quantum-safe signatures are new and have no published audit yet.
-      </Text>
-    </>,
+        {/* ---- fully on ---- */}
+        {status === "on" ? (
+          <>
+            <Panel tone={key ? "quantum" : undefined} title="Every transaction needs both keys">
+              <Say>The passkey-only signature is no longer accepted for this wallet. Your address is the same. Keep your passkey in the same password manager.</Say>
+            </Panel>
+            {key ? (
+              <Fold title="Bring the old key back" open={more} onToggle={() => setMore((v) => !v)}>
+                <T size={16} lh={1.38} color="soft">
+                  Lists the passkey on its own again, so either way of signing is accepted. Do this before moving your passkey to another password manager.
+                </T>
+                <Change owner={passkeyWallet} signs="hybrid" cta="Bring it back" build={() => buildAddAliasTx(address, address)} onDone={changed} onBusy={setBusy} />
+              </Fold>
+            ) : null}
+          </>
+        ) : null}
+      </View>
+
+      <View style={{ marginTop: 14, paddingHorizontal: 4 }}>
+        <Fact label="Wallet">
+          <T w="mono" size={15}>
+            {short(address)}
+          </T>
+        </Fact>
+        <Fact label="Network" last={!key && !list}>
+          {walletConfig?.network === "testnet" ? "Sui testnet" : "Sui"}
+        </Fact>
+        {key ? (
+          <Fact label="Two-key signer" last={!list}>
+            <T w="mono" size={15}>
+              {short(key.hybridAddress)}
+            </T>
+          </Fact>
+        ) : null}
+        {list ? (
+          <Fact label="Keys that can sign" last>
+            {list.aliases.length}
+          </Fact>
+        ) : null}
+      </View>
+      <View style={{ marginTop: 12 }}>
+        <Notice>This is not a backup: both keys come from the one passkey. Sui&apos;s quantum-safe signatures are new and have no published audit yet.</Notice>
+      </View>
+    </Job>
   );
 }

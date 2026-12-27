@@ -202,7 +202,7 @@ We would rather say this plainly than have someone find out.
 | Swap | Live on mainnet. Simulated there against wallets of every shape (SUI in coins, in the address balance, in both). |
 | Feed on the web | Live on testnet as a preview. The sponsor is on, and a profile has been made with a real passkey. |
 | Mini apps | Connect and sign a message work on production. A transaction has been taken as far as the trial run, not approved and sent. |
-| Phone app | Android build 0.4.0 has the wallet, the feed, the apps browser and reviews. In no store yet, and tested on few devices. Adding money and making money links are on the web only. |
+| Phone app | Android build 0.4.0 has the wallet, the feed, the apps browser and reviews. In no store yet, and tested on few devices. The next build has every screen drawn again, with Add money and money links in it: that is in the code and has been tried on an emulator, and isn't out yet. |
 | Quantum-safe key | A preview, on the web and the phone. Not yet proven with a real phone's passkey. |
 | Recovery | None yet. A deleted passkey is lost money. A synced passkey (Google Password Manager, iCloud Keychain) survives a lost phone, and a backup passkey is planned. |
 | Walrus renewal | The renewal job exists but isn't running in production, so pictures expire after about 53 days. |
@@ -266,7 +266,7 @@ software passkey answers the browser, and everything else is the app's real code
 
 ## Docs
 
-- [`CLAUDE.md`](CLAUDE.md): the object model, every decision (D-1 to D-29) with its reasons, and the open work.
+- [`CLAUDE.md`](CLAUDE.md): the object model, every decision (D-1 to D-31) with its reasons, and the open work.
 - [`docs/miniapps.md`](docs/miniapps.md): the mini app protocol, for builders.
 - [`docs/claim-links.md`](docs/claim-links.md): how a money link is made, and how to open one without ReeF.
 - [`docs/sponsorship.md`](docs/sponsorship.md): how the feed's gas is paid.

@@ -120,7 +120,7 @@ export function MiniAppHost({
     [app.origin],
   );
   const reply = useCallback((id: number, result: unknown) => post({ id, result: result ?? null }), [post]);
-  const refuse = useCallback((id: number, code: string, message: string) => post({ id, error: { code, message } }), [post]);
+  const refuse = useCallback((id: number, code: string, message: string, digest?: string) => post({ id, error: { code, message, digest } }), [post]);
 
   // Tell the app when what it was told changes.
   const told = useRef<{ user: string | null; dark: boolean } | null>(null);
@@ -178,6 +178,7 @@ export function MiniAppHost({
             return refuse(id, "invalid_request", "message must be base64.");
           }
           if (!bytes.length || bytes.length > 16 * 1024) return refuse(id, "invalid_request", "The message is empty or too long.");
+          if (apps.isReefMessage(bytes)) return refuse(id, "invalid_request", apps.NOT_FOR_APPS);
           let text: string | null = null;
           try {
             const decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -230,6 +231,10 @@ export function MiniAppHost({
 
   /** Why a transaction that couldn't be prepared failed, kept until its sheet is closed. */
   const failures = useRef(new Map<number, { code: string; message: string }>());
+  /** what was signed for a request, for when its answer got lost and a second tap finds that it went through */
+  const signed = useRef(new Map<number, string>());
+  /** the request that was sent and not heard of again, and what it is known by on the network */
+  const [lost, setLost] = useState<{ id: number; digest: string } | null>(null);
 
   /** Close the sheet without approving: the app is told no. */
   const dismiss = useCallback(() => {
@@ -237,11 +242,13 @@ export function MiniAppHost({
     const failure = failures.current.get(pending.id);
     failures.current.delete(pending.id);
     if (failure) refuse(pending.id, failure.code, failure.message);
+    // Not a no: an app that takes it for one would ask for the same thing again.
+    else if (lost?.id === pending.id) refuse(pending.id, "unknown_outcome", "This may have gone through: the network's answer got lost. Look its digest up before you ask again.", lost.digest);
     else if (pending.kind === "link") reply(pending.id, null);
     else refuse(pending.id, "rejected", "The user said no.");
     setPending(null);
     setError(null);
-  }, [pending, busy, refuse, reply]);
+  }, [pending, busy, lost, refuse, reply]);
 
   /** The tap that approves. Passkey prompts must come straight from it. */
   async function approve() {
@@ -270,26 +277,25 @@ export function MiniAppHost({
       }
       if (!req.prepared) return;
       const { bytes, network } = req.prepared;
-      const signature = await passkey.signTransactionWithPasskey(account, walletPasskeyProvider(), bytes);
+      let signature = signed.current.get(req.id) ?? "";
+      const sign = async () => {
+        signature = await passkey.signTransactionWithPasskey(account, walletPasskeyProvider(), bytes);
+        signed.current.set(req.id, signature);
+        return signature;
+      };
       if (!req.execute) {
-        reply(req.id, { bytes: toBase64(bytes), signature });
+        reply(req.id, { bytes: toBase64(bytes), signature: await sign() });
         return setPending(null);
       }
-      const client = clientFor(network);
-      const res = await client.core.executeTransaction({ transaction: bytes, signatures: [signature], include: { effects: true } });
-      const done = res.Transaction ?? res.FailedTransaction;
-      if (done?.digest) await client.core.waitForTransaction({ digest: done.digest }).catch(() => {});
-      void qc.invalidateQueries({ queryKey: ["wallet-balances"] });
-      if (res.$kind !== "Transaction" || done?.effects?.status.success === false) {
-        // The app is told when the person closes the sheet.
-        setError("The transaction ran and failed on the network. A network fee may have been paid.");
-        failures.current.set(req.id, { code: "execution_failed", message: done?.effects?.status.error?.message ?? "The transaction failed on the network." });
-        return;
-      }
-      const raw = (res.Transaction.effects as { bcs?: Uint8Array } | undefined)?.bcs;
-      reply(req.id, { digest: res.Transaction.digest, bytes: toBase64(bytes), signature, effects: raw ? toBase64(raw) : "" });
+      const done = await wallet.runSigned(clientFor(network), bytes, sign, { failed: "The transaction ran and failed on the network. A network fee may have been paid." }).finally(() => void qc.invalidateQueries({ queryKey: ["wallet-balances"] }));
+      reply(req.id, { digest: done.digest, bytes: toBase64(bytes), signature, effects: done.effects ? toBase64(done.effects) : "" });
+      signed.current.delete(req.id);
       setPending(null);
     } catch (e) {
+      // The app is told when the person closes the sheet.
+      if (e instanceof wallet.FailedError) failures.current.set(req.id, { code: "execution_failed", message: e.reason ?? "The transaction failed on the network." });
+      const digest = req.kind === "transaction" && req.prepared ? wallet.mayArrive(req.prepared.bytes) : null;
+      setLost(digest ? { id: req.id, digest } : null);
       // A closed passkey prompt leaves the sheet up to try again; the app hears nothing yet.
       setError(say(e));
     } finally {
@@ -354,7 +360,7 @@ export function MiniAppHost({
 
       {/* Tucked away, an app doesn't put its question over what the person is doing now: its bar says it has one. */}
       <Sheet open={Boolean(pending) && !minimized} onClose={dismiss} label={`${app.name} is asking`} wide>
-        {pending ? <Ask app={app} host={host} asked={pending} busy={busy} error={error} failed={failures.current.has(pending.id)} onNo={dismiss} onYes={approve} /> : null}
+        {pending ? <Ask app={app} host={host} asked={pending} busy={busy} error={error} failed={failures.current.has(pending.id)} unsure={lost?.id === pending.id} onNo={dismiss} onYes={approve} /> : null}
       </Sheet>
     </div>
   );

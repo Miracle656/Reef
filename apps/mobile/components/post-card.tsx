@@ -1,202 +1,158 @@
-import { Pressable, Text, View } from "react-native";
-import { Link, useRouter } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
-import { type Post } from "@umbra/core";
-import { palette } from "@umbra/ui";
-import { SOCIAL_EXTRAS, imgUrl } from "@/lib/config";
-import { trpc } from "@/lib/trpc";
-import { PAIRS, fetchMid, type Pair } from "@/lib/deepbook";
-import { getOracleState, toUsd } from "@/lib/predict";
-import { isOnlyEmoji } from "@/lib/emoji";
-import { Avatar, MONO } from "./ui";
-import { RemoteImage } from "./remote-image";
-import { CoinIcon } from "./market-select";
+import { memo, useEffect, useMemo, useReducer } from "react";
+import { View } from "react-native";
+import { useRouter } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
+import type { Post, Profile } from "@umbra/core";
+import { TRACK, above, below } from "@umbra/ui/big-type";
+import { hasLink, readPost } from "@umbra/ui/post-text";
+import { toneOf } from "@umbra/ui/tones";
+import { hasEmoji } from "@/lib/emoji";
+import { nameOf, shortAddr, useProfile } from "@/lib/people";
+import { OVER_A_QUOTE, posterSize, setting } from "@/lib/poster";
 import { ActionBar } from "./action-bar";
+import { Face } from "./face";
+import { Bone, OnTone, T, Tap, useGround, useRoom } from "./kit";
+import { Pictures } from "./post-pictures";
+import { QuoteCard, timeAgo } from "./quote-card";
 import { RichText } from "./rich-text";
-import { QuoteCard } from "./quote-card";
-import { impliedUpProb } from "./predict-feed";
 
-const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
-
-export function timeAgo(ms: number): string {
-  const s = Math.max(1, Math.floor((Date.now() - ms) / 1000));
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  return `${Math.floor(s / 86400)}d`;
+function useReadPost(post: Post) {
+  const author = useProfile(post.author);
+  const read = useMemo(() => readPost(post.text), [post.text]);
+  return { ...read, quotes: read.quotes === post.id ? null : read.quotes, author, name: nameOf(author.data, post.author) };
 }
 
-/** Post references a known trading pair ("WAL/SUI", "WAL → DEEP", …)? */
-function detectPair(text: string): Pair | null {
-  const up = text.toUpperCase();
-  const sep = "\\s*(?:→|->|\\/|\\s+TO\\s+)\\s*";
-  for (const p of PAIRS) {
-    const a = new RegExp(`\\b${p.base}\\b${sep}\\b${p.quote}\\b`);
-    const b = new RegExp(`\\b${p.quote}\\b${sep}\\b${p.base}\\b`);
-    if (a.test(up) || b.test(up)) return p;
-  }
-  return null;
+/** How long ago it was, kept true while it is on the screen. */
+function Ago({ at }: { at: number }) {
+  const [, again] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const timer = setInterval(again, 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return timeAgo(at);
 }
 
-/** Extract a Predict market reference from post text: `/m/<oracleId>[?strike=<n>]`. */
-export function detectPredictMarket(text: string): { id: string; strike?: number } | null {
-  const m = text.match(/\/m\/([A-Za-z0-9_-]+)(?:\?strike=([0-9.]+))?/);
-  if (!m) return null;
-  return { id: m[1]!, strike: m[2] ? Number(m[2]) : undefined };
-}
-
-export function PostCard({ post }: { post: Post }) {
-  const author = useQuery({
-    queryKey: ["profile-by-addr", post.author],
-    queryFn: () => trpc.profileByAddress.query({ address: post.author }),
-  });
-  const a = author.data;
-  const href = (a ? `/u/${a.handle}` : "/") as never;
-  const pair = post.text ? detectPair(post.text) : null;
-  const market = post.text ? detectPredictMarket(post.text) : null;
-  // A /p/<id> reference makes this a quote post — embed the quoted card.
-  const quoteId = post.text?.match(/(?:https?:\/\/[^\s]+)?\/p\/(0x[0-9a-fA-F]+)/)?.[1] ?? null;
-  // Hide raw /m/<id> and /p/<id> links from the body — embed cards replace them.
-  let bodyText = post.text ?? "";
-  if (market) bodyText = bodyText.replace(/\/m\/[A-Za-z0-9_-]+(?:\?strike=[0-9.]+)?/, "");
-  if (quoteId) bodyText = bodyText.replace(/(?:https?:\/\/[^\s]+)?\/p\/0x[0-9a-fA-F]+/, "");
-  bodyText = bodyText.trim();
-
+/** Who wrote it, and when. All of it opens their page. */
+function PostHead({ post, author, loading, large = false }: { post: Post; author: Profile | null | undefined; loading: boolean; large?: boolean }) {
+  const router = useRouter();
+  const name = nameOf(author, post.author);
   return (
-    <View className="flex-row border-b border-border" style={{ paddingHorizontal: 20, paddingVertical: 16, gap: 12 }}>
-      <Link href={href} asChild>
-        <Pressable>
-          <Avatar name={a?.handle ?? post.author} uri={a?.avatarBlobId ? imgUrl(a.avatarBlobId) : null} size={44} />
-        </Pressable>
-      </Link>
-      <View className="flex-1" style={{ minWidth: 0 }}>
-        <View className="flex-row flex-wrap items-center" style={{ gap: 6 }}>
-          <Link href={href} asChild>
-            <Pressable>
-              <Text style={{ fontFamily: "Expose-Bold", fontSize: 14.5 }} className="text-ink">
-                {a?.displayName ?? "Someone"}
-              </Text>
-            </Pressable>
-          </Link>
-          <Text style={{ fontFamily: MONO, fontSize: 11.5, color: palette.light.inkFaint }}>
-            @{a?.handle ?? short(post.author)} · {timeAgo(post.createdAtMs)}
-          </Text>
+    <Tap disabled={!author} scale={0.98} accessibilityRole="link" accessibilityLabel={`${author ? `${name}, @${author.handle}` : "Someone"}, ${timeAgo(post.createdAtMs)}`} onPress={() => author && router.push(`/u/${author.handle}` as never)} style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 12, maxWidth: "100%" }}>
+      <Face address={post.author} blob={author?.avatarBlobId} size={large ? 56 : 44} />
+      <View style={{ flexShrink: 1 }}>
+        {loading ? (
+          <Bone width={112} height={16} radius={8} style={{ marginBottom: 6 }} />
+        ) : (
+          <T w="black" size={large ? 22 : 17} lh={1.15} track={-0.022} numberOfLines={1}>
+            {author ? name : "Someone"}
+          </T>
+        )}
+        {/* a long handle gives way to the time */}
+        <View style={{ flexDirection: "row" }}>
+          {loading ? null : (
+            <T size={14.5} color="soft" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {author ? `@${author.handle}` : shortAddr(post.author)}
+            </T>
+          )}
+          <T size={14.5} color="soft">
+            {loading ? "" : " · "}
+            <Ago at={post.createdAtMs} />
+          </T>
         </View>
-        {bodyText ? (
-          <Text style={{ marginTop: 5, fontSize: 14.5, lineHeight: isOnlyEmoji(bodyText) ? 44 : 21, color: "#26262c" }}>
-            <RichText text={bodyText} emojiSize={isOnlyEmoji(bodyText) ? 36 : 18} />
-          </Text>
-        ) : null}
-        {post.media.length > 0 ? (
-          <View className="mt-2.5 flex-row" style={{ gap: 5, borderRadius: 14, overflow: "hidden" }}>
-            {post.media.slice(0, 4).map((blob) => (
-              <RemoteImage
-                key={blob}
-                uri={imgUrl(blob)}
-                style={{ flex: 1, height: post.media.length > 1 ? 150 : 200, borderRadius: 14, backgroundColor: palette.light.surfaceMuted }}
-              />
-            ))}
-          </View>
-        ) : null}
-        {quoteId && quoteId !== post.id ? <QuoteCard id={quoteId} /> : null}
-        {/* Nothing beside the wallet shows a price or leads to a trade (repo CLAUDE.md D-18). */}
-        {SOCIAL_EXTRAS && pair ? <TradeEmbed pair={pair} /> : null}
-        {SOCIAL_EXTRAS && market ? <PredictEmbed id={market.id} strike={market.strike} /> : null}
-        <ActionBar post={post} />
       </View>
+    </Tap>
+  );
+}
+
+type Type = { w: "black" | "bold" | "medium"; size: number; lh: number; track: number };
+
+/** Somebody's words, set as large as they go. An accent on a capital stands above its line and the tail of a "g" hangs under it: there is room for both, so neither is cut nor lands on what is next to it. */
+function Words({ text, type, top, selectable = false }: { text: string; type: Type; /** what stays free over them */ top: number; selectable?: boolean }) {
+  const large = type.size >= 22;
+  // The phone's own emoji stand higher than the letters: set solid, those of one line would touch the next.
+  const lh = Math.max(type.lh, large && hasEmoji(text) ? 1.15 : 1);
+  return (
+    <View style={{ marginTop: top, paddingBottom: large ? Math.ceil(below(text, lh) * type.size) : 0 }}>
+      <T {...type} lh={lh} selectable={selectable} selectionColor="rgba(21,21,26,0.25)" textBreakStrategy="simple" style={large ? { paddingTop: Math.ceil(above(text, lh) * type.size) } : undefined}>
+        <RichText text={text} size={type.size} />
+      </T>
     </View>
   );
 }
 
-const usd0 = (n: number) => `$${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
-const usd2 = (n: number) => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-/** Inline prediction-market card — live oracle price + implied YES%, taps to /predict/[id]. */
-export function PredictEmbed({ id, strike }: { id: string; strike?: number }) {
+/**
+ * One post. A few words on their own are a poster, in their author's colour,
+ * as large as they go; more words, a picture or somebody else's post sit on a
+ * quiet panel. On the post's own page (`PostAlone`) it has the colour to
+ * itself whatever it holds. All of it opens that page.
+ */
+export const PostCard = memo(function PostCard({ post, thread = false }: { post: Post; /** what it answers is shown above it already */ thread?: boolean }) {
   const router = useRouter();
-  const q = useQuery({ queryKey: ["oracle", id], queryFn: () => getOracleState(id), refetchInterval: 20000 });
-  const st = q.data;
-  const asset = st?.oracle.underlying_asset ?? "BTC";
-  const forward = st?.latest_price ? toUsd(st.latest_price.forward) : null;
-  const expiry = st?.oracle.expiry;
-  const yes = strike != null && forward != null && expiry != null ? impliedUpProb(forward, strike, expiry - Date.now()) : null;
-
+  const qc = useQueryClient();
+  const g = useGround();
+  const room = useRoom(32);
+  const { text, quotes, name, author } = useReadPost(post);
+  const pictures = post.media.length > 0;
+  const { kind, type } = useMemo(() => setting(text, room, { company: pictures || hasLink(text), ...(quotes ? OVER_A_QUOTE : {}) }), [text, room, pictures, quotes]);
+  const poster = kind === "poster" && text !== "";
+  const tone = toneOf(post.author);
   const open = () => {
-    const params = new URLSearchParams();
-    if (strike != null) params.set("strike", String(strike));
-    if (expiry != null) params.set("expiry", String(expiry));
-    const qs = params.toString();
-    router.push(`/predict/${id}${qs ? `?${qs}` : ""}` as never);
+    // It is there at once, and asked for again on its page.
+    qc.setQueryData(["post", post.id], (known: Post | null | undefined) => known ?? post);
+    router.push(`/p/${post.id}` as never);
   };
-
-  return (
-    <Pressable
-      onPress={open}
-      className="mt-2.5 flex-row items-center"
-      style={{
-        gap: 11,
-        borderWidth: 1,
-        borderColor: "rgba(21,21,26,.12)",
-        borderRadius: 16,
-        padding: 13,
-        backgroundColor: "#fff",
-      }}
-    >
-      <CoinIcon symbol={asset} size={38} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={{ fontFamily: MONO, fontSize: 10.5, color: palette.light.inkFaint }}>Prediction market</Text>
-        <Text numberOfLines={1} style={{ fontFamily: "Expose-Bold", fontSize: 14 }} className="text-ink">
-          {strike != null ? `Will ${asset} be above ${usd0(strike)}?` : `${asset} price`}
-        </Text>
-        <Text numberOfLines={1} style={{ fontSize: 11.5, color: palette.light.inkSoft }}>
-          {forward != null ? `${asset} ${usd2(forward)}` : "Loading…"}
-          {expiry ? ` · expires ${new Date(expiry).toLocaleDateString()}` : ""}
-        </Text>
-      </View>
-      {yes != null ? (
-        <View style={{ alignItems: "flex-end" }}>
-          <Text style={{ fontFamily: "Expose-Bold", fontSize: 17, color: palette.light.accentInk }}>{Math.round(yes * 100)}%</Text>
-          <Text style={{ fontFamily: MONO, fontSize: 9, letterSpacing: 1, color: palette.light.inkFaint }}>YES</Text>
+  const card = (
+    // What is in it is read out and pressed piece by piece.
+    <Tap accessible={false} accessibilityLabel={`Post by ${name}: ${text || (pictures ? "a picture" : "a quote")}`} scale={0.985} onPress={open} style={{ borderRadius: 28, overflow: "hidden", padding: 16, backgroundColor: poster ? tone : g.field }}>
+      <PostHead post={post} author={author.data} loading={author.isPending} />
+      {post.replyTo && !thread ? (
+        <Tap accessibilityRole="link" hitSlop={8} scale={0.98} onPress={() => router.push(`/p/${post.replyTo}` as never)} style={{ alignSelf: "flex-start", marginTop: 10, paddingVertical: 4 }}>
+          <T w="bold" size={14.5} style={{ textDecorationLine: "underline" }}>
+            An answer to another post
+          </T>
+        </Tap>
+      ) : null}
+      {text ? <Words text={text} type={type} top={14} /> : null}
+      {pictures ? (
+        <View style={{ marginHorizontal: -16, marginTop: 14 }}>
+          <Pictures blobs={post.media} by={name} room={room + 32} />
         </View>
       ) : null}
-      <View style={{ backgroundColor: palette.light.accent, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 }}>
-        <Text style={{ fontFamily: "Expose-Bold", fontSize: 12, color: "#fff" }}>Predict</Text>
-      </View>
-    </Pressable>
+      {quotes ? <QuoteCard id={quotes} on={poster ? tone : undefined} /> : null}
+      <ActionBar post={post} name={name} />
+    </Tap>
   );
+  return poster ? <OnTone tone={tone}>{card}</OnTone> : card;
+});
+
+/** How a post's words are set on its own page, where they have the colour to themselves: `company` is a picture or a quote that has to be seen too. */
+function alone(text: string, room: number, company: boolean): Type {
+  const fits = posterSize(text, company ? 62 : 118, 5.2);
+  if (!fits) return { w: "bold", size: 20, lh: 1.3, track: -0.012 };
+  const size = Math.floor(Math.min(190, (fits.size / 100) * room));
+  return fits.size >= 8 ? { w: "black", size, lh: fits.height, track: TRACK } : { w: "bold", size, lh: Math.max(1.12, fits.height), track: -0.022 };
 }
 
-/** Inline trade card (design: white card, coin icon, mono pair, bold price). */
-function TradeEmbed({ pair }: { pair: Pair }) {
-  const mid = useQuery({ queryKey: ["mid", pair.key], queryFn: () => fetchMid(pair.key), refetchInterval: 20000 });
-  const price = mid.data;
+/** The same on its own page, straight on the colour. */
+export function PostAlone({ post }: { post: Post }) {
+  const room = useRoom();
+  const { text, quotes, name, author } = useReadPost(post);
+  const company = post.media.length > 0 || Boolean(quotes);
+  const type = useMemo(() => alone(text, room, company), [text, room, company]);
   return (
-    <Link href={"/trade" as never} asChild>
-      <Pressable
-        className="mt-2.5 flex-row items-center"
-        style={{
-          gap: 11,
-          borderWidth: 1,
-          borderColor: "rgba(21,21,26,.12)",
-          borderRadius: 16,
-          padding: 13,
-          backgroundColor: "#fff",
-        }}
-      >
-        <CoinIcon symbol={pair.base} size={34} />
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontFamily: MONO, fontSize: 10.5, color: palette.light.inkFaint }}>
-            {pair.base} → {pair.quote}
-          </Text>
-          <Text style={{ fontFamily: "Expose-Bold", fontSize: 16 }} className="text-ink">
-            {price != null ? (price < 1 ? price.toPrecision(4) : price.toLocaleString(undefined, { maximumFractionDigits: 2 })) : "—"}{" "}
-            <Text style={{ fontFamily: "Expose-Medium", fontSize: 12, color: palette.light.inkSoft }}>{pair.quote}</Text>
-          </Text>
+    <View>
+      <PostHead post={post} author={author.data} loading={author.isPending} large />
+      {text ? <Words text={text} type={type} top={20} selectable /> : null}
+      {post.media.length > 0 ? (
+        <View style={{ marginTop: 20, borderRadius: 24, overflow: "hidden" }}>
+          <Pictures blobs={post.media} by={name} room={room} whole />
         </View>
-        <View style={{ backgroundColor: palette.light.accent, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 }}>
-          <Text style={{ fontFamily: "Expose-Bold", fontSize: 12, color: "#fff" }}>Trade</Text>
-        </View>
-      </Pressable>
-    </Link>
+      ) : null}
+      {quotes ? <QuoteCard id={quotes} on={toneOf(post.author)} room={room - 32} /> : null}
+      <T size={14.5} color="soft" style={{ marginTop: 20 }}>
+        {new Date(post.createdAtMs).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" })}
+      </T>
+      <ActionBar post={post} name={name} here />
+    </View>
   );
 }

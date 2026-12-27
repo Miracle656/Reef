@@ -1,271 +1,223 @@
 import { useState } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { Platform, Share, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
-import { buildFollowTx, buildUnfollowTx, type Post } from "@umbra/core";
-import { palette } from "@umbra/ui";
-import { SOCIAL_EXTRAS, WALLET_ONLY, imgUrl, umbraConfig } from "@/lib/config";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Post, Profile } from "@umbra/core";
+import { toneOf } from "@umbra/ui/tones";
 import { useAuth } from "@/lib/auth";
-import { useGasless } from "@/lib/gasless";
-import { getFollowSetId } from "@/lib/objects";
+import { SOCIAL_EXTRAS, WALLET_API_URL } from "@/lib/config";
+import { nameOf, useProfileCalled } from "@/lib/people";
 import { trpc } from "@/lib/trpc";
-import { Avatar, MONO, Spinner } from "@/components/ui";
-import { BottomNav } from "@/components/bottom-nav";
+import { EditProfile } from "@/components/edit-profile";
+import { Face } from "@/components/face";
+import { PREVIEW } from "@/components/feed-ready";
+import { Big, Bone, CoinIcon, Job, JobStuck, Main, Quiet, Round, StepIn, T, Tabs, Tap, useGround, useRoom } from "@/components/kit";
+import { Nothing, PostsComing } from "@/components/nothing";
+import { FollowButton } from "@/components/people";
 import { PostCard } from "@/components/post-card";
-import { toast } from "@/components/toaster";
+import { RichText } from "@/components/rich-text";
+import { Sign } from "@/components/shopfront";
+import { WalletNav } from "@/components/wallet-nav";
 
-export default function Profile() {
-  const { handle } = useLocalSearchParams<{ handle: string }>();
-  const insets = useSafeAreaInsets();
+/** As many as the feed's server gives in one go. */
+const MOST = 100;
+/** Drawn at first, and with every "more". */
+const AT_A_TIME = 15;
+
+/** Somebody's page: their name on their own colour, and what they posted, passed on and kept under it. */
+export default function PersonPage() {
   const router = useRouter();
-  const { address } = useAuth();
-  const run = useGasless();
-  const qc = useQueryClient();
-
-  const profile = useQuery({
-    queryKey: ["profile-by-handle", handle],
-    queryFn: () => trpc.profileByHandle.query({ handle: handle! }),
-    enabled: Boolean(handle),
-  });
-  const p = profile.data;
-
-  const posts = useQuery({
-    queryKey: ["posts-by-author", p?.owner],
-    queryFn: () => trpc.postsByAuthor.query({ address: p!.owner }),
-    enabled: Boolean(p),
-  });
-  const following = useQuery({
-    queryKey: ["following", address],
-    queryFn: async () => (await trpc.following.query({ address: address! })).map((r) => r.followee),
-    enabled: Boolean(address),
-  });
-  const coins = useQuery({
-    queryKey: ["creator-coins", p?.owner],
-    queryFn: () => trpc.creatorCoins.query({ owner: p!.owner }),
-    // Creator coins are money: not shown beside the wallet (repo CLAUDE.md D-18).
-    enabled: Boolean(p) && SOCIAL_EXTRAS,
-  });
-  const reposts = useQuery({
-    queryKey: ["reacted", "repost", p?.owner],
-    queryFn: () => trpc.reactedPosts.query({ address: p!.owner, kind: "repost" }),
-    enabled: Boolean(p),
-  });
-  const bookmarks = useQuery({
-    queryKey: ["reacted", "bookmark", p?.owner],
-    queryFn: () => trpc.reactedPosts.query({ address: p!.owner, kind: "bookmark" }),
-    enabled: Boolean(p),
-  });
-  const [tab, setTab] = useState<"posts" | "reposts" | "bookmarks">("posts");
-
-  const isFollowing = p ? following.data?.includes(p.owner) ?? false : false;
-  const isSelf = address === p?.owner;
-  const coin = SOCIAL_EXTRAS ? coins.data?.[0] : undefined;
-
-  const toggle = useMutation({
-    mutationFn: async () => {
-      if (!address || !p) throw new Error("Sign in first");
-      const setId = await getFollowSetId(address);
-      if (!setId) throw new Error("Set up your profile first, then you can follow people.");
-      await run(isFollowing ? buildUnfollowTx(umbraConfig, setId, p.owner) : buildFollowTx(umbraConfig, setId, p.owner));
-    },
-    onSuccess: () => {
-      // The indexer is a few seconds behind the on-chain Followed event, so
-      // refresh the follow graph, feed and profile counts now AND again shortly.
-      const bump = () =>
-        ["following", "feed", "profile-by-handle", "profile-by-addr", "posts-by-author"].forEach((k) =>
-          qc.invalidateQueries({ queryKey: [k] }),
-        );
-      bump();
-      setTimeout(bump, 3500);
-      setTimeout(bump, 8000);
-    },
-    onError: (e) => toast(e instanceof Error ? e.message : "That didn't go through. Try again."),
-  });
-
-  if (profile.isLoading) {
+  // A handle is written in small letters, whatever the link has.
+  const handle = String(useLocalSearchParams<{ handle: string }>().handle ?? "").toLowerCase().replace(/^@/, "");
+  const profile = useProfileCalled(handle);
+  if (profile.data) return <Person p={profile.data} reload={profile.refetch} />;
+  if (profile.isPending) return <Coming />;
+  if (profile.isError)
     return (
-      <View className="flex-1 items-center justify-center bg-background">
-        <Spinner />
-      </View>
+      <JobStuck tone="plain" title="Profile" note={PREVIEW} onRetry={() => void profile.refetch()}>
+        This profile can&apos;t be loaded right now.
+      </JobStuck>
     );
-  }
-  if (!p) {
-    return (
-      <View className="flex-1 items-center justify-center bg-background">
-        <Text className="text-ink-soft">@{handle} not found.</Text>
-      </View>
-    );
-  }
-
-  const postList = posts.data ?? [];
-  const data = tab === "posts" ? postList : tab === "reposts" ? reposts.data ?? [] : bookmarks.data ?? [];
-
   return (
-    <View className="flex-1 bg-background">
-    <FlatList
-      className="flex-1 bg-background"
-      data={data}
-      key={tab}
-      keyExtractor={(post: Post) => post.id}
-      contentContainerStyle={{ paddingBottom: 110 }}
-      renderItem={({ item }) => <PostCard post={item} />}
-      ListHeaderComponent={
-        <View className="pb-1">
-          {/* banner with floating back + settings */}
-          <LinearGradient
-            colors={["#7CFCD8", "#18C2C2", "#0A84FF"]}
-            locations={[0, 0.45, 1]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0.9 }}
-            style={{ height: 150 }}
-          >
-            <View className="flex-row items-center justify-between px-4" style={{ marginTop: insets.top + 6 }}>
-              <Pressable
-                onPress={() => router.back()}
-                hitSlop={10}
-                style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(0,0,0,.3)", alignItems: "center", justifyContent: "center" }}
-              >
-                <Ionicons name="arrow-back" size={18} color="#fff" />
-              </Pressable>
-              {isSelf ? (
-                <Pressable
-                  onPress={() => router.push((WALLET_ONLY ? "/profile" : "/settings") as never)}
-                  hitSlop={10}
-                  style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(0,0,0,.3)", alignItems: "center", justifyContent: "center" }}
-                >
-                  <Ionicons name="settings-outline" size={18} color="#fff" />
-                </Pressable>
-              ) : null}
-            </View>
-          </LinearGradient>
+    <JobStuck tone="plain" title="Profile" note={PREVIEW} body="A profile that was just made takes a few seconds to appear here." action={<Main label="Find people" onPress={() => router.replace("/search" as never)} />}>
+      {`Nobody is called @${handle}.`}
+    </JobStuck>
+  );
+}
 
-          <View style={{ paddingHorizontal: 20 }}>
-            {/* overlapping avatar + follow/edit */}
-            <View className="flex-row items-end justify-between" style={{ marginTop: -42 }}>
-              <View style={{ borderWidth: 4, borderColor: palette.light.background, borderRadius: 48 }}>
-                <Avatar name={p.handle} uri={p.avatarBlobId ? imgUrl(p.avatarBlobId) : null} size={88} />
-              </View>
-              <View style={{ marginBottom: 6 }}>
-                {isSelf ? (
-                  <Pressable
-                    onPress={() => router.push("/onboarding")}
-                    style={{ borderWidth: 1, borderColor: palette.light.border, borderRadius: 100, paddingHorizontal: 22, paddingVertical: 9, backgroundColor: palette.light.surface }}
-                  >
-                    <Text style={{ fontFamily: "Expose-Bold", fontSize: 13.5 }} className="text-ink">Edit profile</Text>
-                  </Pressable>
-                ) : (
-                  <Pressable
-                    onPress={() => toggle.mutate()}
-                    disabled={!address || toggle.isPending}
-                    style={{
-                      borderRadius: 100,
-                      paddingHorizontal: 22,
-                      paddingVertical: 9,
-                      backgroundColor: isFollowing ? palette.light.surface : palette.light.ink,
-                      borderWidth: isFollowing ? 1 : 0,
-                      borderColor: palette.light.border,
-                      opacity: !address || toggle.isPending ? 0.6 : 1,
-                    }}
-                  >
-                    <Text style={{ fontFamily: "Expose-Bold", fontSize: 13.5, color: isFollowing ? palette.light.ink : "#fff" }}>
-                      {toggle.isPending ? "…" : isFollowing ? "Following" : "Follow"}
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
-            </View>
-
-            {/* name + verified + mono handle */}
-            <View className="flex-row items-center" style={{ gap: 6, marginTop: 12 }}>
-              <Text style={{ fontFamily: "Expose-Black", fontSize: 22, letterSpacing: -0.4 }} className="text-ink">
-                {p.displayName || p.handle}
-              </Text>
-              {p.suinsName ? <Ionicons name="shield-checkmark" size={16} color={palette.light.accent} /> : null}
-            </View>
-            <Text style={{ fontFamily: MONO, fontSize: 12.5, color: palette.light.inkFaint }}>@{p.handle}.reef</Text>
-            {p.bio ? <Text style={{ marginTop: 11, fontSize: 14, lineHeight: 21, color: "#26262c" }}>{p.bio}</Text> : null}
-
-            {/* following / followers */}
-            <View className="flex-row" style={{ gap: 20, marginTop: 12 }}>
-              <Text style={{ fontSize: 13.5 }} className="text-ink">
-                <Text style={{ fontFamily: "Expose-Bold" }}>{p.followingCount}</Text>
-                <Text style={{ color: palette.light.inkFaint }}> Following</Text>
-              </Text>
-              <Text style={{ fontSize: 13.5 }} className="text-ink">
-                <Text style={{ fontFamily: "Expose-Bold" }}>{p.followersCount}</Text>
-                <Text style={{ color: palette.light.inkFaint }}> Followers</Text>
-              </Text>
-            </View>
-          </View>
-
-          {/* creator coin market card */}
-          {coin ? (
-            <View
-              style={{
-                marginTop: 16,
-                marginHorizontal: 20,
-                borderRadius: 18,
-                borderWidth: 1,
-                borderColor: "#E6E8EE",
-                flexDirection: "row",
-                overflow: "hidden",
-              }}
-            >
-              <View className="flex-1 items-center py-4">
-                <Text className="text-xs text-ink-faint">Market cap</Text>
-                <Text style={{ fontFamily: "Expose-Bold" }} className="mt-1 text-xl text-ink">
-                  $0
-                </Text>
-              </View>
-              <View style={{ width: 1, backgroundColor: "#E6E8EE" }} />
-              <View className="flex-1 items-center py-4">
-                <Text className="text-xs text-ink-faint">Coin</Text>
-                <Text style={{ fontFamily: "Expose-Bold" }} className="mt-1 text-xl text-ink">
-                  ${coin.symbol}
-                </Text>
-              </View>
-            </View>
-          ) : null}
-
-          {/* posts / reposts / bookmarks tabs (design: text tabs, accent underline) */}
-          <View
-            className="flex-row border-b border-border"
-            style={{ gap: 26, paddingHorizontal: 20, paddingTop: 16, marginTop: 14 }}
-          >
-            {(["posts", "reposts", "bookmarks"] as const).map((t) => {
-              const active = tab === t;
-              return (
-                <Pressable
-                  key={t}
-                  onPress={() => setTab(t)}
-                  style={{ paddingBottom: 12, borderBottomWidth: 2.5, borderBottomColor: active ? palette.light.accent : "transparent" }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: active ? "Expose-Bold" : "Expose-Medium",
-                      fontSize: 14,
-                      color: active ? palette.light.ink : palette.light.inkFaint,
-                      textTransform: "capitalize",
-                    }}
-                  >
-                    {t}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+const Coming = () => (
+  <Job
+    tone="plain"
+    title="Profile"
+    note={PREVIEW}
+    step="loading"
+    nav={<WalletNav />}
+    top={
+      <View accessibilityLabel="Loading">
+        <Bone width={112} height={112} radius={56} />
+        <Bone width="78%" height={84} radius={28} style={{ marginTop: 20 }} />
+        <Bone width={120} height={20} radius={10} style={{ marginTop: 16 }} />
+        <View style={{ flexDirection: "row", gap: 28, marginTop: 26 }}>
+          <Bone width={96} height={70} radius={22} />
+          <Bone width={96} height={70} radius={22} />
         </View>
+        <Bone width="100%" height={54} radius={27} style={{ marginTop: 26 }} />
+      </View>
+    }
+  >
+    <Bone width="100%" height={52} radius={26} style={{ marginBottom: 14 }} />
+    <PostsComing />
+  </Job>
+);
+
+type Side = "posts" | "repost" | "bookmark";
+
+function Person({ p, reload }: { p: Profile; reload: () => Promise<unknown> }) {
+  const qc = useQueryClient();
+  const mine = useAuth().address === p.owner;
+  const [side, setSide] = useState<Side>("posts");
+  const [pulled, setPulled] = useState(false);
+  const name = nameOf(p, p.owner);
+  // The link's picture is their name on their colour (the web's app/u/[handle]/opengraph-image.tsx).
+  const url = `${WALLET_API_URL}/u/${p.handle}`;
+  return (
+    <Job
+      tone={toneOf(p.owner)}
+      title="Profile"
+      note={PREVIEW}
+      nav={<WalletNav />}
+      right={<Round icon="share" label="Share this profile" onPress={() => void Share.share(Platform.OS === "ios" ? { url } : { message: url, title: `${name} on ReeF` }).catch(() => undefined)} />}
+      refreshing={pulled}
+      onRefresh={() => {
+        setPulled(true);
+        void Promise.all([reload(), qc.invalidateQueries({ queryKey: keyOf(side, p.owner) })]).finally(() => setPulled(false));
+      }}
+      top={
+        <>
+          <Face address={p.owner} blob={p.avatarBlobId} size={112} />
+          <View style={{ marginTop: 16 }}>
+            <Sign text={name} tall={62} max={150} />
+          </View>
+          <T w="bold" size={20} track={-0.02} style={{ marginTop: 8 }}>
+            @{p.handle}
+          </T>
+          {p.bio ? (
+            <T size={18} lh={1.35} style={{ marginTop: 12 }}>
+              <RichText text={p.bio} size={18} />
+            </T>
+          ) : null}
+          <View style={{ flexDirection: "row", gap: 20, marginTop: 20, marginBottom: 24 }}>
+            <Count n={p.followersCount} label={p.followersCount === 1 ? "Follower" : "Followers"} />
+            <Count n={p.followingCount} label="Following" />
+          </View>
+          {mine ? <EditProfile profile={p} /> : <FollowButton target={p.owner} name={name} large wide />}
+          <Coins owner={p.owner} />
+        </>
       }
-      ListEmptyComponent={
-        <Text className="py-12 text-center text-ink-soft">
-          {tab === "posts" ? "No posts yet." : tab === "reposts" ? "No reposts yet." : "No bookmarks yet."}
-        </Text>
-      }
-    />
-    <BottomNav />
+    >
+      <Tabs<Side>
+        label={`What ${name} did`}
+        value={side}
+        onChange={setSide}
+        options={[
+          { value: "posts", show: "Posts" },
+          { value: "repost", show: "Reposts" },
+          { value: "bookmark", show: "Bookmarks" },
+        ]}
+      />
+      <StepIn id={side} style={{ marginTop: 14 }}>
+        <Did p={p} side={side} name={name} mine={mine} />
+      </StepIn>
+    </Job>
+  );
+}
+
+/** 12,345 as "12.3K". */
+const short = (n: number) => (n < 1000 ? String(n) : n < 1_000_000 ? `${Math.floor(n / 100) / 10}K` : `${Math.floor(n / 100_000) / 10}M`);
+
+function Count({ n, label }: { n: number; label: string }) {
+  const each = (useRoom() - 20) / 2;
+  return (
+    <View accessible accessibilityLabel={`${n} ${label}`} style={{ width: each }}>
+      <Big text={short(n)} max={76} room={each} />
+      <T w="bold" size={15}>
+        {label}
+      </T>
     </View>
   );
+}
+
+/** What stands under each side when there is nothing: for them, and for you. */
+const EMPTY: Record<Side, (name: string) => { yours: [string, string]; theirs: string }> = {
+  posts: (name) => ({ yours: ["No posts yet.", "What you post stands here too. Your replies stay under the posts they answer."], theirs: `${name} hasn't posted yet.` }),
+  repost: (name) => ({ yours: ["No reposts yet.", "Pass on somebody's post and it shows up here."], theirs: `${name} hasn't passed anything on yet.` }),
+  bookmark: (name) => ({ yours: ["No bookmarks yet.", "Keep a post to find it again here. Everybody can see what you keep."], theirs: `${name} hasn't kept anything yet.` }),
+};
+
+const keyOf = (side: Side, owner: string) => (side === "posts" ? ["posts-by-author", owner] : ["reacted", side, owner]);
+
+function Did({ p, side, name, mine }: { p: Profile; side: Side; name: string; mine: boolean }) {
+  const router = useRouter();
+  const posts = useQuery({
+    queryKey: keyOf(side, p.owner),
+    queryFn: () => (side === "posts" ? trpc.postsByAuthor.query({ address: p.owner, limit: MOST }) : trpc.reactedPosts.query({ address: p.owner, kind: side, limit: MOST })),
+  });
+  if (!posts.data)
+    return posts.isError ? <Nothing title="These can't be loaded right now." action={<Main label={posts.isFetching ? "Trying…" : "Try again"} busy={posts.isFetching} onPress={() => void posts.refetch()} />} /> : <PostsComing />;
+  if (posts.data.length === 0) {
+    const { yours, theirs } = EMPTY[side](name);
+    if (!mine) return <Nothing title={theirs} />;
+    return (
+      <Nothing title={yours[0]} action={side === "posts" ? <Main label="Say something" onPress={() => router.push("/compose" as never)} /> : <Main label="See the feed" onPress={() => router.dismissTo("/feed" as never)} />}>
+        {yours[1]}
+      </Nothing>
+    );
+  }
+  return (
+    <>
+      {mine && side === "bookmark" ? (
+        <T size={15} color="soft" style={{ marginBottom: 12 }}>
+          Everybody can see what you keep here.
+        </T>
+      ) : null}
+      <Wall posts={posts.data} />
+    </>
+  );
+}
+
+/** A long list of posts, a part of it at a time: a phone draws all hundred of them slowly. */
+function Wall({ posts }: { posts: Post[] }) {
+  const [shown, setShown] = useState(AT_A_TIME);
+  const more = Math.min(AT_A_TIME, posts.length - shown);
+  return (
+    <View style={{ gap: 12 }}>
+      {posts.slice(0, shown).map((post) => (
+        <PostCard key={post.id} post={post} />
+      ))}
+      {more > 0 ? <Quiet label={`Show ${more} more`} onPress={() => setShown((n) => n + AT_A_TIME)} /> : null}
+      {more <= 0 && posts.length >= MOST ? (
+        <T size={15} color="soft" center>
+          Only the newest {MOST} are shown.
+        </T>
+      ) : null}
+    </View>
+  );
+}
+
+/** Coins somebody made. They are traded on Trade, which the wallet build doesn't have (lib/config.ts: SOCIAL_EXTRAS). */
+function Coins({ owner }: { owner: string }) {
+  const g = useGround();
+  const coins = useQuery({ queryKey: ["creator-coins", owner], queryFn: () => trpc.creatorCoins.query({ owner }), enabled: SOCIAL_EXTRAS });
+  const router = useRouter();
+  return coins.data?.map((c) => (
+    <Tap key={c.coinType} scale={0.985} onPress={() => router.push("/trade" as never)} style={{ marginTop: 12, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 22, padding: 12, backgroundColor: g.muted }}>
+      <CoinIcon symbol={c.symbol} size={36} />
+      <T w="bold" size={16} numberOfLines={1} style={{ flex: 1 }}>
+        ${c.symbol} {c.name}
+      </T>
+      <T w="bold" size={16}>
+        Trade
+      </T>
+    </Tap>
+  ));
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { wrapped } from "@umbra/core";
+import { ANSWER_MS, fetchWithin, wrapped } from "@umbra/core";
 import { GLYPH, Glyph } from "@/components/glyph";
 import { Job } from "@/components/job";
 import { ReefMark } from "@/components/reef-mark";
@@ -78,7 +78,7 @@ export default function WrappedPage() {
     setState({ step: "reading", address: raw, read: 0 });
     try {
       // A name becomes its address; an address picks up its .sui name if it has one.
-      const whoRes = await fetch(`/api/wrapped/who?q=${encodeURIComponent(raw)}`);
+      const whoRes = await fetchWithin(ANSWER_MS, `/api/wrapped/who?q=${encodeURIComponent(raw)}`);
       const who = (await whoRes.json().catch(() => null)) as { address?: string; name?: string | null; error?: string } | null;
       if (id !== run.current) return;
       if (!whoRes.ok || !who?.address) {
@@ -93,7 +93,7 @@ export default function WrappedPage() {
       let before: string | null = null;
       let since: number | null = null;
       do {
-        const res: Response = await fetch(`/api/wrapped?address=${address}${before ? `&before=${encodeURIComponent(before)}` : ""}`);
+        const res: Response = await fetchWithin(ANSWER_MS, `/api/wrapped?address=${address}${before ? `&before=${encodeURIComponent(before)}` : ""}`);
         const body = (await res.json().catch(() => null)) as { rows?: wrapped.WrappedRow[]; older?: string | null; since?: number | null; error?: string } | null;
         if (!res.ok || !body?.rows) throw new Error(body?.error ?? "Sui's history can't be read right now. Try again in a moment.");
         if (id !== run.current) return;
@@ -104,7 +104,7 @@ export default function WrappedPage() {
       } while (before && rows.length < wrapped.WRAPPED_MAX_TX);
       let names: Record<string, string> = {};
       try {
-        const res = await fetch("/api/wrapped/names", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ packages: wrapped.packagesToName(rows) }) });
+        const res = await fetchWithin(ANSWER_MS, "/api/wrapped/names", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ packages: wrapped.packagesToName(rows) }) });
         names = ((await res.json()) as { names?: Record<string, string> }).names ?? {};
       } catch {
         /* the story still works with no app names */

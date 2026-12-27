@@ -1,10 +1,9 @@
 import { useEffect, type ReactNode } from "react";
 import { Linking, View } from "react-native";
-import { useRouter } from "expo-router";
 import type { Tone } from "@umbra/ui/tones";
 import { noteJustNow } from "@/lib/just-now";
 import { touch } from "@/lib/touch";
-import { Job } from "./job";
+import { Job, useHome } from "./job";
 import { BigTick, Main, Quiet } from "./parts";
 import { Big, T } from "./type";
 
@@ -31,12 +30,11 @@ export function Finished({ tone, word, amount, title, detail, justNow, receiptUr
   /** something of this job's own, over the buttons */
   extra?: ReactNode;
 }) {
-  const router = useRouter();
+  const home = useHome();
   useEffect(() => touch.done(), []);
   const done = () => {
     noteJustNow(justNow);
-    router.dismissAll();
-    router.replace("/" as never);
+    home();
   };
   return (
     <Job

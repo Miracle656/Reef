@@ -1,4 +1,5 @@
 import { createTRPCClient, httpBatchLink, type TRPCClient } from "@trpc/client";
+import { ANSWER_MS, fetchWithin } from "@umbra/core";
 import type { AppRouter } from "@umbra/indexer/router";
 import { INDEXER_URL } from "./config";
 
@@ -8,5 +9,5 @@ import { INDEXER_URL } from "./config";
  * would make that longer than servers take, so it is split.
  */
 export const trpc: TRPCClient<AppRouter> = createTRPCClient<AppRouter>({
-  links: [httpBatchLink({ url: `${INDEXER_URL}/trpc`, maxURLLength: 6000 })],
+  links: [httpBatchLink({ url: `${INDEXER_URL}/trpc`, maxURLLength: 6000, fetch: (url, init) => fetchWithin(ANSWER_MS, url, init as RequestInit) })],
 });

@@ -18,11 +18,13 @@ type AnyTone = Tone | (string & {});
 /** The one button a step is about. */
 export function Main({ label, onPress, busy = false, disabled = false, icon, style }: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean; icon?: GlyphName; style?: StyleProp<ViewStyle> }) {
   const g = useGround();
-  const off = disabled || busy;
+  // Not to be pressed yet: a quiet shape with words that can still be read, rather than ink gone pale.
+  const waits = disabled && !busy;
+  const ink = waits ? g.faint : g.onInk;
   return (
-    <Tap accessibilityLabel={label} accessibilityState={{ busy }} disabled={off} onPress={onPress} style={[{ minHeight: 58, borderRadius: 29, paddingHorizontal: 22, paddingVertical: 8, backgroundColor: g.ink, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, opacity: off && !busy ? 0.42 : 1 }, style]}>
-      {busy ? <ActivityIndicator color={g.onInk} /> : icon ? <Glyph name={icon} color={g.onInk} /> : null}
-      <T w="black" size={18} color="onInk" track={-0.02} center style={{ flexShrink: 1 }}>
+    <Tap accessibilityLabel={label} accessibilityState={{ busy }} disabled={disabled || busy} onPress={onPress} style={[{ minHeight: 58, borderRadius: 29, paddingHorizontal: 22, paddingVertical: 8, backgroundColor: waits ? g.muted : g.ink, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 }, style]}>
+      {busy ? <ActivityIndicator color={g.onInk} /> : icon ? <Glyph name={icon} color={ink} /> : null}
+      <T w="black" size={18} color={ink} track={-0.02} center style={{ flexShrink: 1 }}>
         {label}
       </T>
     </Tap>

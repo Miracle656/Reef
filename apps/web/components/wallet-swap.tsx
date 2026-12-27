@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { swap, wallet } from "@umbra/core";
+import { isPromptFailure } from "@/lib/wallet";
 import { swapErrorMessage, swapMarket, useSwapRules, useWalletSwap, type PreparedSwap, type SwapEstimate } from "@/lib/wallet-swap";
 import { CoinIcon } from "./coin-icon";
 import { Big, BigInput, Fact, Facts, Glyph, Job, JobEnd, Notice, Pill, Small, Wrong, bigCoin } from "./job";
@@ -238,6 +239,8 @@ export function WalletSwap({
       setStep({ name: "done", received, exact: Boolean(outcome && outcome.received > 0n), digest });
     } catch (e) {
       setError(swapErrorMessage(e));
+      // It ran and failed, or was turned down: what was built is spent. The form asks the market again.
+      if (!isPromptFailure(e) && !wallet.mayArrive(prepared.bytes)) setStep({ name: "form" });
     } finally {
       setBusy(false);
     }

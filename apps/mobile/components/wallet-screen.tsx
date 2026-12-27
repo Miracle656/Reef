@@ -61,6 +61,7 @@ export function WalletScreen() {
   const onrampInfo = useOnrampInfo(address);
   const day = useSuiPrices("1d", Boolean(address)).data;
   const [pulled, setPulled] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
 
   // Coming back from a money action: say what just happened for a few seconds, and fetch the new balance.
   const [justNow, setJustNow] = useState<string | null>(null);
@@ -124,6 +125,8 @@ export function WalletScreen() {
       <Clock />
       <ScrollView
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={48}
+        onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y > 1)}
         contentContainerStyle={{ paddingBottom: insets.bottom + NAV_SPACE + 8 }}
         refreshControl={<RefreshControl refreshing={pulled} onRefresh={() => void refresh()} colors={["#15151a"]} progressBackgroundColor={TONE.home} tintColor="#15151a" progressViewOffset={insets.top} />}
       >
@@ -300,8 +303,8 @@ export function WalletScreen() {
           </T>
         </View>
       </ScrollView>
-      {/* What scrolls never runs under the clock: that strip stays the colour. */}
-      <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, backgroundColor: TONE.home }} />
+      {/* What scrolls never runs under the clock: that strip stays the colour. At rest there is nothing to hide, and the rings run on to the top. */}
+      {scrolled ? <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, backgroundColor: TONE.home }} /> : null}
       <WalletNav />
     </View>
   );

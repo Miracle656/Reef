@@ -33,6 +33,8 @@ export type ReefErrorCode =
   | "simulation_failed"
   /** the transaction ran and failed */
   | "execution_failed"
+  /** it was signed and sent, and the network's answer got lost: it may have worked. Look `digest` up before you ask again */
+  | "unknown_outcome"
   /** another request is already waiting for the user */
   | "busy"
   | "unsupported_method"
@@ -40,6 +42,8 @@ export type ReefErrorCode =
 
 export interface ReefError extends Error {
   code: ReefErrorCode;
+  /** with "unknown_outcome": the transaction to look for */
+  digest?: string;
 }
 
 /** A transaction: a `Transaction` from @mysten/sui (anything with toJSON()), or its JSON string. */

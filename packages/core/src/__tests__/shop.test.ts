@@ -250,6 +250,21 @@ describe("the shop rules", () => {
       await svc.saveShop(await doc({ name: "Ada" }));
     });
 
+    it("is refused when it was written over a version another device has changed since", async () => {
+      await refuses(svc.saveShop({ ...(await doc()), base: 1 }), "changed");
+      const first = await svc.saveShop({ ...(await doc()), base: null });
+      clock += 1000;
+      const second = await svc.saveShop({ ...(await doc({ name: "Ada's" })), base: first.updatedAtMs });
+      clock += 1000;
+      // the phone still shows the first one
+      await refuses(svc.saveShop({ ...(await doc({ items: [] })), base: first.updatedAtMs }), "changed");
+      await refuses(svc.saveShop({ ...(await doc({ items: [] })), base: null }), "changed");
+      expect((await svc.shopOf(SHOP))?.items).toHaveLength(2);
+      expect((await svc.shopOf(SHOP))?.updatedAtMs).toBe(second.updatedAtMs);
+      // an app from before says nothing, and saves as it always did
+      await svc.saveShop(await doc({ name: "Ada" }));
+    });
+
     it("can't take a reserved link, another shop's link, or a bad price", async () => {
       await refuses(svc.saveShop(await doc({ handle: "reef" })), "bad_request");
       await refuses(svc.saveShop(await doc({ handle: "reef-wallet" })), "bad_request");
@@ -364,6 +379,18 @@ describe("the shop rules", () => {
       clock += 500;
       const paid = await svc.settle(o.id);
       expect([paid.status, paid.paidAtMs]).toEqual(["paid", clock]);
+    });
+
+    it("one that was paid without the payer hearing so can't be promised a second payment", async () => {
+      const o = await make();
+      await svc.intend(o.id, dg(1));
+      // nothing came of the first one yet: the payer may well make another ready
+      await svc.intend(o.id, dg(2));
+      pay(dg(2), usd("5"));
+      clock += 5000;
+      await refuses(svc.intend(o.id, dg(3)), "not_allowed");
+      const now = await svc.order(o.id);
+      expect([now.status, now.payDigest]).toEqual(["paid", dg(2)]);
     });
 
     it("nobody can point their own order at someone else's payment", async () => {

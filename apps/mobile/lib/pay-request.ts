@@ -1,7 +1,7 @@
 /** What the "request a payment" and "pay a request" screens read, and the phone's note of what it has paid. */
 import * as SecureStore from "expo-secure-store";
 import { useQuery } from "@tanstack/react-query";
-import type { activity } from "@umbra/core";
+import { ANSWER_MS, fetchWithin, type activity } from "@umbra/core";
 import { WALLET_API_URL } from "./config";
 
 type Wire = Omit<activity.ActivityItem, "changes"> & { changes: { symbol: string; decimals: number; amount: string }[] };
@@ -18,7 +18,7 @@ export function useNewestActivity(address: string | null, everyMs = 45_000) {
     staleTime: 3_000,
     refetchInterval: everyMs,
     queryFn: async (): Promise<{ items: activity.ActivityItem[]; more: boolean }> => {
-      const res = await fetch(`${WALLET_API_URL}/api/activity?owner=${address}`);
+      const res = await fetchWithin(ANSWER_MS, `${WALLET_API_URL}/api/activity?owner=${address}`);
       if (!res.ok) throw new Error("History can't be read right now.");
       const body = (await res.json()) as { items: Wire[]; older?: string | null };
       return { items: body.items.map((i) => ({ ...i, changes: i.changes.map((c) => ({ ...c, amount: BigInt(c.amount) })) })), more: Boolean(body.older) };

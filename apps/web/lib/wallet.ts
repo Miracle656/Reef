@@ -12,13 +12,19 @@ import { isEnokiWallet } from "@mysten/enoki";
 import { Transaction } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createSuiClient, passkey, wallet } from "@umbra/core";
+import { ANSWER_MS, createSuiClient, fetchWithin, passkey, wallet } from "@umbra/core";
 import { SIGN_IN, WALLET_NETWORK, walletConfig } from "./config";
 import { usePasskeyWallet, walletPasskeyProvider } from "./passkey-wallet";
 import { quantumPasskeyProvider, useQuantumStatus } from "./quantum";
 
 /** gRPC client for the wallet's network, or null when the app has no wallet. */
 export const walletClient = walletConfig ? createSuiClient(walletConfig) : null;
+
+// What is sent is written down in this browser first: a page closed before the answer came still knows to ask about it (`runSigned` in core).
+const LOST_KEY = "reef:lost";
+if (typeof window !== "undefined") {
+  wallet.keepLostIn({ read: () => localStorage.getItem(LOST_KEY), write: (text) => localStorage.setItem(LOST_KEY, text) });
+}
 
 /**
  * Whose wallet is shown: the signed-in account (the passkey wallet, or the
@@ -67,7 +73,7 @@ export function useUsdPrices() {
     refetchInterval: 60_000,
     queryFn: async (): Promise<wallet.UsdPrices> => {
       try {
-        const res = await fetch("/api/prices");
+        const res = await fetchWithin(ANSWER_MS, "/api/prices");
         if (!res.ok) return {};
         const body = (await res.json()) as { sui?: string | null };
         return typeof body.sui === "string" && /^\d+$/.test(body.sui) ? { SUI: BigInt(body.sui) } : {};
@@ -178,27 +184,17 @@ export interface SendRequest {
 }
 
 /** A transfer that has been built and dry-run, ready for the user to confirm. */
-export interface PreparedSend extends SendRequest {
-  /** exactly what will be signed */
-  bytes: Uint8Array;
-  /** the network runs it for free */
-  gasless: boolean;
-  /** network fee in MIST (0 when gasless) */
-  fee: bigint;
-}
+export interface PreparedSend extends SendRequest, wallet.BuiltTransfer {}
 
 /** What WebAuthn calls its failures (a closed prompt, the wrong web address, …). */
 const PASSKEY_FAILURES = new Set(["NotAllowedError", "AbortError", "SecurityError", "NotSupportedError"]);
-
-/** What the network says of a free transfer that would leave crumbs: all of it must go, or at least 0.01 must stay. */
-const CRUMBS = /entire address balance|leave at least/i;
 
 /** The passkey prompt was closed or refused, so nothing was signed. */
 export const isPromptFailure = (e: unknown): boolean => e instanceof passkey.PasskeyError || PASSKEY_FAILURES.has((e as { name?: string } | null)?.name ?? "");
 
 /** Turn SDK/chain errors into something a person can act on. */
 export function sendErrorMessage(e: unknown): string {
-  if (e instanceof wallet.WalletInputError) return e.message;
+  if (e instanceof wallet.WalletInputError || e instanceof wallet.LostAnswerError || e instanceof wallet.TooLateError) return e.message;
   if (isPromptFailure(e)) return passkey.describePasskeyError(e, "send").message;
   const raw = e instanceof Error ? e.message : String(e);
   if (/popup closed/i.test(raw)) return "The Google window was closed before it finished. Nothing was sent.";
@@ -207,51 +203,32 @@ export function sendErrorMessage(e: unknown): string {
   if (/insufficient\s*gas|gas\s*balance|no valid gas|unable to (?:find|select)[^.]*gas/i.test(raw)) {
     return "This transfer needs a little SUI for the network fee, and this wallet doesn't have enough.";
   }
-  if (CRUMBS.test(raw)) return "That would leave less than 0.01 behind, which the network doesn't allow. Send all of it, or a little less.";
+  if (wallet.isCrumbsError(e)) return "That would leave less than 0.01 behind, which the network doesn't allow. Send all of it, or a little less.";
   if (/insufficient|not enough/i.test(raw)) return "You don't have enough for this transfer.";
+  if (wallet.isNoAnswer(e)) return "Couldn't reach the network. Check your connection and try again.";
   // Chain errors can be long and technical; keep the screen readable.
   return raw.length > 160 ? "The transfer couldn't be prepared. Nothing was sent." : raw;
-}
-
-/** What the network says a transaction did, as much as the wallet's screens need. */
-export interface Executed {
-  digest: string;
-  balanceChanges: { coinType: string; address: string; amount: string }[];
-  gasUsed: { computationCost: string; storageCost: string; storageRebate: string } | null;
 }
 
 /**
  * Sign exactly these transaction bytes as the wallet's account and run them.
  * What was reviewed is what is signed: the signer signs these bytes or throws.
- * `failed` is what to say if the network runs the transaction and it fails.
+ * `failed` is what to say if the network runs the transaction and it fails,
+ * `what` names something that can't happen twice, such as paying an order, and
+ * after `until` (ms) it isn't sent any more. An answer that got lost is never
+ * taken for a failure (`runSigned` in core).
  */
 export function useWalletExecute() {
   const signer = useWalletSigner();
   const qc = useQueryClient();
 
   const execute = useCallback(
-    async (bytes: Uint8Array, failed: string): Promise<Executed> => {
+    async (bytes: Uint8Array, failed: string, what?: string, until?: number): Promise<wallet.Ran> => {
       if (!walletClient || !WALLET_NETWORK) throw new Error("The wallet isn't switched on");
       if (!signer) throw new Error(NOT_SIGNED_IN);
-      const signature = await signer.signTransaction(bytes);
-
-      const res = await walletClient.core.executeTransaction({
-        transaction: bytes,
-        signatures: [signature],
-        include: { effects: true, balanceChanges: true },
-      });
-      // Either way the balances may have moved (a failed transaction still pays its fee).
-      const done = res.Transaction ?? res.FailedTransaction;
-      if (done?.digest) await walletClient.core.waitForTransaction({ digest: done.digest }).catch(() => {});
-      await qc.invalidateQueries({ queryKey: ["wallet-balances"] });
-      if (res.$kind !== "Transaction" || done?.effects?.status.success === false) throw new Error(failed);
-
-      const g = res.Transaction.effects?.gasUsed;
-      return {
-        digest: res.Transaction.digest,
-        balanceChanges: (res.Transaction.balanceChanges ?? []).map((c) => ({ coinType: c.coinType, address: c.address, amount: String(c.amount) })),
-        gasUsed: g ? { computationCost: String(g.computationCost), storageCost: String(g.storageCost), storageRebate: String(g.storageRebate) } : null,
-      };
+      // The balances may have moved whatever came of it: a failed transaction still pays its fee, and a lost answer may hide one that worked.
+      // Nobody waits for them: "Sent" is true before they are read again.
+      return wallet.runSigned(walletClient, bytes, (b) => signer.signTransaction(b), { failed, what, until }).finally(() => void qc.invalidateQueries({ queryKey: ["wallet-balances"] }));
     },
     [signer, qc],
   );
@@ -268,36 +245,14 @@ export function useWalletSend() {
   const prepare = useCallback(
     async (sender: string, req: SendRequest): Promise<PreparedSend> => {
       if (!walletClient || !WALLET_NETWORK) throw new Error("The wallet isn't switched on");
-      let tx = wallet.buildSendTx({ sender, ...req });
-      let bytes: Uint8Array;
-      try {
-        bytes = await tx.build({ client: walletClient });
-      } catch (e) {
-        if (!CRUMBS.test(e instanceof Error ? e.message : String(e))) throw e;
-        // The network won't run a free transfer that leaves a fraction of a cent behind. The amount is exact
-        // (it may be a price), so pay the ordinary fee instead; with no SUI for one, the first reason stands.
-        tx = wallet.buildSendTx({ sender, ...req });
-        tx.setGasPrice((await walletClient.core.getReferenceGasPrice()).referenceGasPrice);
-        bytes = await tx.build({ client: walletClient }).catch(() => {
-          throw e;
-        });
-      }
-      const gasless = wallet.isGaslessBuilt(tx);
-      const sim = await walletClient.core.simulateTransaction({ transaction: bytes, include: { effects: true } });
-      const effects = (sim.Transaction ?? sim.FailedTransaction)?.effects;
-      if (sim.$kind !== "Transaction" || !effects?.status.success) {
-        throw new Error(effects?.status.error?.message ?? "The network rejected this transfer");
-      }
-      const g = effects.gasUsed;
-      const fee = gasless ? 0n : BigInt(g.computationCost) + BigInt(g.storageCost) - BigInt(g.storageRebate);
-      return { ...req, bytes, gasless, fee: fee > 0n ? fee : 0n };
+      return { ...req, ...(await wallet.buildTransfer(walletClient, { sender, ...req })) };
     },
     [],
   );
 
-  /** Sign exactly the reviewed bytes and execute them. */
+  /** Sign exactly the reviewed bytes and execute them. `what` and `until`: see useWalletExecute. */
   const send = useCallback(
-    async (prepared: PreparedSend): Promise<{ digest: string }> => execute(prepared.bytes, "The transfer failed on the network. Nothing was sent."),
+    async (prepared: PreparedSend, what?: string, until?: number): Promise<{ digest: string }> => execute(prepared.bytes, "The transfer failed on the network. Nothing was sent.", what, until),
     [execute],
   );
 

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { payRequest, shop, wallet } from "@umbra/core";
 import { walletConfig } from "@/lib/config";
+import { useOnrampInfo } from "@/lib/onramp";
 import { paidBefore, rememberPaid } from "@/lib/pay-request";
 import { ShopApiError, orderAction, useOrder } from "@/lib/shop";
 import { sendErrorMessage, useWalletBalances, useWalletOwner, useWalletSend, type PreparedSend } from "@/lib/wallet";
@@ -72,6 +73,30 @@ function Told({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** Where more of a coin can come from. Naira turns into USDC and nothing else, and only for whoever Add money is open to. */
+function More({ address, coin, network, keep }: { address: string; coin: wallet.WalletCoin; network: wallet.WalletNetwork; keep: string }) {
+  const add = useOnrampInfo(coin.symbol === "USDC" ? address : null);
+  if (add.isLoading) return <Bone className="h-14 w-full rounded-full" />;
+  const canAdd = Boolean(add.data?.available);
+  return (
+    <>
+      {canAdd ? (
+        <GoLink href={`/wallet/add${keep}`} className="w-full">
+          Add money
+        </GoLink>
+      ) : null}
+      <GoLink href={`/wallet/receive${keep}`} quiet={canAdd} className="w-full">
+        Receive {coin.symbol}
+      </GoLink>
+      {network === wallet.SWAP_NETWORK ? (
+        <GoLink href={`/wallet/swap${keep}`} quiet className="w-full">
+          Swap to {coin.symbol}
+        </GoLink>
+      ) : null}
+    </>
+  );
+}
+
 /** An order: read from the server, and shown for paying only while it can still be paid. */
 function OrderPay({ id, address, viewOnly, config, keep }: { id: string; address: string | null; viewOnly: boolean; config: wallet.WalletConfig; keep: string }) {
   const [paidHere, setPaidHere] = useState(false);
@@ -135,14 +160,17 @@ function PayBody({ ask: req, address, viewOnly, config, keep, onPaid }: { ask: A
   // Build and dry-run the payment as soon as it can be paid, so the button signs at once
   // (a passkey prompt has to follow the tap), and again each minute so it doesn't go stale.
   const [round, setRound] = useState(0);
+  // A payment that was sent and not heard of again keeps its bytes: they can only ever run once, and an order knows its payment by them.
+  const [unsure, setUnsure] = useState(false);
   useEffect(() => {
-    if (!address || own || !enough || digest) return;
+    // From the tap until its outcome is known, the payment on its way is the only one there is.
+    if (!address || own || !enough || digest || unsure || busy) return;
     let stale = false;
     prepare(address, { coin: req.coin, amount: req.amount, recipient: req.to })
       .then(async (p) => {
         // Tell the shop's order which transaction is coming, before it exists anywhere else:
         // that is what ties this payment to this order and to no other.
-        if (req.orderId) {
+        if (req.orderId && !stale) {
           try {
             await orderAction(req.orderId, "intend", TransactionDataBuilder.getDigestFromBytes(p.bytes));
           } catch (e) {
@@ -167,13 +195,25 @@ function PayBody({ ask: req, address, viewOnly, config, keep, onPaid }: { ask: A
       stale = true;
       clearTimeout(again);
     };
-  }, [address, own, enough, digest, round, prepare, req.coin, req.amount, req.to, req.orderId]);
+  }, [address, own, enough, digest, unsure, busy, round, prepare, req.coin, req.amount, req.to, req.orderId]);
+
+  // The order can find out what became of it, from the chain. Once it is paid this page says so (OrderPay).
+  useEffect(() => {
+    if (!unsure || !prepared || !req.orderId) return;
+    const id = req.orderId;
+    const look = () => void orderAction(id, "check", TransactionDataBuilder.getDigestFromBytes(prepared.bytes)).catch(() => undefined);
+    look();
+    const again = setInterval(look, 5_000);
+    return () => clearInterval(again);
+  }, [unsure, prepared, req.orderId]);
 
   async function pay(p: PreparedSend) {
     setError(null);
     setBusy(true);
+    // The order waits for exactly this transaction. One made ready since may have been promised to it as well.
+    if (req.orderId) void orderAction(req.orderId, "intend", TransactionDataBuilder.getDigestFromBytes(p.bytes)).catch(() => undefined);
     try {
-      const done = await send(p);
+      const done = await send(p, req.orderId ? `order:${req.orderId}` : undefined);
       rememberPaid(key, done.digest);
       onPaid?.();
       setDigest(done.digest);
@@ -190,6 +230,9 @@ function PayBody({ ask: req, address, viewOnly, config, keep, onPaid }: { ask: A
       }
     } catch (e) {
       setError(sendErrorMessage(e));
+      const lost = wallet.mayArrive(p.bytes) !== null;
+      setUnsure(lost);
+      if (lost) return;
       // What was built may be spent or out of date now: build it afresh for the next try.
       setPrepared(null);
       setRound((n) => n + 1);
@@ -285,23 +328,16 @@ function PayBody({ ask: req, address, viewOnly, config, keep, onPaid }: { ask: A
         <JobEnd>
           <Bone className="h-14 w-full rounded-full" />
         </JobEnd>
-      ) : !enough ? (
+      ) : !enough && !unsure ? (
         <JobEnd>
           <Wrong>
             You don&apos;t have enough {req.coin.symbol} for this: it needs {exact}.
           </Wrong>
-          <GoLink href={`/wallet/receive${keep}`} className="w-full">
-            Add money
-          </GoLink>
-          {config.network === wallet.SWAP_NETWORK ? (
-            <GoLink href={`/wallet/swap${keep}`} quiet className="w-full">
-              Swap to {req.coin.symbol}
-            </GoLink>
-          ) : null}
+          <More address={address} coin={req.coin} network={config.network} keep={keep} />
         </JobEnd>
       ) : (
         <JobEnd>
-          {before && !req.orderId ? (
+          {before ? (
             <Notice tone="shop">
               You already paid this request from this device on {new Date(before.at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}.{" "}
               <a href={wallet.explorerTxUrl(config.network, before.digest)} target="_blank" rel="noreferrer" className="underline underline-offset-2">
@@ -316,7 +352,7 @@ function PayBody({ ask: req, address, viewOnly, config, keep, onPaid }: { ask: A
           {error ? <Wrong>{error}</Wrong> : null}
           <Button size="lg" className="w-full" disabled={busy || viewOnly || !canSign || !prepared} onClick={() => prepared && pay(prepared)}>
             {busy || (!prepared && !problem) ? <Spinner className="border-on-ink" /> : null}
-            {busy ? "Paying…" : !prepared && !problem ? "Getting ready…" : `Pay ${asks}${before && !req.orderId ? " again" : ""}`}
+            {busy ? "Paying…" : !prepared && !problem ? "Getting ready…" : `Pay ${asks}${before ? " again" : ""}`}
           </Button>
         </JobEnd>
       )}

@@ -4,7 +4,7 @@ import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from
 import { useRouter } from "next/navigation";
 import { cardPicture } from "@/lib/claim-art/picture";
 import type { LinkFacts } from "@/lib/server/claim-link";
-import { claimLink, wallet } from "@umbra/core";
+import { claimLink, fetchWithin, wallet } from "@umbra/core";
 import { UnsureError, shorten, useMakeLink, useOwnLinks, useTakeBack, type OwnLink, type PreparedLink, type ReadyToTakeBack } from "@/lib/claim-link";
 import { claimErrorMessage } from "@/lib/use-claim";
 import { walletConfig } from "@/lib/config";
@@ -485,11 +485,11 @@ function Ready({ prepared, onAgain }: { prepared: PreparedLink; onAgain: () => v
     const until = Date.now() + 9_000;
     const ready = async () => {
       while (!gone && Date.now() < until) {
-        const facts = await fetch(`/api/claim/${prepared.id}`, { cache: "no-store", signal: AbortSignal.timeout(5_000) })
+        const facts = await fetchWithin(5_000, `/api/claim/${prepared.id}`, { cache: "no-store" })
           .then((r) => (r.ok ? (r.json() as Promise<LinkFacts>) : null))
           .catch(() => null);
         if (facts?.state === "waiting") {
-          const [short] = await Promise.all([shorten(prepared.sender, prepared), fetch(cardPicture(prepared.id, facts), { signal: AbortSignal.timeout(5_000) }).catch(() => {})]);
+          const [short] = await Promise.all([shorten(prepared.sender, prepared), fetchWithin(5_000, cardPicture(prepared.id, facts)).catch(() => {})]);
           if (!gone) setUrl(short);
           break;
         }
@@ -672,6 +672,8 @@ function OneLink({ address, link }: { address: string; link: OwnLink }) {
   const { close } = useContext(Frame);
   const used = back || link.state === "returned" ? "back" : link.state === "claimed" ? "collected" : false;
   const open = !back && (link.state === "waiting" || link.state === "unknown");
+  // The answer to its transaction got lost: nobody can say yet that there is money in it.
+  const unsure = link.state === "unknown";
   const card = <ClaimCard look={{ card: link.kept?.card ?? "cash", surprise: false }} amount={link.amount} used={used} />;
 
   if (!open) {
@@ -711,12 +713,16 @@ function OneLink({ address, link }: { address: string; link: OwnLink }) {
       top={
         <>
           {card}
-          <p className={`${SAID} mt-5 text-[38px] md:text-[48px]`}>{link.amount || "Money"}, waiting</p>
+          <p className={`${SAID} mt-5 text-[38px] md:text-[48px]`}>{unsure ? `Checking if ${link.amount || "the money"} went in` : `${link.amount || "Money"}, waiting`}</p>
           {link.kept?.note ? <p className="mt-2 text-[17px] font-medium leading-snug">&ldquo;{link.kept.note}&rdquo;</p> : null}
         </>
       }
     >
-      {url ? <ShareButtons url={url} /> : <p className="text-[16px] leading-snug text-ink-soft">This link was made on another device, or before you last signed out, so it can&apos;t be sent again from here. You can still take the money back.</p>}
+      {unsure ? (
+        <p className="text-[16px] leading-snug text-ink-soft">
+          The connection dropped while the money was going in, so don&apos;t send this link yet. In a few minutes it is ready to send, or it is gone from your list because the money never left your wallet.
+        </p>
+      ) : url ? <ShareButtons url={url} /> : <p className="text-[16px] leading-snug text-ink-soft">This link was made on another device, or before you last signed out, so it can&apos;t be sent again from here. You can still take the money back.</p>}
       {error ? (
         <div className="mt-3">
           <Wrong>{error}</Wrong>
@@ -736,7 +742,7 @@ function OneLink({ address, link }: { address: string; link: OwnLink }) {
             </Button>
           </div>
         </div>
-      ) : (
+      ) : unsure ? null : (
         <Button size="lg" variant="outline" className="mt-4 w-full" onClick={ask}>
           Take the money back
         </Button>

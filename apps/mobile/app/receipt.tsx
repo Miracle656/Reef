@@ -1,30 +1,28 @@
 import { useCallback, useEffect, useState } from "react";
-import { Linking, ScrollView, Text, View } from "react-native";
-import { StatusBar } from "expo-status-bar";
+import { Linking, View } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cashout, wallet } from "@umbra/core";
+import { ReceiptFoot, Slip } from "@/components/cashout-receipt";
+import { Bone, Job, JobStuck, Main, Quiet, Wrong } from "@/components/kit";
+import { ToWelcome } from "@/components/to-welcome";
 import { useAuth } from "@/lib/auth";
 import { WALLET_ONLY, walletConfig } from "@/lib/config";
 import { useKeptReceipts } from "@/lib/kept-receipts";
 import { CashoutLockedError, cashoutCall, problemText } from "@/lib/wallet-actions";
-import { useWalletTheme } from "@/lib/wallet-theme";
-import { CashoutReceipt } from "@/components/cashout-receipt";
-import { RowsSkeleton } from "@/components/skeleton";
-import { Panel, Primary, ScreenHeader, Secondary } from "@/components/wallet-kit";
+
+const TITLE = "Receipt";
 
 /**
  * A cash-out's receipt, opened from Activity: from what this phone kept, or
  * fetched from the server. `to` is the one-time address the cash-out paid.
  */
 export default function ReceiptScreen() {
-  const insets = useSafeAreaInsets();
-  const t = useWalletTheme();
   const { to, digest } = useLocalSearchParams<{ to?: string; digest?: string }>();
   const { address, passkeyWallet } = useAuth();
   const receipts = useKeptReceipts(address);
   const order = to ? receipts[cashout.receiptKey(to)] : undefined;
-  const [busy, setBusy] = useState(false);
+  // Nothing kept: it is looked for as the screen opens, so the first thing seen is that.
+  const [busy, setBusy] = useState(!order);
   /** a fetch needs the passkey, which only a tap may ask for */
   const [locked, setLocked] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,39 +56,59 @@ export default function ReceiptScreen() {
   }, [address, orderId]);
 
   if (!WALLET_ONLY) return <Redirect href="/" />;
-  if (!address || !walletConfig) return null;
+  if (!address || !walletConfig) return <ToWelcome />;
 
-  const explorer = digest ? (
-    <Text onPress={() => void Linking.openURL(wallet.explorerTxUrl(walletConfig!.network, digest))} style={{ textAlign: "center", fontFamily: "Expose-Bold", fontSize: 13, color: t.faint, padding: 4 }}>
-      View the transfer on Sui
-    </Text>
-  ) : null;
-
-  return (
-    <View style={{ flex: 1, backgroundColor: t.background, paddingTop: insets.top }}>
-      <StatusBar style={t.dark ? "light" : "dark"} />
-      <ScrollView contentContainerStyle={{ paddingTop: 10, paddingHorizontal: 16, paddingBottom: insets.bottom + 28, gap: 14 }}>
-        <ScreenHeader t={t} title="Receipt" />
-        {order ? (
+  if (order) {
+    return (
+      <Job
+        tone="cashout"
+        title={TITLE}
+        step="slip"
+        top={<Slip order={order} />}
+        foot={
+          <ReceiptFoot order={order} digest={digest}>
+            {error ? <Wrong>{error}</Wrong> : null}
+            {unfinished && passkeyWallet ? <Main label={busy ? "Checking…" : "Check again"} busy={busy} onPress={() => void load(false)} /> : null}
+          </ReceiptFoot>
+        }
+      />
+    );
+  }
+  if (busy) {
+    return (
+      <Job
+        tone="cashout"
+        title={TITLE}
+        step="loading"
+        top={
+          <View accessible accessibilityLabel="Loading" style={{ width: "100%", maxWidth: 400, alignSelf: "center", paddingTop: 10 }}>
+            <Bone width="100%" height={400} radius={28} />
+          </View>
+        }
+      />
+    );
+  }
+  const explorer = digest ? <Quiet icon="out" label="View the transfer on Sui" onPress={() => void Linking.openURL(wallet.explorerTxUrl(walletConfig!.network, digest))} /> : null;
+  if (locked) {
+    return (
+      <JobStuck
+        tone="cashout"
+        title={TITLE}
+        body="This phone hasn't kept it yet. Your passkey shows the wallet is yours; nothing is sent."
+        action={
           <>
-            <CashoutReceipt key={order.id} t={t} order={order} />
-            {unfinished && passkeyWallet ? <Secondary t={t} label={busy ? "Checking…" : "Check again"} disabled={busy} onPress={() => void load(false)} /> : null}
-            {error ? <Text style={{ fontSize: 13.5, color: t.danger, textAlign: "center" }}>{error}</Text> : null}
-          </>
-        ) : busy ? (
-          <Panel t={t}>
-            <RowsSkeleton t={t} rows={4} />
-          </Panel>
-        ) : (
-          <Panel t={t}>
-            <Text style={{ fontSize: 14, lineHeight: 20, color: t.soft }}>
-              {error ?? (locked ? "Confirm it's you to see this cash-out's receipt." : "This cash-out's receipt couldn't be found.")}
-            </Text>
-            {passkeyWallet ? <Primary t={t} label={locked ? "Show receipt" : "Try again"} onPress={() => void load(false)} /> : null}
+            {passkeyWallet ? <Main label="Show the receipt" onPress={() => void load(false)} /> : null}
             {explorer}
-          </Panel>
-        )}
-      </ScrollView>
-    </View>
+          </>
+        }
+      >
+        Confirm it&apos;s you to see this cash-out&apos;s receipt
+      </JobStuck>
+    );
+  }
+  return (
+    <JobStuck tone="cashout" title={TITLE} body={error ?? "The transfer itself can still be looked up on Sui."} onRetry={passkeyWallet ? () => void load(false) : undefined} action={explorer}>
+      {error ? "This receipt couldn't be loaded" : "This cash-out's receipt couldn't be found"}
+    </JobStuck>
   );
 }

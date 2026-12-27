@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as SecureStore from "expo-secure-store";
 import { useQuery } from "@tanstack/react-query";
-import { claimLink, wallet } from "@umbra/core";
+import { ANSWER_MS, claimLink, fetchWithin, wallet } from "@umbra/core";
 import { useAuth } from "./auth";
 import { LinkEmptyError, UnsureError, readTries, useClaim } from "./claim-link";
 import { WALLET_API_URL, walletConfig } from "./config";
@@ -86,7 +86,7 @@ export function useClaimFlow(path: string, fragment: string): ClaimFlow {
     retry: 1,
     refetchInterval: (q) => (q.state.data ? false : 4_000),
     queryFn: async (): Promise<{ id: string | null; words: string | null }> => {
-      const res = await fetch(`${WALLET_API_URL}/api/claim/short?code=${encodeURIComponent(path)}`);
+      const res = await fetchWithin(ANSWER_MS, `${WALLET_API_URL}/api/claim/short?code=${encodeURIComponent(path)}`);
       if (res.status === 404) return { id: null, words: null };
       if (!res.ok) throw new Error("unread");
       return (await res.json()) as { id: string | null; words: string | null };
@@ -152,7 +152,7 @@ export function useClaimFlow(path: string, fragment: string): ClaimFlow {
     retry: 2,
     refetchInterval: (q) => (q.state.data && (q.state.data.state === "claimed" || q.state.data.state === "returned") ? 30_000 : 5_000),
     queryFn: async (): Promise<LinkFacts> => {
-      const res = await fetch(`${WALLET_API_URL}/api/claim/${encodeURIComponent(id)}`);
+      const res = await fetchWithin(ANSWER_MS, `${WALLET_API_URL}/api/claim/${encodeURIComponent(id)}`);
       if (!res.ok) throw new Error("unread");
       return (await res.json()) as LinkFacts;
     },
@@ -214,7 +214,7 @@ export function claimProblem(e: unknown): string {
   if (e instanceof LinkEmptyError || e instanceof UnsureError || e instanceof NotSignedError || e instanceof wallet.WalletInputError || e instanceof claimLink.ClaimLinkError) return e.message;
   const raw = e instanceof Error ? e.message : String(e);
   if (/too many requests|resource.?exhausted/i.test(raw)) return "The network is busy. The money is still in the link. Try again in a moment.";
-  if (/fetch|network|timeout|unavailable|load failed/i.test(raw)) return "The network isn't answering right now. Try again in a moment.";
+  if (wallet.isNoAnswer(e) || /network|unavailable/i.test(raw)) return "The network isn't answering right now. Try again in a moment.";
   // Dollars move for free, so a link never lacks "enough": if the network talks of gas or funds, it isn't running free transfers right now.
   if (/insufficient|not enough|gas/i.test(raw)) return "The network wouldn't move it just now. The money is still in the link. Try again in a few minutes.";
   if (/lock|equivocat|reserved|another transaction|not available for consumption/i.test(raw)) return "Someone else is opening this link right now. If the money is still here in a minute, try again.";

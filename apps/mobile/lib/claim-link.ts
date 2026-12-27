@@ -14,7 +14,7 @@ import * as SecureStore from "expo-secure-store";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { claimLink, wallet } from "@umbra/core";
+import { ANSWER_MS, claimLink, fetchWithin, wallet } from "@umbra/core";
 import { useAuth } from "./auth";
 import { WALLET_API_URL, walletConfig } from "./config";
 import { changeLinks, dropLink, keptNow, updateLink, useKeptLinks, type KeptLink } from "./kept-links";
@@ -108,19 +108,14 @@ export function useMakeLink() {
         await signAndRun(passkeyWallet, p.bytes, "send", "The network turned this link down. Nothing was sent.");
         return went();
       } catch (e) {
-        // The prompt was closed: nothing was signed, so nothing can arrive.
-        if (e instanceof NotSignedError) {
-          await dropLink(p.sender, p.address);
-          throw e;
+        // Signed and perhaps sent: the link stays until the network says what became of it.
+        if (wallet.mayArrive(p.bytes)) {
+          if (!(e instanceof wallet.MaybeSentError)) throw e;
+          throw new UnsureError("The network's answer got lost, so we can't tell yet if the money went in. It shows here in a minute. Look before you make another.");
         }
-        // Signed and perhaps sent. A weak connection can lose the answer to a transfer that worked: ask what became of it.
-        const settled = await outcome(digest, 8);
-        if (settled === "done") return went();
-        if (settled === "failed") {
-          await dropLink(p.sender, p.address);
-          throw e;
-        }
-        throw new UnsureError("The network's answer got lost, so we can't tell yet if the money went in. It shows here in a minute. Look before you make another.");
+        // Not signed, or refused: nothing can arrive.
+        await dropLink(p.sender, p.address);
+        throw e;
       }
     },
     [passkeyWallet, qc],
@@ -161,7 +156,7 @@ async function askForShort({ id, url }: { id: string; url: string }): Promise<st
   const [code, words] = await Promise.all([claimLink.shortCode(id), claimLink.sealWords(secret, id, { from, note })]);
   const until = Date.now() + 8_000;
   while (Date.now() < until) {
-    const res = await fetch(`${WALLET_API_URL}/api/claim/short`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, words }), signal: AbortSignal.timeout(6_000) });
+    const res = await fetchWithin(6_000, `${WALLET_API_URL}/api/claim/short`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, words }) });
     if (res.ok) {
       const row = (await res.json()) as { code: string; words: string | null };
       // The first row for a code stays. If somebody else wrote it, their words aren't ours: keep the long link.
@@ -186,19 +181,8 @@ export class LinkEmptyError extends Error {
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** What became of a transaction, asked by its digest; "unknown" when the network can't say (yet). */
-async function outcome(digest: string, tries: number): Promise<"done" | "failed" | "unknown"> {
-  for (let i = 0; i < tries; i++) {
-    try {
-      const { Transaction: ok, FailedTransaction: failed } = await walletClient!.core.getTransaction({ digest, include: { effects: true } });
-      if (ok ?? failed) return ok?.effects?.status.success ? "done" : "failed";
-    } catch {
-      /* not known yet, or the network is out of reach */
-    }
-    if (i < tries - 1) await pause(1_000);
-  }
-  return "unknown";
-}
+/** What became of a transaction, asked by its digest. */
+const outcome = async (digest: string, tries: number) => (await wallet.outcomeOf(walletClient!, digest, tries)).state;
 
 export interface Emptied {
   digest: string;
@@ -439,6 +423,8 @@ export interface OwnLink {
 
 /** How long a signed transaction can still land: the network takes it until the end of the next epoch, about two days. */
 const CAN_STILL_LAND_MS = 48 * 60 * 60_000;
+/** One the network hasn't seen after this long never left this phone: the app was closed at the prompt, say. */
+const NEVER_LEFT_MS = 10 * 60_000;
 /** How far back the list looks at first, in pages of 50 transactions, and at most. */
 const PAGES = 4;
 const MOST_PAGES = 20;
@@ -457,7 +443,7 @@ export function useOwnLinks(owner: string | null) {
     refetchInterval: 20_000,
     placeholderData: (previous: { links: ListedLink[]; more: boolean } | undefined) => previous,
     queryFn: async (): Promise<{ links: ListedLink[]; more: boolean }> => {
-      const res = await fetch(`${WALLET_API_URL}/api/claim/links?owner=${owner}&pages=${pages}`);
+      const res = await fetchWithin(ANSWER_MS, `${WALLET_API_URL}/api/claim/links?owner=${owner}&pages=${pages}`);
       if (!res.ok) throw new Error("Your links can't be read right now.");
       return (await res.json()) as { links: ListedLink[]; more: boolean };
     },
@@ -485,7 +471,7 @@ export function useOwnLinks(owner: string | null) {
         const now = await outcome(k.digest, 1);
         if (stopped) return;
         if (now === "done") void updateLink(owner, k.address, { confirmed: true });
-        else if (now === "failed") void dropLink(owner, k.address);
+        else if (now === "failed" || (now === "absent" && Date.now() - k.at > NEVER_LEFT_MS)) void dropLink(owner, k.address);
       }
     };
     void look();

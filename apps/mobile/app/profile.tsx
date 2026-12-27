@@ -1,153 +1,198 @@
-import { useState } from "react";
-import { Linking, Pressable, ScrollView, Text, View } from "react-native";
-import { StatusBar } from "expo-status-bar";
-import * as Clipboard from "expo-clipboard";
-import { Ionicons } from "@expo/vector-icons";
+import { useRef, useState } from "react";
+import { Linking, View } from "react-native";
 import { useRouter } from "expo-router";
-import QRCode from "react-native-qrcode-svg";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useQuery } from "@tanstack/react-query";
 import { wallet } from "@umbra/core";
 import { useAuth } from "@/lib/auth";
-import { FEED, walletConfig } from "@/lib/config";
-import { trpc } from "@/lib/trpc";
 import { installed, useAppRelease } from "@/lib/app-release";
-import { useBalances, usePrices } from "@/lib/wallet-data";
-import { cardStyle, toggleWalletTheme, useWalletTheme, type WalletTheme } from "@/lib/wallet-theme";
-import { toast } from "@/components/toaster";
-import { MONO } from "@/components/ui";
-import { NAV_SPACE, WalletNav } from "@/components/wallet-nav";
+import { FEED, walletConfig } from "@/lib/config";
+import { useProfile } from "@/lib/people";
+import { CopyWide } from "@/components/copy-wide";
+import { Face } from "@/components/face";
+import { Fingerprint } from "@/components/fingerprint";
+import { HelpSheet } from "@/components/help-sheet";
+import { Big, Job, Name, Quiet, ReefMark, T, Tile, ToneChip, Words, useGround, useHome, useRoom } from "@/components/kit";
+import { PasskeySheet } from "@/components/passkey-sheet";
+import { SignOut } from "@/components/sign-out";
+import { SignedOut } from "@/components/signed-out";
+import { WalletMark } from "@/components/wallet-mark";
+import { WalletNav } from "@/components/wallet-nav";
 
-/** One line of the profile list: what it is, a word about it, and where it goes. */
-/** The way from the wallet's profile to the person's page on the feed, or to making one. */
-function FeedProfileRow({ t, address }: { t: WalletTheme; address: string }) {
-  const router = useRouter();
-  const profile = useQuery({ queryKey: ["profile-by-addr", address], queryFn: () => trpc.profileByAddress.query({ address }), retry: 1 });
-  const p = profile.data;
+const GAP = 10;
+
+/** A word on the job's colour that says what kind of money this is. */
+function TestMoney() {
+  const g = useGround();
   return (
-    <Row
-      t={t}
-      title={p ? `@${p.handle}` : "Your name on the feed"}
-      hint={p ? "Your page on the feed (preview, Sui testnet)" : "Pick a handle to post, follow and like. It costs nothing."}
-      glyph="newspaper-outline"
-      onPress={() => router.push((p ? `/u/${p.handle}` : "/onboarding") as never)}
-    />
+    <View style={{ height: 32, borderRadius: 16, paddingHorizontal: 12, justifyContent: "center", backgroundColor: g.muted }}>
+      <T w="bold" size={13.5} maxFontSizeMultiplier={1.1}>
+        Test money
+      </T>
+    </View>
   );
 }
 
-function Row({ t, title, hint, glyph, onPress, danger, dot }: { t: WalletTheme; title: string; hint: string; glyph: keyof typeof Ionicons.glyphMap; onPress: () => void; danger?: boolean; dot?: boolean }) {
+/** A sign as large as its tile allows, standing a little above its foot. */
+function Huge({ children, size, right, bottom }: { children: string; size: number; right: number; bottom: number }) {
   return (
-    <Pressable onPress={onPress} style={{ ...cardStyle(t), borderRadius: 22, flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 18, paddingVertical: 15 }}>
-      <View style={{ flex: 1 }}>
-        <Text style={{ fontFamily: "Expose-Bold", fontSize: 16, color: danger ? t.danger : t.ink }}>{title}</Text>
-        <Text style={{ fontSize: 13, color: t.soft, marginTop: 2 }}>{hint}</Text>
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: "absolute", right, bottom }}>
+      <T w="black" size={size} lh={1.3} allowFontScaling={false}>
+        {children}
+      </T>
+    </View>
+  );
+}
+
+/** A switch, as large as its tile. */
+function BigSwitch() {
+  const g = useGround();
+  return (
+    <View style={{ marginTop: "auto", paddingTop: 20 }}>
+      <View style={{ width: 118, height: 66, borderRadius: 33, padding: 8, alignItems: "flex-end", backgroundColor: g.ink }}>
+        <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: g.onInk }} />
       </View>
-      {dot ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: "#16c784" }} /> : null}
-      <Ionicons name={glyph} size={20} color={danger ? t.danger : t.ink} />
-    </Pressable>
+    </View>
   );
 }
 
 /**
- * "Profile": the wallet's address, what it holds in total, how it opens and how
- * to keep it, and the way out. The account is a passkey, so there is no name,
- * email or password to manage here.
+ * The place behind the last button of the nav bar: whose wallet this is and how
+ * it opens, and the way to everything that isn't a payment. The account is a
+ * passkey, so there is no name, email or password to manage here.
  */
 export default function Profile() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const t = useWalletTheme();
-  const { address, signOut, passkeyWallet } = useAuth();
-  const balances = useBalances(address);
-  const prices = usePrices();
-  const [passkeyOpen, setPasskeyOpen] = useState(false);
+  const home = useHome();
+  const room = useRoom();
+  const { address: open, signOut, passkeyWallet } = useAuth();
+  // The wallet is closed a moment before the first screen is there. Until then this one still shows whose it was.
+  const last = useRef(open);
+  if (open) last.current = open;
+  const [closing, setClosing] = useState(false);
+  const address = open ?? (closing ? last.current : null);
+
+  const [sheet, setSheet] = useState<"passkey" | "help" | "out" | null>(null);
+  const close = () => setSheet(null);
+  const social = useProfile(FEED ? address : undefined);
   const { update } = useAppRelease();
 
-  if (!address || !walletConfig) return null;
-  const value = balances.data ? wallet.walletValue(balances.data, prices.data) : null;
-  const facts: [string, string][] = [
-    [value ? `$${wallet.formatAmount(value.total, 6)}` : "$ --", "In this wallet"],
-    [walletConfig.network === "mainnet" ? "Sui" : "Testnet", "Network"],
-    ["$0", "Fee on dollars"],
-  ];
-  const copy = async () => {
-    await Clipboard.setStringAsync(address);
-    toast("Address copied");
+  if (!address || !walletConfig) {
+    return (
+      <SignedOut tone="profile" title="Profile" words="Your profile" note="It opens with your passkey. There is no password to remember.">
+        Open your wallet to see its profile.
+      </SignedOut>
+    );
+  }
+
+  const go = (to: string) => () => router.push(to as never);
+  const half = (room - GAP) / 2;
+  const me = social.data;
+  const leave = async () => {
+    setClosing(true);
+    await signOut();
+    home();
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.background, paddingTop: insets.top }}>
-      <StatusBar style={t.dark ? "light" : "dark"} />
-      <ScrollView contentContainerStyle={{ paddingTop: 14, paddingHorizontal: 16, paddingBottom: insets.bottom + NAV_SPACE, gap: 12 }}>
-        <Text style={{ fontFamily: "Expose-Black", fontSize: 28, color: t.ink, paddingHorizontal: 4 }}>Profile</Text>
-
-        <View style={{ borderRadius: 26, padding: 20, backgroundColor: t.dark ? "#121214" : "#15151a", borderWidth: t.dark ? 1 : 0, borderColor: t.cardBorder }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: "Expose-Black", fontSize: 22, color: "#fff" }}>Your wallet</Text>
-              <Text style={{ fontSize: 13, color: "rgba(255,255,255,.7)", marginTop: 2 }}>{passkeyWallet ? "Opens with your passkey" : "Preview: not signed in on this phone"}</Text>
-              <Text style={{ fontSize: 12, fontFamily: "Expose-Bold", color: "rgba(255,255,255,.7)", marginTop: 16 }}>Your wallet address</Text>
-              <Text style={{ fontFamily: MONO, fontSize: 16, color: "#fff", marginTop: 3 }}>
-                {address.slice(0, 6)}…{address.slice(-4)}
-              </Text>
-              <Pressable onPress={copy} style={{ alignSelf: "flex-start", marginTop: 12, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "rgba(255,255,255,.15)", paddingVertical: 9, paddingHorizontal: 16, borderRadius: 999 }}>
-                <Ionicons name="copy-outline" size={15} color="#fff" />
-                <Text style={{ fontFamily: "Expose-Bold", fontSize: 14, color: "#fff" }}>Copy</Text>
-              </Pressable>
-            </View>
-            {/* The address as a code, dark on white so every scanner reads it. Tap for the full Receive screen. */}
-            <Pressable accessibilityLabel="Show my QR code" onPress={() => router.push("/receive" as never)} style={{ backgroundColor: "#fff", padding: 9, borderRadius: 18 }}>
-              <QRCode value={address} size={104} color="#0b0b0f" backgroundColor="#ffffff" ecl="M" />
-            </Pressable>
+    <>
+      <Job
+        tone="profile"
+        title="Profile"
+        nav={<WalletNav />}
+        right={
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            {walletConfig.network === "testnet" ? <TestMoney /> : null}
+            <WalletMark address={address} />
           </View>
-        </View>
-
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          {facts.map(([big, small]) => (
-            <View key={small} style={{ ...cardStyle(t), borderRadius: 22, flex: 1, alignItems: "center", paddingVertical: 14, paddingHorizontal: 6 }}>
-              <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: "Expose-Black", fontSize: 17, color: t.ink }}>
-                {big}
-              </Text>
-              <Text style={{ fontSize: 12, color: t.soft, marginTop: 2 }}>{small}</Text>
+        }
+        top={
+          <>
+            <View accessible accessibilityLabel={`Your wallet, ${address.slice(0, 6)} to ${address.slice(-4)}`}>
+              <Words tall={62}>{`${address.slice(0, 6)} …${address.slice(-4)}`}</Words>
             </View>
-          ))}
-        </View>
+            <T w="bold" size={17} lh={1.3} style={{ marginTop: 10 }}>
+              {passkeyWallet ? "Opens with your passkey.\nNo password, no seed phrase." : "Preview: not signed in on this phone."}
+            </T>
+            <View style={{ flexDirection: "row", gap: GAP, marginTop: 18 }}>
+              <CopyWide value={address} label="Copy address" style={{ flex: 1, paddingHorizontal: 12 }} />
+              <Quiet label="Show my code" onPress={go("/receive")} style={{ flex: 1, minHeight: 58, borderRadius: 29, paddingHorizontal: 12 }} />
+            </View>
+          </>
+        }
+      >
+        <View style={{ gap: GAP }}>
+          <Tile tone="safe" name="Your passkey" onPress={() => setSheet("passkey")} style={{ minHeight: 168 }}>
+            <T size={15} lh={1.3} style={{ marginTop: 8, maxWidth: "50%" }}>
+              How this wallet opens, and how to keep it.
+            </T>
+            <Fingerprint width={138} style={{ position: "absolute", right: 52, bottom: -50 }} />
+          </Tile>
 
-        <Row t={t} title="Your passkey" hint="How this wallet opens, and how to keep it" glyph={passkeyOpen ? "chevron-up" : "lock-closed-outline"} onPress={() => setPasskeyOpen((v) => !v)} />
-        {passkeyOpen ? (
-          <View style={{ ...cardStyle(t), borderRadius: 22, padding: 18, gap: 8 }}>
-            <Text style={{ fontSize: 14, lineHeight: 20, color: t.soft }}>
-              This wallet opens with a passkey kept by the password manager on your phone (Google Password Manager, iCloud Keychain and the like). ReeF holds no copy and can&apos;t reset it.
-            </Text>
-            <Text style={{ fontSize: 14, lineHeight: 20, color: t.soft }}>
-              If the passkey is deleted, nobody can reach the money in this wallet. Keep it, and keep your password manager&apos;s sync or backup on.
-            </Text>
+          <View style={{ flexDirection: "row", gap: GAP }}>
+            <Tile tone="plain" name="Settings" line="Light or dark, and hidden amounts." onPress={go("/settings")} style={{ flex: 1, minHeight: 204 }}>
+              <BigSwitch />
+            </Tile>
+            {passkeyWallet ? (
+              // A phone breaks this word anywhere but after its hyphen.
+              <Tile tone="quantum" name={half < 172 ? "Quantum-\nsafe signing" : "Quantum-safe signing"} aside={null} line="A second key, made by your passkey. A preview." onPress={go("/quantum")} style={{ flex: 1, minHeight: 204 }}>
+                <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ marginTop: "auto", paddingTop: 16 }}>
+                  <Big text="2 keys" room={half - 32} max={96} />
+                </View>
+              </Tile>
+            ) : null}
           </View>
-        ) : null}
 
-        {passkeyWallet ? <Row t={t} title="Quantum-safe signing" hint="A second key, made by your passkey. A preview." glyph="shield-checkmark-outline" onPress={() => router.push("/quantum" as never)} /> : null}
-        <Row t={t} title={t.dark ? "Light mode" : "Dark mode"} hint="How the wallet looks on this phone" glyph={t.dark ? "sunny-outline" : "moon-outline"} onPress={() => toggleWalletTheme(t.dark)} />
-        {FEED ? <FeedProfileRow t={t} address={address} /> : null}
-        <Row t={t} title="Shop" hint="Your price list, your sales and refunds" glyph="storefront-outline" onPress={() => router.push("/shop" as never)} />
-        <Row t={t} title="Earn" hint="Lend your dollars on NAVI" glyph="trending-up-outline" onPress={() => router.push("/earn" as never)} />
-        <Row t={t} title="Cash out" hint="Naira, to your bank account" glyph="arrow-forward" onPress={() => router.push("/cashout" as never)} />
-        <Row t={t} title="Activity" hint="Everything that has come in and gone out" glyph="receipt-outline" onPress={() => router.replace("/activity" as never)} />
-        <Row t={t} title="See it on Sui" hint="This wallet on the public explorer" glyph="open-outline" onPress={() => void Linking.openURL(wallet.explorerAddressUrl(walletConfig!.network, address))} />
-        <Row t={t} dot={Boolean(update)} title="About" hint={update ? `Version ${update.version} is ready to install` : installed.version ? `ReeF ${installed.version}, and updates` : "This app, and updates"} glyph="information-circle-outline" onPress={() => router.push("/about" as never)} />
-        <Row
-          t={t}
-          danger
-          title="Sign out"
-          hint="This phone forgets the wallet. Your passkey and money stay."
-          glyph="log-out-outline"
-          onPress={async () => {
-            await signOut();
-            router.replace("/" as never);
-          }}
-        />
-        <Text style={{ fontSize: 12, lineHeight: 17, color: t.faint, paddingHorizontal: 6 }}>&ldquo;I already have a wallet&rdquo; opens it again after signing out.</Text>
-      </ScrollView>
-      <WalletNav />
-    </View>
+          {FEED ? (
+            <Tile tone="feed" name={me ? `@${me.handle}` : social.data === null ? "Join the feed" : "The feed"} onPress={go(me ? `/u/${me.handle}` : social.data === null ? "/onboarding" : "/feed")} style={{ minHeight: 138 }}>
+              <T size={15} lh={1.3} style={{ marginTop: 8, maxWidth: "54%" }}>
+                {me ? "Your profile on the feed. A preview, on Sui testnet." : social.data === null ? "Pick a name to post and follow. A preview, on Sui testnet." : "A preview, on Sui testnet."}
+              </T>
+              {me ? (
+                <View style={{ position: "absolute", right: 52, bottom: -30 }}>
+                  <Face address={address} blob={me.avatarBlobId} size={Math.min(116, room * 0.3)} />
+                </View>
+              ) : (
+                <Huge size={112} right={52} bottom={2}>
+                  @
+                </Huge>
+              )}
+            </Tile>
+          ) : null}
+
+          <View style={{ flexDirection: "row", gap: GAP }}>
+            <Tile tone="add" name="Help" line="What people ask." onPress={() => setSheet("help")} style={{ flex: 1, minHeight: 190 }}>
+              <Huge size={128} right={16} bottom={-23}>
+                ?
+              </Huge>
+            </Tile>
+            <Tile tone="home" name="About ReeF" line={update ? `Version ${update.version} is out.` : installed.version ? `Version ${installed.version}, and updates.` : "This app, and updates."} onPress={go("/about")} style={{ flex: 1, minHeight: 190 }}>
+              <View style={{ position: "absolute", right: 14, bottom: 14 }}>
+                <ReefMark size={Math.min(92, half * 0.46)} />
+              </View>
+              {/* Something new is there. */}
+              {update ? <View style={{ position: "absolute", left: 16, bottom: 16, width: 16, height: 16, borderRadius: 8, backgroundColor: "#15151a" }} /> : null}
+            </Tile>
+          </View>
+
+          <View style={{ marginTop: 14 }}>
+            <Name>More of your wallet</Name>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
+              <ToneChip tone="activity" icon="receipt" label="Activity" onPress={() => router.replace("/activity" as never)} />
+              <ToneChip tone="shop" icon="shop" label="Shop" onPress={go("/shop")} />
+              <ToneChip tone="earn" icon="up" label="Earn" onPress={go("/earn")} />
+              <ToneChip tone="cashout" icon="bank" label="Cash out" onPress={go("/cashout")} />
+              <ToneChip tone="home" icon="out" label="On Sui" onPress={() => void Linking.openURL(wallet.explorerAddressUrl(walletConfig!.network, address))} />
+            </View>
+          </View>
+
+          <Quiet label="Sign out" danger onPress={() => setSheet("out")} style={{ marginTop: 18 }} />
+          <T size={14.5} color="soft" lh={1.35}>
+            This phone forgets the wallet. Your passkey and money stay, and “I already have a wallet” opens it again.
+          </T>
+        </View>
+      </Job>
+      <PasskeySheet made open={sheet === "passkey"} onClose={close} />
+      <HelpSheet open={sheet === "help"} onClose={close} />
+      <SignOut address={address} open={sheet === "out"} onClose={close} signOut={leave} />
+    </>
   );
 }

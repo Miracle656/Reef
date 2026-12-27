@@ -57,7 +57,6 @@ function Slip({ order }: { order: cashout.CashoutOrderView }) {
         <dl className="relative">
           <Row label="To" value={r.name} sub={`${r.bank} ${r.account}`} />
           <Row label={r.paidLabel} value={r.dollars} sub={r.rate} />
-          <Row label="Network fee" value="Free" />
         </dl>
         <Dash />
         <dl className="relative">

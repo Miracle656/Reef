@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { buildOnboardTx, type Profile } from "@umbra/core";
+import { buildOnboardTx, fetchWithin, type Profile } from "@umbra/core";
 import { useSocialAccount } from "@/lib/account";
 import { SUINS_MINT_URL, umbraConfig } from "@/lib/config";
 import { MaybeDone, useGasless } from "@/lib/gasless";
@@ -204,7 +204,7 @@ function PickName({ address, onMade }: { address: string; onMade: (handle: strin
 /** Their name in Sui's own name service, if the server hands them out. Without an answer they do without. */
 async function subname(handle: string, address: string): Promise<string | null> {
   try {
-    const res = await fetch(SUINS_MINT_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ handle, address }), signal: AbortSignal.timeout(4000) });
+    const res = await fetchWithin(4_000, SUINS_MINT_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ handle, address }) });
     return res.ok ? ((await res.json()).subname ?? null) : null;
   } catch {
     return null;

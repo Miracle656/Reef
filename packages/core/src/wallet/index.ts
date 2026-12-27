@@ -19,6 +19,8 @@ import { Transaction } from "@mysten/sui/transactions";
 import { isValidSuiAddress, isValidSuiNSName, normalizeSuiAddress, normalizeSuiNSName } from "@mysten/sui/utils";
 import { fullnodeUrl, type SuiNetwork } from "../config";
 
+export * from "./run";
+
 export type WalletNetwork = Extract<SuiNetwork, "mainnet" | "testnet">;
 
 export interface WalletCoin {

@@ -3,7 +3,7 @@ import type { ReactionSession } from "@umbra/core";
 
 /**
  * Where this phone keeps the key a passkey allowed to like, repost and
- * bookmark for 30 days (see lib/gasless.ts). On its own so that signing out
+ * bookmark for 29 days (see lib/gasless.ts). On its own so that signing out
  * (lib/auth.tsx) can forget it without importing the signing code.
  */
 export interface StoredReactionSession extends ReactionSession {

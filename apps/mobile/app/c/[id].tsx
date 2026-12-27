@@ -5,7 +5,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { claimLink, wallet } from "@umbra/core";
 import { DESIGNS, NEUTRAL, SHEET_ROOM, faded, pagePoster, type Design } from "@umbra/ui/claim-art";
-import { Big, BigTick, Clock, Field, Glyph, Main, OnPaint, Quiet, Round, T, Tap, useBack, useGround, useKeyboardRoom, useLeave, useRoom } from "@/components/kit";
+import { Big, BigTick, Clock, Field, Glyph, Main, OnPaint, Quiet, Round, T, Tap, useBack, useGround, useHome, useKeyboardRoom, useLeave, useRoom } from "@/components/kit";
 import { useAuth } from "@/lib/auth";
 import { noteJustNow } from "@/lib/just-now";
 import { passkeysSupported } from "@/lib/passkey";
@@ -48,10 +48,7 @@ export default function OpenLink() {
     if (finished) touch.done();
   }, [finished]);
 
-  const home = () => {
-    router.dismissAll();
-    router.replace("/" as never);
-  };
+  const home = useHome();
   useBack(view.name === "claiming" ? () => undefined : where ? () => setWhere(false) : finished ? home : leave);
 
   const open = view.name === "claiming" || view.name === "opening" ? false : known ? unsealed : true;

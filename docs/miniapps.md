@@ -88,7 +88,7 @@ Outside ReeF, `reef.isInReef` is `false`, every call rejects with `not_in_reef`,
 
 Every rejection is an `Error` with a `code`:
 
-`not_in_reef`, `rejected` (the user said no), `no_account` (nobody is signed in), `not_connected` (call `connect()` first), `invalid_request`, `simulation_failed` (the network refused the transaction when ReeF tried it out; the message says why), `execution_failed`, `busy` (one request at a time), `unsupported_method`.
+`not_in_reef`, `rejected` (the user said no), `no_account` (nobody is signed in), `not_connected` (call `connect()` first), `invalid_request`, `simulation_failed` (the network refused the transaction when ReeF tried it out; the message says why), `execution_failed`, `unknown_outcome` (it was signed and sent, and the network's answer got lost: it may have worked, so look up the error's `digest` before you ask again), `busy` (one request at a time), `unsupported_method`.
 
 A person can tuck your app away at the bottom of the screen while it keeps running. A question you ask then isn't put over what they are doing: your app's bar says "Waiting for your answer" and the question is there when they bring the app back. So a request can stay open for a long while; don't time it out.
 
@@ -114,6 +114,7 @@ useEffect(() => {
 - The user pays their own gas, in SUI, unless you pay it. Sending USDC or USDSUI with `0x2::balance::send_funds` alone costs no gas on Sui.
 - **Sponsored transactions:** pass the sponsor's finished transaction (sender, gas owner, payment, budget and price all set, as Enoki returns it) to `signTransaction`. ReeF signs those exact bytes and returns the signature; you send it with the sponsor's. `signAndExecuteTransaction` refuses a sponsored transaction.
 - Your page runs in a sandboxed frame on your own origin. It can't read anything of ReeF's.
+- A message with a line that begins with `ReeF:` or `Umbra:` is refused with `invalid_request`. Those are ReeF's own confirmations, and signing one would let your server act as the user.
 - The user can disconnect your app at any time.
 
 ## The wire format

@@ -8,6 +8,10 @@ import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction } from "@mysten/sui/transactions";
 import { fromBase64, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 import type { SuiNetwork } from "../config";
+import { fetchWithin } from "../fetch-within";
+
+/** How long the sponsor gets to answer: its server may have to wake up first. */
+const ANSWER_MS = 60_000;
 
 export interface SponsorRequest {
   transactionKindBytes: string;
@@ -84,7 +88,7 @@ export async function buildKindBytes(client: ClientWithCoreApi, tx: Transaction)
 
 /** POST the kind bytes to the sponsor endpoint -> sponsored bytes + digest. */
 export async function requestSponsorship(sponsorUrl: string, body: SponsorRequest): Promise<SponsorResponse> {
-  const res = await fetch(sponsorUrl, {
+  const res = await fetchWithin(ANSWER_MS, sponsorUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -98,7 +102,7 @@ export async function submitSponsoredSignature(
   sponsorUrl: string,
   body: { digest: string; signature: string },
 ): Promise<ExecuteResponse> {
-  const res = await fetch(`${sponsorUrl.replace(/\/$/, "")}/execute`, {
+  const res = await fetchWithin(ANSWER_MS, `${sponsorUrl.replace(/\/$/, "")}/execute`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -147,7 +151,7 @@ export async function liveSponsorMode(socialApiUrl: string): Promise<SponsorMode
   const known = liveModes.get(url);
   if (known && Date.now() - known.at < 60_000) return known.mode;
   try {
-    const res = await fetch(`${url}/health`);
+    const res = await fetchWithin(ANSWER_MS, `${url}/health`);
     if (!res.ok) return undefined;
     const body = (await res.json()) as { sponsor?: unknown };
     const mode = body.sponsor === "self" ? "self" : body.sponsor === "enoki" ? "enoki" : null;
@@ -169,7 +173,7 @@ export interface SelfSponsorInfo {
 
 /** `GET {sponsorUrl}/self` → the self-run sponsor's address + budget cap. */
 export async function getSelfSponsorInfo(sponsorUrl: string): Promise<SelfSponsorInfo> {
-  const res = await fetch(`${sponsorUrl.replace(/\/$/, "")}/self`);
+  const res = await fetchWithin(ANSWER_MS, `${sponsorUrl.replace(/\/$/, "")}/self`);
   if (!res.ok) throw new SponsorHttpError(res.status, `self sponsor info failed: HTTP ${res.status}`);
   return (await res.json()) as SelfSponsorInfo;
 }
@@ -179,7 +183,7 @@ export async function submitSelfSponsored(
   sponsorUrl: string,
   body: { txBytes: string; signature: string },
 ): Promise<ExecuteResponse> {
-  const res = await fetch(`${sponsorUrl.replace(/\/$/, "")}/self`, {
+  const res = await fetchWithin(ANSWER_MS, `${sponsorUrl.replace(/\/$/, "")}/self`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

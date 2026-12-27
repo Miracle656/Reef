@@ -98,6 +98,7 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
     forgetOnrampSessions();
     forgetLinks();
     forgetReactionSessions();
+    walletLib.forgetLost();
     router.replace("/");
   };
 

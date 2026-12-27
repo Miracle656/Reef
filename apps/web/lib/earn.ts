@@ -7,7 +7,7 @@
 import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fromBase64 } from "@mysten/sui/utils";
-import { earn, wallet } from "@umbra/core";
+import { ANSWER_MS, earn, fetchWithin, wallet } from "@umbra/core";
 import { walletConfig } from "./config";
 import { useWalletExecute, walletClient } from "./wallet";
 
@@ -25,7 +25,7 @@ export function useEarn(address: string | null) {
     staleTime: 20_000,
     refetchInterval: 60_000,
     queryFn: async (): Promise<EarnInfo> => {
-      const res = await fetch(`/api/earn?owner=${address}`, { cache: "no-store" });
+      const res = await fetchWithin(ANSWER_MS, `/api/earn?owner=${address}`, { cache: "no-store" });
       if (!res.ok) throw new Error("Earn can't be read right now.");
       const body = (await res.json()) as { available?: boolean; rates?: earn.EarnRate[]; positions?: { symbol: string; supplied: string }[] };
       return { available: Boolean(body.available), rates: body.rates ?? [], positions: (body.positions ?? []).map((p) => ({ symbol: p.symbol, supplied: BigInt(p.supplied) })) };
@@ -53,7 +53,7 @@ export function useEarnActions() {
    */
   const prepare = useCallback(async (owner: string, action: earn.EarnAction, coin: wallet.WalletCoin, amount: bigint): Promise<PreparedEarn> => {
     if (!walletClient) throw new Error("Earn isn't available here.");
-    const res = await fetch("/api/earn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner, symbol: coin.symbol, amount: amount.toString(), action }), cache: "no-store" });
+    const res = await fetchWithin(ANSWER_MS, "/api/earn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner, symbol: coin.symbol, amount: amount.toString(), action }), cache: "no-store" });
     const body = (await res.json().catch(() => null)) as { bytes?: string; error?: string } | null;
     if (!res.ok || !body?.bytes) throw new wallet.WalletInputError(body?.error ?? "Earn isn't answering. Try again in a minute.");
     const bytes = fromBase64(body.bytes);
@@ -79,9 +79,10 @@ export function useEarnActions() {
 
 /** Turn anything Earn can throw into something a person can act on. */
 export function earnErrorMessage(e: unknown): string {
-  if (e instanceof wallet.WalletInputError) return e.message;
+  if (e instanceof wallet.WalletInputError || e instanceof wallet.LostAnswerError) return e.message;
   const raw = e instanceof Error ? e.message : String(e);
   if (/wasn't signed/.test(raw)) return raw;
+  if (wallet.isNoAnswer(e)) return "Couldn't reach the network. Check your connection and try again.";
   if (/withdraw reservation|insufficient address balance|unable to perform gas selection/i.test(raw)) return "Your balance changed while this was being prepared. Nothing moved. Try again.";
   if (/insufficient\s*gas|gas\s*balance|no valid gas/i.test(raw)) return "This needs a little SUI in your wallet for the network fee.";
   if (/NotAllowedError|AbortError|cancel/i.test(`${(e as { name?: string } | null)?.name ?? ""} ${raw}`)) return "You closed the passkey prompt. Nothing moved.";

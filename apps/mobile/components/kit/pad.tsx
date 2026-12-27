@@ -9,6 +9,8 @@ import { FAMILY, T, useAmountSize } from "./type";
 
 /** A screen too short for everything at its full size (a small or an older phone). */
 export const useShort = () => useWindowDimensions().height < 740;
+/** Shorter still: the pad stays, and the quick amounts above it make way for what comes under them. */
+export const useTiny = () => useWindowDimensions().height < 690;
 
 /** What a key makes of the figure typed so far. No more digits after the point than the coin has. */
 export function typed(cur: string, key: string, decimals: number): string {
@@ -33,7 +35,7 @@ const KEYS = [
  */
 export function Pad({ value, onValue, decimals = 2, disabled = false }: { value: string; onValue: (value: string) => void; decimals?: number; disabled?: boolean }) {
   const short = useShort();
-  const height = short ? 46 : 56;
+  const height = useTiny() ? 42 : short ? 46 : 56;
   const press = (key: string) => {
     const next = typed(value, key, decimals);
     if (next === value) return key === "back" ? undefined : touch.wrong();
@@ -94,8 +96,9 @@ function Caret({ size, color }: { size: number; color: string }) {
 export function Amount({ value, prefix = "", suffix = "", label, max, room, active = true, line = true }: { value: string; prefix?: string; suffix?: string; label: string; max?: number; room?: number; active?: boolean; line?: boolean }) {
   const g = useGround();
   const short = useShort();
+  const tiny = useTiny();
   const shown = value || "0";
-  const size = useAmountSize(prefix + shown, suffix, max ?? (short ? 112 : 150), room);
+  const size = useAmountSize(prefix + shown, suffix, max ?? (tiny ? 92 : short ? 112 : 150), room);
   // It slides to its new size instead of jumping there.
   const scale = useRef(new Animated.Value(1)).current;
   const was = useRef(size);

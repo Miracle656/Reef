@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import * as AuthSession from "expo-auth-session";
 import * as WebBrowser from "expo-web-browser";
 import * as SecureStore from "expo-secure-store";
-import { passkey } from "@umbra/core";
+import { passkey, wallet } from "@umbra/core";
 import { GOOGLE_CLIENT_ID, NETWORK, OAUTH_REDIRECT_URL, WALLET_ONLY, WALLET_PREVIEW, isAuthConfigured, walletConfig } from "./config";
 import { enokiFlow } from "./enoki";
 import { forgetReactionSession } from "./reaction-session";
@@ -19,6 +19,8 @@ WebBrowser.maybeCompleteAuthSession();
 
 type AuthState = {
   address: string | null;
+  /** whether it has been read yet which wallet is open on this phone: until then, no address says nothing */
+  known: boolean;
   loading: boolean;
   configured: boolean;
   signIn: () => Promise<void>;
@@ -46,16 +48,18 @@ const oauthRedirectUrl = OAUTH_REDIRECT_URL ?? appReturnUrl;
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [address, setAddress] = useState<string | null>(null);
+  const [known, setKnown] = useState(false);
   const [loading, setLoading] = useState(false);
   const [passkeyWallet, setPasskeyWallet] = useState<passkey.PasskeyWallet | null>(null);
 
   const refresh = useCallback(async () => {
     if (WALLET_ONLY) {
-      const saved = passkey.parsePasskeyWallet(await SecureStore.getItemAsync(WALLET_KEY).catch(() => null));
-      // Development only: look at the wallet screens for an address without a passkey (Expo Go has
-      // no passkey module). Read-only by nature: there is no key here to sign anything with.
+      // Development only: look at the wallet screens for an address without a passkey, whatever wallet
+      // is kept here. Read-only by nature: there is no key to sign anything with.
+      const preview = __DEV__ ? WALLET_PREVIEW : null;
+      const saved = preview ? null : passkey.parsePasskeyWallet(await SecureStore.getItemAsync(WALLET_KEY).catch(() => null));
       setPasskeyWallet(saved);
-      setAddress(saved?.address ?? (__DEV__ ? WALLET_PREVIEW : null) ?? null);
+      setAddress(preview ?? saved?.address ?? null);
       return;
     }
     // Restores a persisted session on cold start; null if expired/none, in which
@@ -65,7 +69,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void refresh();
+    void refresh()
+      .catch(() => undefined)
+      .then(() => setKnown(true));
   }, [refresh]);
 
   const signIn = useCallback(async () => {
@@ -98,6 +104,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await SecureStore.deleteItemAsync(WALLET_KEY).catch(() => undefined);
       forgetCashoutSessions();
       forgetOnrampSessions();
+      wallet.forgetLost();
       // Their secrets: the money stays in the links, and the passkey can take it back.
       if (saved) await forgetLinks(saved.address);
       // the key this phone was allowed to like and repost with (lib/gasless.ts)
@@ -151,8 +158,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo<AuthState>(
-    () => ({ address, loading, configured: WALLET_ONLY ? true : isAuthConfigured, signIn, signOut, refresh, mode: WALLET_ONLY ? "passkey" : "google", createWallet, openWallet, passkeyWallet }),
-    [address, loading, signIn, signOut, refresh, createWallet, openWallet, passkeyWallet],
+    () => ({ address, known, loading, configured: WALLET_ONLY ? true : isAuthConfigured, signIn, signOut, refresh, mode: WALLET_ONLY ? "passkey" : "google", createWallet, openWallet, passkeyWallet }),
+    [address, known, loading, signIn, signOut, refresh, createWallet, openWallet, passkeyWallet],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -9,9 +9,10 @@ import { palette } from "@umbra/ui";
 import { INDEXER_URL, WALLET_ONLY, isConfigured, umbraConfig } from "@/lib/config";
 import { useAuth } from "@/lib/auth";
 import { useGasless } from "@/lib/gasless";
-import { pickImage, uploadImage, type PickedImage } from "@/lib/media";
+import { choosePictures, readyPicture, storePicture, type Picture } from "@/lib/picture";
 import { trpc } from "@/lib/trpc";
 import { Button, Field, Spinner } from "@/components/ui";
+import { toast } from "@/components/toaster";
 import { PostCard } from "@/components/post-card";
 import { BottomNav } from "@/components/bottom-nav";
 import { Welcome } from "@/components/welcome";
@@ -41,11 +42,15 @@ function Home() {
   });
 
   const [text, setText] = useState("");
-  const [image, setImage] = useState<PickedImage | null>(null);
+  const [image, setImage] = useState<Picture | null>(null);
+  const addImage = async () => {
+    const [chosen] = await choosePictures(1);
+    if (chosen) setImage(await readyPicture(chosen, 2048));
+  };
   const post = useMutation({
     mutationFn: async () => {
       const media: string[] = [];
-      if (image) media.push(await uploadImage(image));
+      if (image) media.push(await storePicture(image));
       await run(buildCreatePostTx(umbraConfig, { text: text.trim(), media }));
     },
     onSuccess: async () => {
@@ -130,7 +135,7 @@ function Home() {
               />
               {image ? <Image source={{ uri: image.uri }} style={{ height: 120, borderRadius: 14, marginTop: 8 }} /> : null}
               <View className="mt-2.5 flex-row items-center justify-between">
-                <Text onPress={async () => setImage(await pickImage())} className="font-semibold text-accent">
+                <Text onPress={() => void addImage().catch((e) => toast((e as Error).message))} className="font-semibold text-accent">
                   + Image
                 </Text>
                 <Button

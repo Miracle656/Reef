@@ -1,129 +1,157 @@
-/**
- * A cash-out's receipt on the phone: a paper slip that speaks naira, stamped
- * with where the money is. A paid one can be shared as a picture. The words
- * come from `@umbra/core` `cashout.receiptOf`, the same as the web wallet's.
- */
-import { useState } from "react";
-import { Linking, Text, View } from "react-native";
-import Svg, { Line as SvgLine, Path } from "react-native-svg";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Animated, Linking, View } from "react-native";
+import Svg, { Line, Path } from "react-native-svg";
 import { cashout, wallet } from "@umbra/core";
 import { walletConfig } from "@/lib/config";
-import type { WalletTheme } from "@/lib/wallet-theme";
-import { ReefMark, SharePicture } from "./share-picture";
-import { MONO } from "./ui";
-import { Primary } from "./wallet-kit";
+import { Big, Main, Quiet, ReefMark, Sheet, T, useGround, useRoom } from "./kit";
+import { SharePicture } from "./share-picture";
 
+/**
+ * A cash-out's receipt: a paper slip that speaks naira, stamped with where the
+ * money is. It lies on cash-out's colour, so it is paper in the dark too. The
+ * words come from `@umbra/core` `cashout.receiptOf`, the same as the web's.
+ */
+
+const PAPER = "#fffdf8";
 const PAD = 22;
+/** No wider than a slip of paper looks right. */
+const WIDEST = 400;
 
-function Row({ t, label, value, sub, mono }: { t: WalletTheme; label: string; value: string; sub?: string; mono?: boolean }) {
+function Row({ label, value, sub, mono = false }: { label: string; value: string; sub?: string; mono?: boolean }) {
   return (
-    <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 16, paddingVertical: 8 }}>
-      <Text style={{ fontSize: 14, color: t.faint }}>{label}</Text>
+    <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 18, paddingVertical: 7 }}>
+      <T size={15} color="faint">
+        {label}
+      </T>
       <View style={{ flex: 1, alignItems: "flex-end" }}>
-        <Text style={{ fontFamily: mono ? MONO : "Expose-Bold", fontSize: 14, color: t.ink, textAlign: "right" }}>{value}</Text>
-        {sub ? <Text style={{ fontSize: 12.5, color: t.faint, textAlign: "right" }}>{sub}</Text> : null}
+        <T w={mono ? "monoBold" : "bold"} size={15.5} style={{ textAlign: "right" }}>
+          {value}
+        </T>
+        {sub ? (
+          <T size={13.5} color="faint" style={{ textAlign: "right" }}>
+            {sub}
+          </T>
+        ) : null}
       </View>
     </View>
   );
 }
 
-/** The dashed rule between the slip's parts (a one-sided dashed border doesn't draw on Android). */
-function Dash({ t, width }: { t: WalletTheme; width: number }) {
+/** The dashed line between the slip's parts (a border dashed on one side doesn't draw on Android). */
+function Dash({ width }: { width: number }) {
+  const g = useGround();
   return (
-    <Svg width={width} height={2} style={{ marginTop: 16, marginBottom: 8 }}>
-      <SvgLine x1={0} y1={1} x2={width} y2={1} stroke={t.dark ? "rgba(255,255,255,0.14)" : "rgba(21,21,26,0.12)"} strokeWidth={2} strokeDasharray="6 4" />
+    <Svg width={width} height={2} style={{ marginTop: 14, marginBottom: 7 }}>
+      <Line x1={0} y1={1} x2={width} y2={1} stroke={g.border} strokeWidth={2} strokeDasharray="6 4" />
     </Svg>
   );
 }
 
 /** The torn foot: paper with half circles bitten out of it. */
-function Tear({ width, paper }: { width: number; paper: string }) {
+function Tear({ width }: { width: number }) {
+  const bites = Math.round(width / 18);
+  const each = width / bites;
   let edge = `M0 0H${width}V9`;
-  for (let x = Math.floor(width / 18) * 18; x >= 0; x -= 18) edge += `L${Math.min(x + 17, width)} 9A8 8 0 0 0 ${x + 1} 9`;
+  for (let i = bites - 1; i >= 0; i--) edge += `L${(i * each + each - 1).toFixed(2)} 9A${(each / 2 - 1).toFixed(2)} 8 0 0 0 ${(i * each + 1).toFixed(2)} 9`;
   return (
     <Svg width={width} height={10}>
-      <Path d={`${edge}L0 9Z`} fill={paper} />
+      <Path d={`${edge}L0 9Z`} fill={PAPER} />
     </Svg>
   );
 }
 
-function Stamp({ receipt, dark, width }: { receipt: cashout.Receipt; dark: boolean; width: number }) {
-  const stamp = cashout.RECEIPT_STAMP;
-  const color = cashout.RECEIPT_STAMP_COLORS[dark ? "dark" : "light"][receipt.tone];
+/** Where the money is, across the slip's corner. A new one comes down on the paper. */
+function Stamp({ receipt, width }: { receipt: cashout.Receipt; width: number }) {
+  const { x, top, size, tilt, opacity } = cashout.RECEIPT_STAMP;
+  const color = cashout.RECEIPT_STAMP_COLORS.light[receipt.tone];
+  const at = useRef(new Animated.Value(1)).current;
+  const was = useRef(receipt.stamp);
+  useEffect(() => {
+    if (was.current === receipt.stamp) return;
+    was.current = receipt.stamp;
+    at.setValue(1.7);
+    Animated.spring(at, { toValue: 1, speed: 22, bounciness: 7, useNativeDriver: true }).start();
+  }, [at, receipt.stamp]);
   // never so far right that it runs off a narrow screen
-  const centre = Math.min(width * stamp.x, width - 114);
+  const centre = Math.min(width * x, width - 114);
   return (
-    <View pointerEvents="none" style={{ position: "absolute", left: centre - 160, top: stamp.top - 60, width: 320, height: 120, alignItems: "center", justifyContent: "center", opacity: stamp.opacity }}>
-      <View style={{ transform: [{ rotate: `${stamp.tilt}deg` }], borderWidth: 1.5, borderColor: color, borderRadius: 13, padding: 2.5 }}>
+    <View pointerEvents="none" style={{ position: "absolute", left: centre - 160, top: top - 60, width: 320, height: 120, alignItems: "center", justifyContent: "center", opacity }}>
+      <Animated.View style={{ transform: [{ rotate: `${tilt}deg` }, { scale: at }], borderWidth: 1.5, borderColor: color, borderRadius: 13, padding: 2.5 }}>
         <View style={{ borderWidth: 5, borderColor: color, borderRadius: 10, paddingTop: 9, paddingBottom: 6, paddingLeft: 19, paddingRight: 13 }}>
-          <Text allowFontScaling={false} style={{ fontFamily: "Expose-Black", fontSize: stamp.size, lineHeight: stamp.size * 1.1, letterSpacing: stamp.size * 0.14, color }}>
+          <T w="black" size={size} lh={1.1} track={0.14} color={color} allowFontScaling={false}>
             {receipt.stamp}
-          </Text>
+          </T>
         </View>
-      </View>
+      </Animated.View>
     </View>
   );
 }
 
-function Slip({ t, order }: { t: WalletTheme; order: cashout.CashoutOrderView }) {
-  const [width, setWidth] = useState(0);
+export function Slip({ order }: { order: cashout.CashoutOrderView }) {
+  const width = Math.min(useRoom(), WIDEST);
+  const inner = width - PAD * 2;
   const r = cashout.receiptOf(order);
-  const paper = t.dark ? "#1b1b20" : "#fffdf8";
-  const inner = Math.max(width - PAD * 2, 0);
+  const corners = { borderTopLeftRadius: 28, borderTopRightRadius: 28 };
   return (
     // the room above is for the stamp, which hangs off the slip
-    <View style={{ paddingTop: 12 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      <View style={{ backgroundColor: paper, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingHorizontal: PAD, paddingTop: 24, paddingBottom: 8 }}>
+    <View style={{ width, alignSelf: "center", paddingTop: 10 }}>
+      <View style={{ ...corners, backgroundColor: PAPER, paddingHorizontal: PAD, paddingTop: 22, paddingBottom: 6 }}>
         {r.took ? (
-          <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, overflow: "hidden", borderTopLeftRadius: 26, borderTopRightRadius: 26 }}>
-            <Text allowFontScaling={false} numberOfLines={1} style={{ position: "absolute", left: -10, bottom: -46, fontFamily: "Expose-Black", fontSize: 190, letterSpacing: -8, color: t.dark ? "rgba(77,162,255,0.13)" : "rgba(10,114,232,0.09)" }}>
+          <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ ...corners, position: "absolute", top: 0, right: 0, bottom: 0, left: 0, overflow: "hidden" }}>
+            <T w="black" size={190} lh={1} track={-0.05} color="rgba(10,114,232,0.09)" allowFontScaling={false} numberOfLines={1} style={{ position: "absolute", left: 6, bottom: -34 }}>
               {r.took.short}
-            </Text>
+            </T>
           </View>
         ) : null}
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <ReefMark size={18} />
-            <Text style={{ fontFamily: "Expose-Black", fontSize: 15, color: t.ink }}>ReeF</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+            <ReefMark size={20} color="#18c2c2" />
+            <T w="black" size={17} maxFontSizeMultiplier={1}>
+              ReeF
+            </T>
           </View>
-          <Text style={{ fontSize: 12.5, color: t.faint }}>{r.date}</Text>
+          <T size={13.5} color="faint" maxFontSizeMultiplier={1.1}>
+            {r.date}
+          </T>
         </View>
-        <View style={{ marginTop: 28, alignItems: "center" }}>
-          <Text adjustsFontSizeToFit numberOfLines={1} style={{ fontFamily: "Expose-Black", fontSize: 44, color: t.ink }}>
-            {r.nairaWhole}
-            <Text style={{ fontSize: 22, color: t.faint }}>{r.nairaKobo}</Text>
-          </Text>
-          {r.note ? <Text style={{ fontSize: 13, lineHeight: 18, color: t.soft, textAlign: "center", marginTop: 8 }}>{r.note}</Text> : null}
+        <View style={{ marginTop: 26, alignItems: "center" }}>
+          <Big text={r.nairaWhole} small={r.nairaKobo} max={92} room={inner} />
+          {r.note ? (
+            <T size={15.5} color="soft" center style={{ marginTop: 8 }}>
+              {r.note}
+            </T>
+          ) : null}
         </View>
-        <Dash t={t} width={inner} />
-        <Row t={t} label="To" value={r.name} sub={`${r.bank} ${r.account}`} />
-        <Row t={t} label={r.paidLabel} value={r.dollars} sub={r.rate} />
-        <Row t={t} label="Network fee" value="Free" />
-        <Dash t={t} width={inner} />
-        <Row t={t} label="Reference" value={r.reference} mono />
-        {width > 0 ? <Stamp receipt={r} dark={t.dark} width={width} /> : null}
+        <Dash width={inner} />
+        <Row label="To" value={r.name} sub={`${r.bank} ${r.account}`} />
+        <Row label={r.paidLabel} value={r.dollars} sub={r.rate} />
+        <Dash width={inner} />
+        <Row label="Reference" value={r.reference} mono />
+        <Stamp receipt={r} width={width} />
       </View>
-      {width > 0 ? <Tear width={width} paper={paper} /> : null}
+      <Tear width={width} />
     </View>
   );
 }
 
-export function CashoutReceipt({ t, order }: { t: WalletTheme; order: cashout.CashoutOrderView }) {
+/** What can be done with a receipt: a paid one is passed on as a picture, and the dollars' own transfer can be looked up by anybody. */
+export function ReceiptFoot({ order, digest = order.depositDigest, children }: { order: cashout.CashoutOrderView; /** the transfer, when the list it was opened from knows it */ digest?: string | null; children?: ReactNode }) {
   const [sharing, setSharing] = useState(false);
-  const r = cashout.receiptOf(order);
-
-  // Only money that arrived is shareable.
-  if (sharing && r.canShare) return <SharePicture t={t} order={order} onBack={() => setSharing(false)} />;
-
   return (
-    <View style={{ gap: 12 }}>
-      <Slip t={t} order={order} />
-      {r.canShare ? <Primary t={t} label="Share" onPress={() => setSharing(true)} /> : null}
-      {order.depositDigest && walletConfig ? (
-        <Text onPress={() => void Linking.openURL(wallet.explorerTxUrl(walletConfig!.network, order.depositDigest!))} style={{ textAlign: "center", fontFamily: "Expose-Bold", fontSize: 13, color: t.faint, padding: 4 }}>
-          View the transfer on Sui
-        </Text>
-      ) : null}
-    </View>
+    <>
+      {children}
+      {cashout.receiptOf(order).canShare ? <Main icon="share" label="Share" onPress={() => setSharing(true)} /> : null}
+      {digest && walletConfig ? <Quiet icon="out" label="View the transfer on Sui" onPress={() => void Linking.openURL(wallet.explorerTxUrl(walletConfig!.network, digest))} /> : null}
+      <SharePicture order={order} open={sharing} onClose={() => setSharing(false)} />
+    </>
   );
+}
+
+/** The receipt as a pop-up, over the screen it belongs to. */
+export function ReceiptSheet({ order, onClose }: { order: cashout.CashoutOrderView | null; onClose: () => void }) {
+  // The slip is still there while the pop-up goes down.
+  const last = useRef(order);
+  if (order) last.current = order;
+  const shown = last.current;
+  return <Sheet open={order !== null} onClose={onClose} tone="cashout" title="Receipt" top={shown ? <Slip order={shown} /> : null} foot={shown ? <ReceiptFoot key={shown.id} order={shown} /> : undefined} />;
 }

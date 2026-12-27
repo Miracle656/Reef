@@ -5,7 +5,8 @@ import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { cashout, onramp, wallet } from "@umbra/core";
 import { BankByName } from "@/components/bank-badge";
-import { Amount, Big, CoinIcon, CopyPill, EVEN, Fact, Field, Finished, Glyph, Job, JobSkeleton, JobStuck, Main, Name, Notice, Numbered, OnTone, Pad, Pill, Quiet, Sentence, Sheet, T, Tap, Way, Wrong, bigNaira, paintOf, useGround } from "@/components/kit";
+import { Amount, Big, CoinIcon, CopyPill, EVEN, Fact, Field, Finished, Glyph, Job, JobSkeleton, JobStuck, Main, Name, Notice, Numbered, OnTone, Pad, Pill, Quiet, Sentence, Sheet, T, Tap, Way, Wrong, bigNaira, paintOf, useGround, useHome, useTiny } from "@/components/kit";
+import { ToWelcome } from "@/components/to-welcome";
 import { useAuth } from "@/lib/auth";
 import { walletConfig } from "@/lib/config";
 import { OnrampApiError, OnrampLockedError, activeOnrampOrder, onrampCall, useOnrampInfo, type OnrampInfo } from "@/lib/onramp";
@@ -49,9 +50,12 @@ export default function AddMoneyScreen() {
   const router = useRouter();
   const { address } = useAuth();
   const info = useOnrampInfo(address);
-  if (!address || !walletConfig) return null;
-  if (info.isLoading) return <JobSkeleton tone="add" title={TITLE} />;
-  if (!info.data?.available) {
+  // Switched off while somebody is paying: the bank details they were given stay in front of them.
+  const live = useRef<LiveInfo | null>(null);
+  if (info.data?.available) live.current = info.data;
+  if (!address || !walletConfig) return <ToWelcome />;
+  if (info.isLoading && !live.current) return <JobSkeleton tone="add" title={TITLE} />;
+  if (!live.current) {
     return (
       <JobStuck
         tone="add"
@@ -64,7 +68,7 @@ export default function AddMoneyScreen() {
       </JobStuck>
     );
   }
-  return <AddMoney address={address} info={info.data} />;
+  return <AddMoney address={address} info={live.current} />;
 }
 
 /**
@@ -76,7 +80,8 @@ export default function AddMoneyScreen() {
  * holds either, and keeps none of the personal details typed here.
  */
 function AddMoney({ address, info }: { address: string; info: LiveInfo }) {
-  const router = useRouter();
+  const home = useHome();
+  const tiny = useTiny();
   const qc = useQueryClient();
   const g = useGround();
   const { passkeyWallet } = useAuth();
@@ -222,10 +227,6 @@ function AddMoney({ address, info }: { address: string; info: LiveInfo }) {
     setError(null);
     setNin("");
     setStep({ name: "amount" });
-  };
-  const home = () => {
-    router.dismissAll();
-    router.replace("/" as never);
   };
 
   const rehearsal = info.mode === "mock" ? <Notice>Rehearsal: these bank details are made up. Don&apos;t send money to them.</Notice> : null;
@@ -491,13 +492,15 @@ function AddMoney({ address, info }: { address: string; info: LiveInfo }) {
             </T>
             <Amount label="Dollars to add" prefix="$" value={amount} />
             <T w="bold" size={15} color={wrong ? "danger" : "ink"} accessibilityLiveRegion="polite" style={{ marginTop: 10 }}>
-              {wrong ?? `From ${dollars(min)} to ${dollars(max)}, as USDC in this wallet`}
+              {wrong ?? (tiny && info.rate ? (estimate ? `You transfer about ${formatNgn(estimate)}, plus a small fee` : `Today, $1 costs about ${formatNgn(info.rate.toFixed(2))}`) : `From ${dollars(min)} to ${dollars(max)}, as USDC in this wallet`)}
             </T>
-            <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
-              {quick.map((c) => (
-                <Pill key={c.toString()} on={cents === c} label={`$${c / 100n}`} onPress={() => set(cashout.fromHundredths(c))} style={EVEN} />
-              ))}
-            </View>
+            {tiny ? null : (
+              <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
+                {quick.map((c) => (
+                  <Pill key={c.toString()} on={cents === c} label={`$${c / 100n}`} onPress={() => set(cashout.fromHundredths(c))} style={EVEN} />
+                ))}
+              </View>
+            )}
           </>
         }
         foot={
@@ -526,7 +529,7 @@ function AddMoney({ address, info }: { address: string; info: LiveInfo }) {
             </Tap>
           </OnTone>
         ) : null}
-        {info.rate ? (
+        {info.rate && !tiny ? (
           <View accessibilityLiveRegion="polite">
             <T w="bold" size={16}>
               {estimate ? "You transfer about" : "Today, $1 costs about"}

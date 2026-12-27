@@ -4,9 +4,10 @@ import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
+import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { payRequest, shop, wallet } from "@umbra/core";
 import { walletConfig } from "@/lib/config";
-import { ShopApiError, orderAction, useMyShop, useSales, useSaveShop, type ShopDraft } from "@/lib/shop";
+import { ShopApiError, ShopChangedError, recordRefund, refundMayCome, refundWont, useMyShop, useSales, useSaveShop, type ShopDraft } from "@/lib/shop";
 import { TONE } from "@/lib/tones";
 import { sendErrorMessage, useWalletOwner, useWalletSend, type PreparedSend } from "@/lib/wallet";
 import { dayOf, timeOf, when } from "@/lib/when";
@@ -164,12 +165,18 @@ function ShopEditor({ address, config, current, viewOnly, sides }: { address: st
   const [about, setAbout] = useState(current?.about ?? "");
   const [symbol, setSymbol] = useState(current?.coin ?? dollars[0]?.symbol ?? config.coins[0]?.symbol ?? "");
   const coin = config.coins.find((c) => c.symbol === symbol) ?? config.coins[0]!;
-  const [lines, setLines] = useState<Line[]>(() => (current?.items ?? []).map((i) => ({ id: i.id, name: i.name, price: wallet.formatUnits(i.price, coin.decimals) })));
+  const linesOf = (s: shop.Shop | null): Line[] => {
+    const c = config.coins.find((k) => k.symbol === s?.coin) ?? coin;
+    return (s?.items ?? []).map((i) => ({ id: i.id, name: i.name, price: wallet.formatUnits(i.price, c.decimals) }));
+  };
+  const [lines, setLines] = useState<Line[]>(() => linesOf(current));
   /** the line just added, which is typed in next */
   const [added, setAdded] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  /** the shop these fields were filled from: read again meanwhile, it may be newer than what stands here */
+  const from = useRef(current);
 
   const shownHandle = handleTyped ? handle : shop.suggestHandle(name);
   const touch = () => {
@@ -192,10 +199,19 @@ function ShopEditor({ address, config, current, viewOnly, sides }: { address: st
     const draft: ShopDraft = { handle: shownHandle, name, about, coin: coin.symbol, items };
     setBusy(true);
     try {
-      await save(address, draft, current);
+      from.current = await save(address, draft, from.current);
       setSaved(true);
     } catch (e) {
       setError(errorText(e));
+      if (e instanceof ShopChangedError && e.now) {
+        from.current = e.now;
+        setName(e.now.name);
+        setHandle(e.now.handle);
+        setHandleTyped(true);
+        setAbout(e.now.about);
+        setSymbol(e.now.coin);
+        setLines(linesOf(e.now));
+      }
     } finally {
       setBusy(false);
     }
@@ -624,22 +640,17 @@ function Sale({ order, address, config, viewOnly }: { order: shop.ShopOrder; add
   async function confirm(p: PreparedSend) {
     setError(null);
     setBusy(true);
+    const coming = TransactionDataBuilder.getDigestFromBytes(p.bytes);
+    refundMayCome(order.id, coming);
     try {
-      const { digest } = await send(p);
-      // The money is back with the customer. Now the list: the server checks the chain, which takes a moment to show it.
-      let listed: shop.ShopOrder | null = null;
-      for (let i = 0; i < 12 && !listed; i++) {
-        try {
-          listed = await orderAction(order.id, "refund", digest);
-        } catch (e) {
-          if (!(e instanceof ShopApiError) || (e.code !== "not_yet" && e.status !== 0 && e.status < 500)) throw e;
-          await new Promise((r) => setTimeout(r, 700 + i * 300));
-        }
-      }
+      const { digest } = await send(p, `refund:${order.id}`);
+      // The money is back with the customer. Now the list.
+      const listed = await recordRefund(order.id, digest);
       setPrepared(null);
-      setDone({ digest, listed: Boolean(listed) });
+      setDone({ digest, listed });
       await qc.invalidateQueries({ queryKey: ["shop", "sales"] });
     } catch (e) {
+      if (!wallet.mayArrive(p.bytes)) refundWont(order.id, coming);
       setError(errorText(e));
     } finally {
       setBusy(false);
@@ -689,6 +700,7 @@ function Sale({ order, address, config, viewOnly }: { order: shop.ShopOrder; add
         }
       >
         <p className="text-[16px] font-medium leading-snug">It comes out of this wallet and can&apos;t be undone.</p>
+        <p className="mt-1.5 text-[15px] leading-snug text-ink-soft">Paid from an exchange? This goes to the exchange, not to the customer. Ask for their own address and use Send instead.</p>
         <dl className="mt-1">
           <Fact label="Network fee">{prepared.fee > 0n ? `${wallet.formatAmount(prepared.fee, 9, 6)} SUI` : "None"}</Fact>
         </dl>

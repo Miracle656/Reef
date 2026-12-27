@@ -70,7 +70,7 @@ const Host = ({ host }: { host: string }) => (
  * asks and the one thing it is about: what connects, what moves, where a link
  * goes. Beside it, what that means, and the two answers.
  */
-export function Ask({ app, host, asked, busy, error, failed, onNo, onYes }: { app: MiniApp; host: string; asked: Asked; busy: boolean; error: string | null; /** it was tried and didn't work: there is nothing left to approve */ failed: boolean; onNo: () => void; onYes: () => void }) {
+export function Ask({ app, host, asked, busy, error, failed, unsure, onNo, onYes }: { app: MiniApp; host: string; asked: Asked; busy: boolean; error: string | null; /** it was tried and didn't work: there is nothing left to approve */ failed: boolean; /** it was sent and may have worked: closing this isn't a no any more */ unsure: boolean; onNo: () => void; onYes: () => void }) {
   const tx = asked.kind === "transaction" ? asked : null;
   const problem = tx?.error ?? (failed ? (error ?? "The transaction couldn't be prepared.") : null);
   const from = <From app={app} host={host} />;
@@ -270,7 +270,7 @@ export function Ask({ app, host, asked, busy, error, failed, onNo, onYes }: { ap
           <span className="font-medium">What is listed here covers coins only: a transaction can also move other things you own (collectibles, positions). Approve only if you trust this app.</span>
         </Notice>
       </div>
-      {answers("Approve")}
+      {answers("Approve", unsure ? "Close" : "Reject")}
     </Job>
   );
 }

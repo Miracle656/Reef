@@ -100,10 +100,11 @@ describe("a scanned code", () => {
 
 describe("knowing a request was paid", () => {
   it("goes by the balance growing by at least what was asked", () => {
-    expect(payRequest.balancePaid(usd("3"), usd("15.5"), usd("12.5"))).toBe(true);
-    expect(payRequest.balancePaid(usd("3"), usd("20"), usd("12.5"))).toBe(true);
-    expect(payRequest.balancePaid(usd("3"), usd("15.49"), usd("12.5"))).toBe(false);
-    expect(payRequest.balancePaid(usd("3"), usd("1"), usd("12.5"))).toBe(false);
+    expect(payRequest.balanceSays(usd("3"), usd("15.5"), usd("12.5"))).toBe("paid");
+    // $20 from a friend is not the customer's $12.50
+    expect(payRequest.balanceSays(usd("3"), usd("23"), usd("12.5"))).toBe("more");
+    expect(payRequest.balanceSays(usd("3"), usd("15.49"), usd("12.5"))).toBeNull();
+    expect(payRequest.balanceSays(usd("3"), usd("1"), usd("12.5"))).toBeNull();
   });
 
   it("finds the payment: money in, this coin, this amount, after the request went up", () => {

@@ -6,11 +6,11 @@
  */
 import { useCallback, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { apps } from "@umbra/core";
+import { ANSWER_MS, apps, fetchWithin } from "@umbra/core";
 import { useWalletSignMessage } from "./wallet";
 
 async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { cache: "no-store" });
+  const res = await fetchWithin(ANSWER_MS, url, { cache: "no-store" });
   const json = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
   if (!res.ok || !json) throw new Error(json?.error ?? "That can't be read right now.");
   return json;
@@ -72,7 +72,7 @@ export function useSubmitReview() {
           : { action: "review", app: draft.app, owner, rating: draft.rating, text: draft.text.trim(), timestamp: Date.now() },
       );
       const signature = await sign(apps.canonicalReviewBytes(message));
-      const res = await fetch("/api/apps/reviews", {
+      const res = await fetchWithin(ANSWER_MS, "/api/apps/reviews", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message, signature }),

@@ -8,7 +8,7 @@
 import { useCallback } from "react";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { useQuery } from "@tanstack/react-query";
-import { onramp } from "@umbra/core";
+import { ANSWER_MS, PAYOUT_MS, fetchWithin, onramp } from "@umbra/core";
 import { SIGN_IN, WALLET_NETWORK } from "./config";
 import { useWalletSignMessage } from "./wallet";
 
@@ -31,9 +31,11 @@ export function useOnrampInfo(address: string | null) {
     enabled: Boolean(WALLET_NETWORK && address),
     staleTime: 30_000,
     refetchInterval: 60_000,
+    retry: 1,
     queryFn: async (): Promise<OnrampInfo> => {
-      const res = await fetch(`/api/onramp?owner=${encodeURIComponent(normalizeSuiAddress(address!))}`, { cache: "no-store" });
-      if (!res.ok) return { available: false };
+      const res = await fetchWithin(ANSWER_MS, `/api/onramp?owner=${encodeURIComponent(normalizeSuiAddress(address!))}`, { cache: "no-store" });
+      // A hiccup isn't a "no": what was read before stays, and so does a screen somebody is half-way through.
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return (await res.json()) as OnrampInfo;
     },
   });
@@ -95,14 +97,14 @@ export function useOnrampApi() {
         }
         session = await pending;
       }
-      const res = await fetch("/api/onramp", {
+      const res = await fetchWithin(PAYOUT_MS, "/api/onramp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: { ...draft, owner, timestamp: Date.now() }, session }),
         cache: "no-store",
       });
       const json = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
-      if (!res.ok) {
+      if (!res.ok || !json) {
         if (res.status === 401) sessions.delete(owner);
         throw new OnrampApiError(json?.error ?? "Adding money isn't answering. Try again in a minute.", json?.code ?? "provider", res.status);
       }

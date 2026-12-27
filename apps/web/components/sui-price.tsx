@@ -2,6 +2,7 @@
 
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ANSWER_MS, fetchWithin } from "@umbra/core";
 import { cn } from "@/lib/utils";
 
 /**
@@ -20,7 +21,7 @@ export function useSuiPrices(range: Range, on = true) {
     // The line for the last choice stays, faded, until the next one is here.
     placeholderData: (before: Points | undefined) => before,
     queryFn: async (): Promise<Points> => {
-      const res = await fetch(`/api/chart?range=${range}`);
+      const res = await fetchWithin(ANSWER_MS, `/api/chart?range=${range}`);
       if (!res.ok) throw new Error("The chart can't be loaded right now.");
       return ((await res.json()) as { points: Points }).points;
     },

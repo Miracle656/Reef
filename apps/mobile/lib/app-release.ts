@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import * as Application from "expo-application";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { useQuery } from "@tanstack/react-query";
+import { ANSWER_MS, fetchWithin } from "@umbra/core";
 import { WALLET_API_URL } from "./config";
 
 /** The newest app there is to install, as the web wallet lists it (`/api/app-release`). */
@@ -49,7 +50,7 @@ export function useAppRelease() {
     queryKey: ["app-release"],
     staleTime: 10 * 60_000,
     queryFn: async () => {
-      const res = await fetch(`${WALLET_API_URL}/api/app-release`, { headers: { accept: "application/json" } });
+      const res = await fetchWithin(ANSWER_MS, `${WALLET_API_URL}/api/app-release`, { headers: { accept: "application/json" } });
       if (!res.ok) throw new Error(`release ${res.status}`);
       return readRelease(await res.json());
     },

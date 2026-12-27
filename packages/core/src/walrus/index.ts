@@ -3,6 +3,7 @@
  * mobile-friendly: one PUT per blob instead of fanning out to storage nodes).
  */
 import type { UmbraConfig, WalrusConfig } from "../config";
+import { fetchWithin } from "../fetch-within";
 
 export interface UploadResult {
   blobId: string;
@@ -34,6 +35,9 @@ export function extractBlobId(data: WalrusPublisherResponse): Extracted | null {
   return null;
 }
 
+/** How long one publisher gets: a photo over a slow line needs a while. */
+const UPLOAD_MS = 90_000;
+
 /** Upload bytes to Walrus, trying publishers in order until one succeeds. */
 export async function uploadBlob(
   walrus: WalrusConfig,
@@ -51,7 +55,7 @@ export async function uploadBlob(
       // typings. Re-allocating into a fresh ArrayBuffer-backed array avoids the
       // TS 5.7 `Uint8Array<ArrayBufferLike>` vs `BlobPart` mismatch under DOM lib.
       const body = data instanceof Blob ? data : new Blob([new Uint8Array(data)]);
-      const res = await fetch(endpoint, { method: "PUT", body });
+      const res = await fetchWithin(UPLOAD_MS, endpoint, { method: "PUT", body });
       if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
       const json = (await res.json()) as WalrusPublisherResponse;
       const found = extractBlobId(json);

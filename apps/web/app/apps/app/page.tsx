@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { apps } from "@umbra/core";
+import { ANSWER_MS, apps, fetchWithin } from "@umbra/core";
 import { AppReviews, RatingChip } from "@/components/app-reviews";
 import { Big, Fact, Glyph, GoLink, Job, JobPage, JobSkeleton, JobStuck, Notice } from "@/components/job";
 import { MiniAppIcon } from "@/components/miniapp-grid";
@@ -39,7 +39,7 @@ export default function AppPage() {
   // A listed app that isn't a mini app can still open here if its site allows a frame.
   const frame = useQuery({
     queryKey: ["apps", "frame", id],
-    queryFn: async () => ((await (await fetch(`/api/apps/frame?id=${encodeURIComponent(id!)}`)).json()) as { frame?: string | null }).frame ?? null,
+    queryFn: async () => ((await (await fetchWithin(ANSWER_MS, `/api/apps/frame?id=${encodeURIComponent(id!)}`)).json()) as { frame?: string | null }).frame ?? null,
     enabled: Boolean(id && !origin),
     staleTime: 30 * 60_000,
     retry: 0,

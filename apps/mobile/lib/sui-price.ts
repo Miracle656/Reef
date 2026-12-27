@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { ANSWER_MS, fetchWithin } from "@umbra/core";
 import { WALLET_API_URL } from "./config";
 
 /** SUI's price over time, from the web wallet's /api/chart. For showing only: nothing that moves money is worked out from it. */
@@ -13,7 +14,7 @@ export function useSuiPrices(range: Range, on = true) {
     // The line for the last choice stays until the next one is here.
     placeholderData: (before: Points | undefined) => before,
     queryFn: async (): Promise<Points> => {
-      const res = await fetch(`${WALLET_API_URL}/api/chart?range=${range}`);
+      const res = await fetchWithin(ANSWER_MS, `${WALLET_API_URL}/api/chart?range=${range}`);
       if (!res.ok) throw new Error("The chart can't be loaded right now.");
       return ((await res.json()) as { points: Points }).points;
     },

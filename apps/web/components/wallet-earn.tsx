@@ -12,7 +12,7 @@ import { WalletDone } from "./wallet-done";
 import { walletConfig } from "@/lib/config";
 import { earnErrorMessage, useEarn, useEarnActions, type PreparedEarn } from "@/lib/earn";
 import { TONE } from "@/lib/tones";
-import { useWalletBalances, useWalletOwner } from "@/lib/wallet";
+import { isPromptFailure, useWalletBalances, useWalletOwner } from "@/lib/wallet";
 
 type Step =
   | { name: "list" }
@@ -201,6 +201,8 @@ function Mine() {
                 setStep({ name: "done", prepared: p, digest });
               } catch (e) {
                 setError(earnErrorMessage(e));
+                // It ran and failed, or was turned down: what was built is spent, so it is prepared again from the form.
+                if (!isPromptFailure(e) && !wallet.mayArrive(p.bytes)) setStep({ name: "form", action: p.action, symbol: p.coin.symbol });
               } finally {
                 setBusy(false);
               }

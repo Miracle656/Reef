@@ -1,16 +1,15 @@
 # @umbra/ui
 
-ReeF's design system: **smooth, clean neobrutalism**. Near-monochrome paper/ink
-palette, 2px ink borders, hard (no-blur) offset shadows, softened corners, and a
-single sparing teal accent. Confident, not loud.
+What ReeF looks like, for the web and the phone alike. No React here: each app draws with its own
+pieces (`apps/web/components`, `apps/mobile/components/kit`) from the same colours, signs and measures.
+The rules behind them are D-29 and D-30 in [`CLAUDE.md`](../../CLAUDE.md).
 
-- `src/tokens.ts` — framework-agnostic tokens (palette light/dark, spacing,
-  radius, hard shadows, motion, type). Consumed by web (Tailwind) and mobile
-  (NativeWind, later).
-- `src/theme.css` — Tailwind v4 theme: CSS-var tokens + `.dark`, the `neo` /
-  `neo-press` interaction utilities, minimal scrollbars. Imported by `apps/web`.
-
-```css
-@import "tailwindcss";
-@import "@umbra/ui/theme.css";
-```
+| Import | What it is |
+|---|---|
+| `@umbra/ui/tones` | One colour for each job (Send, Cash out…), and somebody's own colour, from their address. |
+| `@umbra/ui/big-type` | How wide each letter of the brand type is, so an amount or a word is set as large as its space allows without measuring the page first. |
+| `@umbra/ui/glyphs` | The signs, each one stroke on a 24 by 24 square. |
+| `@umbra/ui/claim-art` | A money link's cards, drawn as SVG from outlines. |
+| `@umbra/ui/post-text` | What is in somebody's words: links, people, a quoted post. |
+| `@umbra/ui/theme.css` | The web's Tailwind v4 theme: its colours in light and in dark. |
+| `@umbra/ui` | The older tokens (spacing, radius, shadows), which the phone's Google-era screens still use. |

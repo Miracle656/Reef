@@ -46,7 +46,7 @@ export function SunMoon({ dark, size = 21 }: { dark: boolean; size?: number }) {
 }
 
 /** One of the mark's four drops, pointing up from the centre (the same drawing as assets/brand and the web's components/reef-mark.tsx). */
-const DROP = "M0,-98 C10,-80 38,-62 38,-40 A38 38 0 1 1 -38,-40 C-38,-62 -10,-80 0,-98 Z";
+export const DROP = "M0,-98 C10,-80 38,-62 38,-40 A38 38 0 1 1 -38,-40 C-38,-62 -10,-80 0,-98 Z";
 
 /** ReeF's mark. */
 export function ReefMark({ size = 34, color }: { size?: number; color?: string }) {

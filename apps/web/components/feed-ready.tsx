@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { ANSWER_MS, fetchWithin } from "@umbra/core";
 import { isConfigured, SOCIAL_API_URL } from "@/lib/config";
 import { Notice } from "./job";
 
@@ -15,7 +16,7 @@ export function useFeedReady() {
     queryKey: ["feed-health"],
     staleTime: 60_000,
     queryFn: async () => {
-      const res = await fetch(`${SOCIAL_API_URL}/health`);
+      const res = await fetchWithin(ANSWER_MS, `${SOCIAL_API_URL}/health`);
       if (res.status === 503) return { up: false, canPost: false };
       if (!res.ok) throw new Error(`The feed's server answered ${res.status}`);
       const body = (await res.json()) as { sponsor?: string | null };

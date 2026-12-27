@@ -5,7 +5,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import { cashout, wallet } from "@umbra/core";
 import { activeOrder, CashoutApiError, CashoutLockedError, formatNgn, useCashoutApi, type CashoutInfo } from "@/lib/cashout";
 import { TONE } from "@/lib/tones";
-import { sendErrorMessage, useWalletSend, type PreparedSend } from "@/lib/wallet";
+import { isPromptFailure, sendErrorMessage, useWalletSend, type PreparedSend } from "@/lib/wallet";
 import { coinInLink } from "@/lib/wallet-nav";
 import { toast } from "./toaster";
 import { BankBadge, BankPicker } from "./bank-picker";
@@ -21,7 +21,7 @@ type Order = cashout.CashoutOrderView;
 type Step =
   | { name: "form" }
   /** the order exists and its rate is locked; nothing has been sent yet */
-  | { name: "review"; order: Order; prepared: PreparedSend | null }
+  | { name: "review"; order: Order }
   /** the dollars were sent (or the order is being followed after a reload) */
   | { name: "status"; order: Order };
 
@@ -31,6 +31,9 @@ const POLL_MS = 5_000;
 
 const errorText = (e: unknown) => (e instanceof CashoutApiError ? e.message : sendErrorMessage(e));
 const dollars = (cents: bigint) => `$${cashout.fromHundredths(cents)}`;
+const STRANDS = "That would leave less than $0.01 in your wallet, which the network doesn't allow. Change it by a cent.";
+/** What the server says now. The transfer this browser made is remembered: the note about it may not have got there. */
+const newer = (was: Order, now: Order): Order => ({ ...now, depositDigest: now.depositDigest ?? was.depositDigest });
 
 function clock(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -97,6 +100,11 @@ export function WalletCashout({
   const [paused, setPaused] = useState(false);
   /** one id per distinct request, so a retry after a dropped connection can't make a second order */
   const pendingOrderId = useRef<string | null>(null);
+  /** the transfer of the order under review, once it has been built and tried out. It is kept: the same bytes can only ever run once */
+  const [transfer, setTransfer] = useState<PreparedSend | null>(null);
+  const [round, setRound] = useState(0);
+  /** its dollars may have gone: nobody can say yet */
+  const [maybe, setMaybe] = useState(false);
 
   useEffect(() => setResumable(activeOrder.get(address)), [address]);
 
@@ -143,7 +151,7 @@ export function WalletCashout({
       try {
         const { order } = await api(address, { action: "get", orderId: following }, { quiet: true });
         if (stopped) return;
-        setStep((s) => (s.name === "status" && s.order.id === order.id ? { name: "status", order } : s));
+        setStep((s) => (s.name === "status" && s.order.id === order.id ? { name: "status", order: newer(s.order, order) } : s));
         if (cashout.isTerminal(order.status)) activeOrder.set(address, null);
       } catch (e) {
         // The confirmation ran out: stop and offer a button. Anything else:
@@ -158,6 +166,24 @@ export function WalletCashout({
   }, [following, address, api]);
 
   const selected = sellable.find((b) => b.coin.symbol === symbol) ?? sellable[0];
+
+  // Built as soon as there is an order, so the fee that is shown is the real one, the button signs exactly what was tried and the passkey prompt follows the tap at once.
+  const reviewing = step.name === "review" ? step.order : null;
+  useEffect(() => {
+    setTransfer(null);
+    if (!reviewing || !selected) return;
+    let stale = false;
+    prepare(address, { coin: selected.coin, amount: BigInt(reviewing.amountStable), recipient: reviewing.depositAddress }).then(
+      (built) => !stale && setTransfer(built),
+      (e) => !stale && setError(errorText(e)),
+    );
+    return () => {
+      stale = true;
+    };
+    // The balances are read again and again: only another order, or another try at it, is a reason to build again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewing?.id, round]);
+
   if (!selected) {
     return (
       <JobStuck tone="cashout" title="Cash out">
@@ -171,6 +197,10 @@ export function WalletCashout({
   const maxCents = BigInt(info.maxCents);
   const centsUnit = 10n ** BigInt(coin.decimals - 2);
   const haveCents = selected.total / centsUnit;
+  const mostCents = cashout.centsToSpend(selected, maxCents);
+  const hasSui = balances.some((b) => b.coin.symbol === "SUI" && b.total > 0n);
+  /** Part of a cent would be stranded, and there is no SUI to pay an ordinary fee with instead. */
+  const strands = (base: bigint) => !hasSui && wallet.crumbsLeft(selected, base) > 0n;
   const amountOf = (base: bigint) => `${wallet.formatAmount(base, coin.decimals, coin.decimals)} ${coin.symbol}`;
 
   // What the typed amount means in the other currency, at today's (not yet locked) rate.
@@ -209,9 +239,11 @@ export function WalletCashout({
           ? `The most you can cash out at once is ${dollars(maxCents)}.`
           : cents !== null && cents > haveCents
             ? `You only have ${amountOf(selected.total)}.`
-            : !accountMatches
-              ? "Add the bank account to pay."
-              : null;
+            : kind === "stable" && strands(typed * centsUnit)
+              ? STRANDS
+              : !accountMatches
+                ? "Add the bank account to pay."
+                : null;
 
   function changed() {
     setError(null);
@@ -245,10 +277,13 @@ export function WalletCashout({
       if (BigInt(order.amountStable) > selected!.total) {
         throw new Error(`This cash-out needs ${amountOf(BigInt(order.amountStable))} and you have ${amountOf(selected!.total)}. Try a smaller amount.`);
       }
+      // Naira are turned into cents by the server, so this is only known now.
+      if (strands(BigInt(order.amountStable))) throw new Error(STRANDS);
       activeOrder.set(address, order.id);
       setResumable(null);
+      setMaybe(false);
       setNowMs(Date.now());
-      setStep({ name: "review", order, prepared: null });
+      setStep({ name: "review", order });
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -256,27 +291,32 @@ export function WalletCashout({
     }
   }
 
-  async function sendDollars(order: Order, already: PreparedSend | null) {
+  async function sendDollars(order: Order, transfer: PreparedSend) {
     setError(null);
     setBusy("send");
-    let prepared = already;
     try {
-      // Built once and reused on a retry: the same bytes can only ever execute once.
-      prepared ??= await prepare(address, { coin, amount: BigInt(order.amountStable), recipient: order.depositAddress });
-      setStep({ name: "review", order, prepared });
-      const { digest } = await send(prepared);
-      toast(`Sent ${amountOf(prepared.amount)} ✓`);
-      let next: Order = { ...order, depositDigest: digest };
-      try {
-        // `quiet`: the tap was spent on the transfer, so this must not prompt again.
-        next = (await api(address, { action: "deposit", orderId: order.id, digest }, { quiet: true })).order;
-      } catch {
-        /* the transfer is what matters; the status page keeps working without this note */
-      }
+      const { digest } = await send(transfer, `cashout:${order.id}`, cashout.sendBy(order));
+      toast(`Sent ${amountOf(transfer.amount)} ✓`);
+      setMaybe(false);
       setPaused(false);
-      setStep({ name: "status", order: next });
+      setStep({ name: "status", order: { ...order, depositDigest: digest } });
+      // The server is told, and nobody waits for it: the transfer is what counts, and the status is asked for again anyway.
+      // `quiet`: the tap was spent on the transfer, so this must not prompt.
+      void api(address, { action: "deposit", orderId: order.id, digest }, { quiet: true }).then(
+        ({ order: now }) => setStep((s) => (s.name === "status" && s.order.id === now.id ? { name: "status", order: newer(s.order, now) } : s)),
+        () => undefined,
+      );
     } catch (e) {
       setError(errorText(e));
+      if (wallet.mayArrive(transfer.bytes)) {
+        // A prompt closed on a second try says nothing about the first.
+        if (e instanceof wallet.MaybeSentError) setMaybe(true);
+        else if (e instanceof wallet.NotArrivedError) setMaybe(false);
+      } else {
+        // Nothing will come of it: what was built may be spent or out of date now.
+        setMaybe(false);
+        setRound((n) => n + 1);
+      }
     } finally {
       setBusy(null);
     }
@@ -290,7 +330,7 @@ export function WalletCashout({
       if (cashout.isTerminal(order.status)) activeOrder.set(address, null);
       setResumable(null);
       setPaused(false);
-      setStep({ name: "status", order });
+      setStep((s) => ({ name: "status", order: s.name !== "form" && s.order.id === order.id ? newer(s.order, order) : order }));
     } catch (e) {
       // An order we can no longer read isn't worth offering again.
       if (e instanceof CashoutApiError && e.status === 404) {
@@ -323,10 +363,12 @@ export function WalletCashout({
     pendingOrderId.current = null;
   }
 
-  /** Drops an order nothing was sent for. It simply runs out on its own. */
-  function cancel() {
-    activeOrder.set(address, null);
+  /** Leaves an order. One nothing was sent for simply runs out on its own; one whose dollars may have gone can still be followed. */
+  function cancel(id: string) {
     startOver();
+    setMaybe(false);
+    if (maybe) setResumable(id);
+    else activeOrder.set(address, null);
   }
 
   const rehearsal =
@@ -388,7 +430,9 @@ export function WalletCashout({
   if (step.name === "review") {
     const o = step.order;
     const left = o.expiresAtMs - nowMs;
-    const tooLate = left <= SAFETY_MARGIN_MS;
+    const sending = busy === "send";
+    // While it is being sent nobody can say that nothing was.
+    const tooLate = !sending && left <= SAFETY_MARGIN_MS;
     const share = Math.max(0, Math.min(1, left / Math.max(1, o.expiresAtMs - o.createdAtMs)));
     const bank = cashout.BANKS.find((b) => b.code === bankCode);
     return (
@@ -396,7 +440,7 @@ export function WalletCashout({
         tone="cashout"
         title="Check and cash out"
         step="review"
-        onBack={busy !== null ? undefined : cancel}
+        onBack={busy !== null ? undefined : () => cancel(o.id)}
         top={
           <>
             <p className="text-[17px] font-bold">Bank receives</p>
@@ -407,7 +451,7 @@ export function WalletCashout({
             {/* the time that is left, running out */}
             <div className={`relative mt-6 h-12 overflow-hidden rounded-full ${tooLate ? "bg-[#86150b] text-[#f6f5f1]" : "bg-black/10"}`}>
               {tooLate ? null : <span aria-hidden className="absolute inset-y-0 left-0 bg-black/15 transition-[width] duration-1000 ease-linear motion-reduce:transition-none" style={{ width: `${(share * 100).toFixed(1)}%` }} />}
-              <span className="relative flex h-full items-center px-5 text-[16px] font-black">{tooLate ? "Time is up" : `Rate held for ${clock(left)}`}</span>
+              <span className="relative flex h-full items-center px-5 text-[16px] font-black">{sending ? "Sending…" : tooLate ? "Time is up" : `Rate held for ${clock(left)}`}</span>
             </div>
           </>
         }
@@ -424,24 +468,43 @@ export function WalletCashout({
         </div>
         <dl className="mt-3">
           <Fact label="Rate">{formatNgn(Number(o.rate).toFixed(2))} per $1</Fact>
-          <Fact label="Network fee">None</Fact>
+          <Fact label="Network fee">{!transfer ? "Checking…" : transfer.fee ? `${wallet.formatAmount(transfer.fee, 9, 6)} SUI` : "None"}</Fact>
         </dl>
-        <p className={`text-[15px] leading-snug ${tooLate ? "font-bold text-danger" : "text-ink-soft"}`}>
-          {tooLate
-            ? "There isn't enough time left to send safely. Start again to get a fresh rate; nothing has been sent."
-            : "Check the account name. Once the dollars are sent this can't be undone."}
-        </p>
+        {maybe ? null : (
+          <p className={`text-[15px] leading-snug ${tooLate ? "font-bold text-danger" : "text-ink-soft"}`}>
+            {tooLate
+              ? "There isn't enough time left to send safely. Start again to get a fresh rate; nothing has been sent."
+              : "Check the account name. Once the dollars are sent this can't be undone."}
+          </p>
+        )}
         <JobEnd>
           {rehearsal}
           {viewOnly ? <p className="text-[15px] font-bold">Preview only: sign in on the live site to cash out.</p> : null}
           {error ? <Wrong>{error}</Wrong> : null}
-          <Button size="lg" className="w-full" disabled={busy !== null || blocked || tooLate} onClick={() => sendDollars(o, step.prepared)}>
-            {busy === "send" ? <Spinner className="border-on-ink" /> : null}
-            {busy === "send" ? "Sending…" : error && step.prepared ? "Try again" : `Send ${amountOf(BigInt(o.amountStable))}`}
-          </Button>
-          <Button size="lg" variant="outline" className="w-full" disabled={busy !== null} onClick={cancel}>
-            {tooLate ? "Start again" : "Cancel"}
-          </Button>
+          {maybe && tooLate ? null : (
+            <Button
+              size="lg"
+              className="w-full"
+              disabled={busy !== null || blocked || tooLate || (!transfer && !error)}
+              onClick={() => {
+                if (transfer) return void sendDollars(o, transfer);
+                setError(null);
+                setRound((n) => n + 1);
+              }}
+            >
+              {sending ? <Spinner className="border-on-ink" /> : null}
+              {sending ? "Sending…" : error ? "Try again" : transfer ? `Send ${amountOf(BigInt(o.amountStable))}` : "Getting ready…"}
+            </Button>
+          )}
+          {maybe ? (
+            <Button size="lg" variant="outline" className="w-full" disabled={busy !== null || blocked} onClick={() => open(o.id, "resume")}>
+              {busy === "resume" ? <Spinner /> : null} See where it is
+            </Button>
+          ) : (
+            <Button size="lg" variant="outline" className="w-full" disabled={busy !== null} onClick={() => cancel(o.id)}>
+              {tooLate ? "Start again" : "Cancel"}
+            </Button>
+          )}
         </JobEnd>
       </Job>
     );
@@ -450,7 +513,7 @@ export function WalletCashout({
   // ---- form ------------------------------------------------------------------
   const useAll = () => {
     setKind("stable");
-    setAmount(cashout.fromHundredths(haveCents < maxCents ? haveCents : maxCents));
+    setAmount(cashout.fromHundredths(mostCents));
     changed();
   };
   return (
