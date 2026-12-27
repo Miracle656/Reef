@@ -32,7 +32,13 @@ nwConfig.transformer = {
 // mobile's hoisted deps (NativeWind/css-interop), causing "more than one copy of
 // React". Resolve every react / react/* request from the mobile app root.
 const upstreamResolve = nwConfig.resolver.resolveRequest;
+// REEF_SOFT_PASSKEY=1 npx expo start: passkeys on an emulator with no Google account (dev/soft-passkey.ts).
+// Only ever in a development bundle: a build people install carries the real thing.
+const softPasskey = process.env.REEF_SOFT_PASSKEY === "1" && process.env.NODE_ENV !== "production";
 nwConfig.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (softPasskey && context.dev && moduleName === "react-native-passkey") {
+    return { type: "sourceFile", filePath: path.join(projectRoot, "dev/soft-passkey.ts") };
+  }
   if (moduleName === "react" || moduleName.startsWith("react/")) {
     return context.resolveRequest(
       { ...context, originModulePath: path.join(projectRoot, "index.js") },

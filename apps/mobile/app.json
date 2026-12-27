@@ -3,7 +3,7 @@
     "name": "ReeF",
     "slug": "umbra",
     "scheme": "umbra",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -12,12 +12,13 @@
       "expo-router",
       "expo-secure-store",
       "expo-web-browser",
+      "./plugins/text-width",
       [
         "expo-splash-screen",
         {
-          "image": "./assets/adaptive-icon.png",
-          "imageWidth": 160,
-          "backgroundColor": "#18C2C2"
+          "image": "./assets/splash-mark.png",
+          "imageWidth": 200,
+          "backgroundColor": "#74b8ff"
         }
       ],
       [
@@ -43,7 +44,29 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#18C2C2"
-      }
+      },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "intodreef.xyz",
+              "pathPrefix": "/c/"
+            },
+            {
+              "scheme": "https",
+              "host": "intodreef.xyz",
+              "path": "/wallet/pay"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
     },
     "extra": {
       "router": {},

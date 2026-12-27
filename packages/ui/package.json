@@ -8,6 +8,10 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./tones": "./src/tones.ts",
+    "./big-type": "./src/big-type.ts",
+    "./glyphs": "./src/glyphs.ts",
+    "./claim-art": "./src/claim-art/poster.ts",
     "./theme.css": "./src/theme.css"
   },
   "scripts": {

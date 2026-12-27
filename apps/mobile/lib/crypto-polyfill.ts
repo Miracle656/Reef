@@ -1,5 +1,7 @@
 import { getRandomValues, randomUUID } from "expo-crypto";
 import { gcm } from "@noble/ciphers/aes.js";
+import { hkdf } from "@noble/hashes/hkdf.js";
+import { sha256 } from "@noble/hashes/sha2.js";
 
 /**
  * Hermes ships no Web Crypto, but @mysten/sui's Ed25519 keypair (via @noble)
@@ -12,6 +14,10 @@ import { gcm } from "@noble/ciphers/aes.js";
  * for **AES-256-GCM** (generateKey / exportKey("raw") / importKey("raw") /
  * encrypt / decrypt — verified against both packages' dist). We polyfill exactly
  * that surface in pure JS with @noble/ciphers, so E2EE chat runs in Expo Go.
+ *
+ * Money links (`claimLink` in @umbra/core) add three calls: a SHA-256 digest for
+ * a link's short code, and an HKDF key, made from the link's secret, that locks
+ * the words on its card.
  */
 
 const g = globalThis as unknown as {
@@ -89,16 +95,22 @@ if (typeof g.crypto.randomUUID !== "function") {
   }
 }
 
-// ── minimal SubtleCrypto: AES-GCM only ────────────────────────────────────────
+// ── minimal SubtleCrypto: AES-GCM, and what money links need beside it ────────
 
 /** Our stand-in for CryptoKey — just tagged raw bytes. */
 interface NobleAesKey {
   __noble: true;
   raw: Uint8Array;
-  algorithm: { name: "AES-GCM"; length: number };
+  algorithm: { name: "AES-GCM"; length: number } | { name: "HKDF" };
   extractable: boolean;
   usages: string[];
   type: "secret";
+}
+
+const nameOf = (algorithm: { name: string } | string) => (typeof algorithm === "string" ? algorithm : algorithm.name).toUpperCase();
+
+function assertSha256(hash: { name: string } | string): void {
+  if (nameOf(hash) !== "SHA-256") throw new Error(`crypto.subtle polyfill supports SHA-256 only (got ${nameOf(hash)})`);
 }
 
 function assertAesGcm(name: unknown): void {
@@ -139,9 +151,29 @@ const subtle = {
     usages: string[],
   ): Promise<NobleAesKey> {
     if (format !== "raw") throw new Error(`crypto.subtle polyfill supports importKey("raw") only (got ${format})`);
+    if (nameOf(algorithm) === "HKDF") return { __noble: true, raw: toBytes(keyData).slice(), algorithm: { name: "HKDF" }, extractable, usages, type: "secret" };
     assertAesGcm(typeof algorithm === "string" ? algorithm : algorithm.name);
     const raw = toBytes(keyData).slice();
     return { __noble: true, raw, algorithm: { name: "AES-GCM", length: raw.length * 8 }, extractable, usages, type: "secret" };
+  },
+
+  async digest(algorithm: { name: string } | string, data: ArrayBuffer | ArrayBufferView): Promise<ArrayBuffer> {
+    assertSha256(algorithm);
+    return toArrayBuffer(sha256(toBytes(data)));
+  },
+
+  async deriveKey(
+    params: { name: string; hash: { name: string } | string; salt: ArrayBuffer | ArrayBufferView; info: ArrayBuffer | ArrayBufferView },
+    base: NobleAesKey,
+    derived: { name: string; length: number },
+    extractable: boolean,
+    usages: string[],
+  ): Promise<NobleAesKey> {
+    if (nameOf(params) !== "HKDF" || base.algorithm.name !== "HKDF") throw new Error("crypto.subtle polyfill derives keys with HKDF only");
+    assertSha256(params.hash);
+    assertAesGcm(derived.name);
+    const raw = hkdf(sha256, base.raw, toBytes(params.salt), toBytes(params.info), derived.length / 8);
+    return { __noble: true, raw, algorithm: { name: "AES-GCM", length: derived.length }, extractable, usages, type: "secret" };
   },
 
   async exportKey(format: string, key: NobleAesKey): Promise<ArrayBuffer> {

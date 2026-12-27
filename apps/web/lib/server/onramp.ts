@@ -82,10 +82,12 @@ async function build(): Promise<OnrampRuntime> {
 
   let store: OnrampStore;
   const databaseUrl = process.env.DATABASE_URL?.trim();
-  if (databaseUrl) {
+  // ONRAMP_STORE=memory: a rehearsal on somebody's own computer, whatever address its settings name.
+  const inMemory = mock && process.env.NODE_ENV !== "production" && (!databaseUrl || process.env.ONRAMP_STORE === "memory");
+  if (databaseUrl && !inMemory) {
     const sql = neon(databaseUrl);
     store = createSqlOnrampStore((text, params) => sql.query(text, params) as Promise<Record<string, unknown>[]>);
-  } else if (mock && process.env.NODE_ENV !== "production") {
+  } else if (inMemory) {
     // Local rehearsal only: kept in this process (on globalThis, which Next's per-route bundles share).
     const g = globalThis as { __reefOnrampMemoryStore?: OnrampStore };
     store = g.__reefOnrampMemoryStore ??= createMemoryOnrampStore();

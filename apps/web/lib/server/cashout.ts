@@ -88,10 +88,12 @@ async function build(): Promise<CashoutRuntime> {
 
   let store: CashoutStore;
   const databaseUrl = process.env.DATABASE_URL?.trim();
-  if (databaseUrl) {
+  // CASHOUT_STORE=memory: a rehearsal on somebody's own computer, whatever address its settings name.
+  const inMemory = mock && process.env.NODE_ENV !== "production" && (!databaseUrl || process.env.CASHOUT_STORE === "memory");
+  if (databaseUrl && !inMemory) {
     const sql = neon(databaseUrl);
     store = createSqlCashoutStore((text, params) => sql.query(text, params) as Promise<Record<string, unknown>[]>);
-  } else if (mock && process.env.NODE_ENV !== "production") {
+  } else if (inMemory) {
     // Local rehearsal only: orders live in this process and vanish on restart.
     // Next builds each API route as its own bundle with its own copy of this
     // module, so the list is kept on globalThis for the routes to share.

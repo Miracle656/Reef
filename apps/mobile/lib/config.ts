@@ -12,7 +12,21 @@ export const NETWORK: SuiNetwork = (process.env.EXPO_PUBLIC_SUI_NETWORK as SuiNe
  */
 export const WALLET_ONLY = NETWORK === "mainnet" || process.env.EXPO_PUBLIC_WALLET_ONLY === "1";
 /** The wallet's coins and node, when this build is the wallet. */
-export const walletConfig = WALLET_ONLY ? wallet.walletConfig(NETWORK === "mainnet" ? "mainnet" : "testnet") : null;
+export const walletConfig = WALLET_ONLY ? devWallet(wallet.walletConfig(NETWORK === "mainnet" ? "mainnet" : "testnet")) : null;
+
+/**
+ * Development only, as on the web (apps/web/lib/config.ts): run the wallet
+ * against another node (EXPO_PUBLIC_DEV_WALLET_NODE) and count another coin as
+ * its dollar (EXPO_PUBLIC_DEV_DOLLAR), so the money screens can be tried with
+ * real signatures and pretend money. Never on mainnet, never in a build people install.
+ */
+function devWallet(config: wallet.WalletConfig): wallet.WalletConfig {
+  if (!__DEV__ || config.network === "mainnet") return config;
+  const node = process.env.EXPO_PUBLIC_DEV_WALLET_NODE;
+  const dollar = process.env.EXPO_PUBLIC_DEV_DOLLAR;
+  return { ...config, fullnodeUrl: node || config.fullnodeUrl, coins: dollar ? config.coins.map((c) => (c.symbol === "USDC" ? { ...c, type: dollar } : c)) : config.coins };
+}
+
 /** The web address ReeF passkeys belong to. Must match the web wallet's, or they are different wallets. */
 export const PASSKEY_RP_ID = process.env.EXPO_PUBLIC_PASSKEY_RP_ID ?? "intodreef.xyz";
 /** The web wallet: prices and history are read from its API, and what the phone can't do yet opens there. */

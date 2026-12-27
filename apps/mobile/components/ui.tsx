@@ -1,10 +1,9 @@
-import { ActivityIndicator, Platform, Pressable, Text, TextInput, View, type TextInputProps } from "react-native";
+import { ActivityIndicator, Pressable, Text, TextInput, View, type TextInputProps } from "react-native";
 import { palette } from "@umbra/ui";
 import { RemoteImage } from "./remote-image";
 
-/** Monospace accents (handles, timestamps, numbers) — the design uses Space
- *  Mono; the platform mono is the closest zero-dependency match. */
-export const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
+/** Typewriter letters for addresses, handles and times: the web's own (Space Mono). */
+export const MONO = "Space-Mono";
 
 /** Soft "liquid" surface — rounded, gentle shadow, hairline border (no hard brutalist edge). */
 export const card = {

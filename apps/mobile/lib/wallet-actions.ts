@@ -26,6 +26,9 @@ export function problemText(e: unknown, noun = "transfer"): string {
   return raw.length > 160 ? `The ${noun} couldn't be prepared. Nothing moved.` : raw;
 }
 
+/** The passkey prompt was closed or refused: nothing was signed, so nothing can have moved. */
+export class NotSignedError extends Error {}
+
 export interface Ran {
   digest: string;
   balanceChanges: { coinType: string; address: string; amount: string }[];
@@ -43,7 +46,7 @@ export async function signAndRun(owner: passkey.PasskeyWallet, bytes: Uint8Array
   try {
     signature = await signWalletTransaction(owner, bytes);
   } catch (e) {
-    throw new Error(passkeyMessage(e, step));
+    throw new NotSignedError(passkeyMessage(e, step));
   }
   const res = await walletClient.core.executeTransaction({ transaction: bytes, signatures: [signature], include: { effects: true, balanceChanges: true } });
   const done = res.Transaction ?? res.FailedTransaction;

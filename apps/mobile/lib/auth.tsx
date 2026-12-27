@@ -8,6 +8,8 @@ import { enokiFlow } from "./enoki";
 import { forgetReactionSession } from "./reaction-session";
 import { passkeyMessage, passkeysSupported, walletPasskeyProvider } from "./passkey";
 import { forgetCashoutSessions } from "./wallet-actions";
+import { forgetLinks } from "./kept-links";
+import { forgetOnrampSessions } from "./onramp";
 import { walletClient } from "./wallet-client";
 
 /** Where the phone remembers which passkey wallet is open. Nothing in it is secret. */
@@ -95,6 +97,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const saved = passkey.parsePasskeyWallet(await SecureStore.getItemAsync(WALLET_KEY).catch(() => null));
       await SecureStore.deleteItemAsync(WALLET_KEY).catch(() => undefined);
       forgetCashoutSessions();
+      forgetOnrampSessions();
+      // Their secrets: the money stays in the links, and the passkey can take it back.
+      if (saved) await forgetLinks(saved.address);
       // the key this phone was allowed to like and repost with (lib/gasless.ts)
       await forgetReactionSession(saved?.address);
     }
