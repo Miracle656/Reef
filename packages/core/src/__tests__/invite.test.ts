@@ -2,7 +2,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
 import { invite, passkey } from "../index";
-import { InviteError, createInviteService, createMemoryInviteStore, createSqlInviteStore, type Earnings, type InviteService, type InviteStore, type SqlQuery } from "../server";
+import { InviteError, createInviteService, createMemoryInviteStore, createSqlInviteStore, lineOf, type Earnings, type InviteService, type InviteStore, type SqlQuery } from "../server";
 import { SoftAuthenticator } from "./helpers/soft-authenticator";
 
 const T0 = 1_800_000_000_000;
@@ -218,6 +218,31 @@ describe("counting who joined", () => {
     now += DAY + 1;
     await service.join(waiting);
     expect(await adas()).toEqual({ joined: 4, money: null });
+  });
+
+  it("takes only so many in an hour from one caller, and goes on taking everybody else's", async () => {
+    service = createInviteService({ store, verifyOwner, now: () => now, hourlyLimit: 2 });
+    const [a, b, c] = await Promise.all([0, 1, 2].map(() => passkey.createPasskey(device)));
+    await service.join(await joinOf(a!, bensCode), "203.0.113.7");
+    // One line has 2^64 addresses of the other kind: they count as one.
+    await service.join(await joinOf(b!, bensCode), "2001:db8:1:2:3:4:5:6");
+    await service.join(await joinOf(c!, bensCode), "2001:db8:1:2::9");
+    const waiting = await joinOf(ben, adasCode);
+    expect(await refused(service.join(waiting, "2001:DB8:1:2:ffff::1"))).toBe("too_many 429");
+    await service.join(await joinOf(chi, adasCode), "203.0.113.7");
+    expect(await refused(service.join(waiting, "203.0.113.7"))).toBe("too_many 429");
+    expect(kept.map((k) => k.code)).toEqual([bensCode, bensCode, bensCode, adasCode]);
+    now += 3600_000;
+    await service.join(waiting, "203.0.113.7");
+    expect(await adas()).toEqual({ joined: 2, money: null });
+  });
+  it("tells one line on the network from another", () => {
+    const same = ["2001:db8:1:2:3:4:5:6", "2001:DB8:1:2::", "2001:db8:1:2::9"].map(lineOf);
+    expect(new Set(same)).toEqual(new Set(["2001:db8:1:2"]));
+    expect(lineOf("2001:db8:1:3::9")).toBe("2001:db8:1:3");
+    expect(lineOf("2001:db8::9")).toBe("2001:db8:0:0");
+    expect(lineOf("::1")).toBe("0:0:0:0");
+    expect([lineOf("203.0.113.7"), lineOf("::ffff:203.0.113.7")]).toEqual(["203.0.113.7", "::ffff:203.0.113.7"]);
   });
 
   it("refuses what isn't a join", async () => {

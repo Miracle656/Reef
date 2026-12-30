@@ -60,7 +60,7 @@ export function Invited({ code }: { code: string | null }) {
       >
         <p className={LEAD}>{own ? "It works. Send it to somebody who isn’t on ReeF yet." : "This browser has your ReeF wallet open. An invite is for somebody who hasn’t got one."}</p>
         <Next>
-          <GoLink href={own ? "/wallet/invite" : "/wallet"}>{own ? "See who joined" : "Open my wallet"}</GoLink>
+          <GoLink href={own ? "/wallet/invite" : "/wallet"}>{own ? "See how many joined" : "Open my wallet"}</GoLink>
           <GoLink href={own ? "/wallet" : "/wallet/invite"} quiet>
             {own ? "Open my wallet" : "Invite your own people"}
           </GoLink>
@@ -78,7 +78,7 @@ export function Invited({ code }: { code: string | null }) {
         {!code
           ? "Part of this link is missing, so it won’t count for whoever sent it. Everything else works."
           : money.FEE_WALLETS
-            ? `If you make a wallet, whoever sent you this link gets a quarter of ReeF’s ${money.SWAP_FEE_SAID} fee when you swap, for six months. You pay the same fee as everybody. They see how many people joined and what that earned them, not who you are.`
+            ? `If you make a wallet, whoever sent you this link gets a quarter of ReeF’s ${money.SWAP_FEE_SAID} fee when you swap, for six months. You pay the same fee as everybody. They see how many people joined and what that earned them. Swaps on Sui are public, so from that they may be able to work out which wallet is yours.`
             : "If you make a wallet, it counts once for whoever sent you this link. They see a number, and nothing about you."}
       </p>
     </Page>

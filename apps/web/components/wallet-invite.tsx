@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { wallet as money, type invite } from "@umbra/core";
+import { wallet as money, type invite, type passkey } from "@umbra/core";
 import { CARDS } from "@/lib/cards";
-import { useCollect, useInviteTally, useMyInvite, type InviteTally } from "@/lib/invite";
+import { useCollect, useInviteTally, useMyInvite, type InviteTally, type MyInvite } from "@/lib/invite";
 import { usePasskeyWallet } from "@/lib/passkey-wallet";
 import { Big, Job, JobEnd, JobPage, JobSkeleton, Name, Numbered, Wrong, bigCoin } from "./job";
 import { Places } from "./places";
@@ -29,7 +29,6 @@ function Crowd({ joined }: { joined: number }) {
 
 /** Dollars in base units, as this page says them: a quarter of a small fee can be a part of a cent. */
 const said = (v: bigint) => money.formatAmount(v, 6, v >= 1_000_000n ? 2 : v >= 100n ? 4 : 6);
-const CENT = 10_000n;
 
 /** What the page is about: what was earned once there is something, how many joined until then. */
 function Tally({ tally, failed }: { tally: InviteTally | undefined; failed: boolean }) {
@@ -69,15 +68,16 @@ function Tally({ tally, failed }: { tally: InviteTally | undefined; failed: bool
   );
 }
 
-/** Having it paid out, and where that stands. */
-function Collect({ earned, ready, coming, collect }: invite.InviteMoney & { collect: ReturnType<typeof useCollect> }) {
-  const { isPending: busy, error, data: paid } = collect;
-  const stands = coming > 0n ? `$${said(coming)} is on its way to your wallet.` : paid ? `$${said(paid)} is in your wallet.` : earned < CENT ? "You can collect it from 1 cent up." : ready === 0n ? "All of it is in your wallet." : "";
+/** Having it paid out, and where that stands. Keyed by the wallet: what was paid to one isn't said of another. */
+function Collect({ wallet, mine, ready, coming }: Pick<invite.InviteMoney, "ready" | "coming"> & { wallet: passkey.PasskeyWallet; mine: MyInvite | null }) {
+  const { mutate, isPending: busy, error, data: paid } = useCollect(wallet, mine);
+  const stands = coming > 0n ? `$${said(coming)} is on its way to your wallet.` : paid ? `$${said(paid)} is in your wallet.` : ready === 0n ? "Nothing to collect right now. Each kind of dollar can be collected from 1 cent up." : "";
   const wrong = error?.message ?? (paid === 0n && coming === 0n && ready > 0n ? "It can’t be paid out right now. It is still yours, so try again later." : "");
   return (
     <div className="mt-5 max-w-[560px] space-y-3">
-      {ready > 0n ? (
-        <Button size="lg" className="w-full" disabled={busy} onClick={() => collect.mutate()}>
+      {/* While it is being sent, a new look at the figures already counts it as on its way. */}
+      {ready > 0n || busy ? (
+        <Button size="lg" className="w-full" disabled={busy} onClick={() => mutate()}>
           {busy ? <Spinner className="border-on-ink" /> : null}
           {busy ? "Sending it to your wallet…" : `Collect $${said(ready)}`}
         </Button>
@@ -95,7 +95,6 @@ export function WalletInvite() {
   const wallet = usePasskeyWallet();
   const mine = useMyInvite(wallet);
   const { data: tally, isError } = useInviteTally(mine);
-  const collect = useCollect(wallet, mine);
   // The wallet lives in the browser: what depends on it is drawn after the page is there.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -122,7 +121,7 @@ export function WalletInvite() {
             <div className="mt-6" role="status">
               <Tally tally={tally} failed={isError} />
             </div>
-            {earns && earns.earned > 0n ? <Collect {...earns} collect={collect} /> : null}
+            {earns && earns.earned > 0n ? <Collect key={wallet.address} wallet={wallet} mine={mine} ready={earns.ready} coming={earns.coming} /> : null}
           </>
         }
       >
@@ -144,7 +143,7 @@ export function WalletInvite() {
         <JobEnd>
           <p className="text-[14.5px] leading-snug text-ink-soft">
             You see how many joined, not who. Your link doesn&apos;t show your wallet&apos;s address, or what is in it.
-            {earns ? " What you collect comes as an ordinary payment, and payments on Sui are public." : ""}
+            {earns ? " What you collect is an ordinary payment, and payments on Sui are public: from the amount, somebody who joined may be able to work out which wallet is yours." : ""}
           </p>
         </JobEnd>
       </Job>

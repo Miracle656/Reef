@@ -14,15 +14,15 @@
  * What nobody is owed is ReeF's, and is passed on to ReeF's own wallet.
  *
  * Money is never paid twice for the same thing. A payout that was signed counts
- * as paid until the network says it failed, or it has run out; until then the
- * same bytes are sent again, and they can only run once.
+ * as paid until the network says it failed, or it has run out without having
+ * run; until then the same bytes are sent again, and they can only run once.
  */
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, normalizeStructTag, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 import { fetchWithin } from "../fetch-within";
 import { INVITER_PART, buildTransfer, getWalletBalances, minSendAmount, outcomeOf, type FeeWallets, type WalletCoin } from "../wallet/index";
-import type { Amounts, EarningsStore, FeeRow } from "./earnings-store";
+import type { Amounts, EarningsStore, FeeRow, PayoutRow } from "./earnings-store";
 import { EARNS_FOR_MS, joinedWallet } from "./index";
 import type { InviteStore } from "./store";
 
@@ -89,24 +89,49 @@ export function feeFrom(raw: RawFee, wallets: FeeWallets, coins: readonly Wallet
   return { digest: raw.digest, sender, checkpoint, atMs, shares };
 }
 
-/** Read fees from Sui's public GraphQL service. */
-export function createFeeReader(source: { network: string; wallets: FeeWallets; coins: readonly WalletCoin[]; fetch?: typeof fetch }): ReadFees {
+/** Sui's public GraphQL service, on one network. */
+interface Service {
+  network: string;
+  fetch?: typeof fetch;
+}
+
+async function ask<T>(service: Service, query: string, variables: object): Promise<T> {
+  const res = await fetchWithin(
+    8_000,
+    `https://graphql.${service.network}.sui.io/graphql`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query, variables }) },
+    service.fetch,
+  );
+  if (!res.ok) throw new Error(`invite fees: the service answered ${res.status}`);
+  const body = (await res.json()) as { data?: T | null; errors?: { message?: string }[] };
+  if (!body.data || body.errors?.length) throw new Error(`invite fees: ${body.errors?.[0]?.message ?? "no answer"}`);
+  return body.data;
+}
+
+/** Read fees off the chain. */
+export function createFeeReader(source: Service & { wallets: FeeWallets; coins: readonly WalletCoin[] }): ReadFees {
   const to = normalizeSuiAddress(source.wallets.inviters);
   return async (since, after) => {
-    const res = await fetchWithin(
-      8_000,
-      `https://graphql.${source.network}.sui.io/graphql`,
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: QUERY, variables: { to, since, after } }) },
-      source.fetch,
-    );
-    if (!res.ok) throw new Error(`invite fees: the service answered ${res.status}`);
-    const body = (await res.json()) as {
-      data?: { transactions?: { pageInfo?: { endCursor?: string | null; hasNextPage?: boolean | null } | null; nodes?: RawFee[] | null } | null } | null;
-      errors?: { message?: string }[];
-    };
-    const page = body.data?.transactions;
-    if (!page?.nodes || body.errors?.length) throw new Error(`invite fees: ${body.errors?.[0]?.message ?? "no answer"}`);
+    const { transactions: page } = await ask<{ transactions?: { pageInfo?: { endCursor?: string | null; hasNextPage?: boolean | null } | null; nodes?: RawFee[] | null } | null }>(source, QUERY, { to, since, after });
+    if (!page?.nodes) throw new Error("invite fees: no answer");
     return { found: page.nodes.map((n) => feeFrom(n, source.wallets, source.coins)), next: page.pageInfo?.hasNextPage && page.pageInfo.endCursor ? page.pageInfo.endCursor : null };
+  };
+}
+
+/** What became of a transaction. `ran` is null when it never did, up to `epoch`. */
+export type LookUp = (digest: string) => Promise<{ ran: "paid" | "void" | null; epoch: bigint }>;
+
+/** Look transactions up where none is ever forgotten. A node forgets them after some weeks, and then says it never saw them. */
+export function createLookUp(service: Service): LookUp {
+  return async (digest) => {
+    const { epoch, transaction } = await ask<{ epoch?: { epochId?: number | string | null } | null; transaction?: { effects?: { status?: string | null } | null } | null }>(
+      service,
+      `query Became($digest: String!) { epoch { epochId } transaction(digest: $digest) { effects { status } } }`,
+      { digest },
+    );
+    const status = transaction?.effects?.status;
+    if (epoch?.epochId == null || (transaction && !status)) throw new Error(`invite fees: the service's answer about ${digest} isn't whole`);
+    return { ran: !transaction ? null : status === "SUCCESS" ? "paid" : "void", epoch: BigInt(epoch.epochId) };
   };
 }
 
@@ -152,7 +177,7 @@ export function payable(there: bigint, amount: bigint, least: bigint): bigint {
   return pays >= least ? pays : 0n;
 }
 
-export function createPayer(client: ClientWithCoreApi, signer: PotSigner, everyMs = 1_000): Payer {
+export function createPayer(client: ClientWithCoreApi, signer: PotSigner, lookUp: LookUp, everyMs = 1_000): Payer {
   const from = normalizeSuiAddress(signer.toSuiAddress());
   return {
     async sign(coin, amount, to) {
@@ -179,8 +204,10 @@ export function createPayer(client: ClientWithCoreApi, signer: PotSigner, everyM
         () => null,
       );
       if (last !== null && epoch !== null && epoch > last) {
-        // It can't run any more. A node that is a little behind could still not have heard that it did: that is settled a whole epoch later.
-        return before === "absent" && epoch > last + 1n && (await became(2)) === "absent" ? "void" : "sent";
+        // It can't run any more. Whether it did is for whoever forgets nothing to say, a whole epoch later.
+        const kept = await lookUp(digest).catch(() => null);
+        if (kept?.ran) return kept.ran;
+        return before === "absent" && kept && kept.epoch > last + 1n ? "void" : "sent";
       }
       try {
         await client.core.executeTransaction({ transaction, signatures: [signature], signal: AbortSignal.timeout(15_000) });
@@ -226,14 +253,18 @@ export interface Earnings {
   of(code: string): Promise<Earned>;
   /** Pay `code` what it is owed, to `to`. Whoever asks has shown that this wallet's invite it is. Null when payouts are off. */
   collect(code: string, to: string): Promise<(Earned & { paid: bigint }) | null>;
-  /** Read on, and pass on to ReeF what no inviter is owed, once it is worth a transfer. For after somebody was answered. */
+  /**
+   * Read on, see payouts through that were cut off halfway, and pass on to ReeF
+   * what no inviter is owed, once it is worth a transfer. For after somebody was
+   * answered.
+   */
   passOn(): Promise<void>;
 }
 
 /** The chain isn't read more often than this. */
 const READ_EVERY_MS = 20_000;
-/** Reading stops here, and goes on from there the next time. */
-const READ_FOR_MS = 8_000;
+/** Reading stops here, and goes on from there the next time. Nobody waits for it that long, and a server is cut off after 60 seconds. */
+const READ_FOR_MS = 40_000;
 /** Whoever is waiting for an answer gets what is known after this long. */
 const WAIT_MS = 3_000;
 /** Who ReeF's own payouts are written down for. No invite's code is this short. */
@@ -272,18 +303,32 @@ export function createEarnings({ store, invites, readFees, payer, reef, coins, n
       });
     });
 
+  /** Where this server is in the middle of reading. */
+  let place: { after: number | null; cursor: string | null } | null = null;
+
+  /**
+   * Go on from this server's own place, or else from what is written down: the
+   * start of the newest checkpoint there, because not all of it may have been
+   * read. That start alone wouldn't get past a checkpoint that takes longer to
+   * read than there is time for, and anybody can fill one with tiny transfers.
+   */
   async function readOn(): Promise<void> {
     const stopAt = now() + READ_FOR_MS;
-    const newest = await store.readTo();
-    // From the start of the last checkpoint: not all of it may have been read.
-    const after = newest === null || newest === 0 ? null : newest - 1;
-    for (let cursor: string | null = null; ; ) {
-      const { found, next } = await readFees(after, cursor);
+    let at = place;
+    if (!at) {
+      const newest = await store.readTo();
+      at = { after: newest === null || newest === 0 ? null : newest - 1, cursor: null };
+    }
+    // Kept only once it has been read on from: a place the service no longer knows is let go.
+    place = null;
+    for (;;) {
+      const { found, next } = await readFees(at.after, at.cursor);
       await store.addFees(await rowsFor(found));
       if (!next) break;
+      place = at = { after: at.after, cursor: next };
       if (now() > stopAt) return;
-      cursor = next;
     }
+    place = null;
     lastRead = now();
   }
 
@@ -317,14 +362,20 @@ export function createEarnings({ store, invites, readFees, payer, reef, coins, n
     };
   }
 
-  /** Settle what was sent before, then pay what is owed on top of it. Gives back what arrived. */
-  async function pay(by: Payer, code: string, to: string, from: bigint): Promise<bigint> {
+  /** Send payouts once more that nobody knows the end of yet. Gives back what arrived. */
+  async function finish(by: Payer, open: readonly PayoutRow[]): Promise<bigint> {
     let paid = 0n;
-    for (const p of await store.open(code)) {
+    for (const p of open) {
       const became = await by.send(JSON.parse(p.signed) as SignedPayout);
       if (became !== "sent") await store.settle(p.id, became);
       if (became === "paid") paid += p.amount;
     }
+    return paid;
+  }
+
+  /** Settle what was sent before, then pay what is owed on top of it. Gives back what arrived. */
+  async function pay(by: Payer, code: string, to: string, from: bigint): Promise<bigint> {
+    let paid = await finish(by, await store.open(code));
     for (const { coin, amount, nth } of (await owedTo(code)).owed) {
       if (amount < from || amount < minSendAmount(coin)) continue;
       let signed: SignedPayout | null;
@@ -360,7 +411,9 @@ export function createEarnings({ store, invites, readFees, payer, reef, coins, n
     },
     async passOn() {
       await catchUp();
-      if (payer) await pay(payer, REEF, reef, PASS_ON_FROM);
+      if (!payer) return;
+      await finish(payer, await store.openForAnyone());
+      await pay(payer, REEF, reef, PASS_ON_FROM);
     },
   };
 }

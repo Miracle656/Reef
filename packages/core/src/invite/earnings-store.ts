@@ -59,10 +59,15 @@ export interface EarningsStore {
   paidOut(code: string): Promise<Record<string, { amount: bigint; count: number }>>;
   /** Payouts to `code` that nobody knows the end of yet. */
   open(code: string): Promise<PayoutRow[]>;
+  /** The oldest few of all of them, whoever they are to. */
+  openForAnyone(): Promise<PayoutRow[]>;
   /** Write a payout down. False if that id is taken: the same money is being paid out by somebody else right now. */
   addPayout(row: PayoutRow): Promise<boolean>;
   settle(id: string, state: "paid" | "void"): Promise<void>;
 }
+
+/** How many payouts are seen through at a time. */
+const FEW = 5;
 
 const FEE = '"SwapFee"';
 const PAYOUT = '"InvitePayout"';
@@ -124,6 +129,9 @@ export function createSqlEarningsStore(query: SqlQuery): EarningsStore {
     async open(code) {
       return (await query(`SELECT * FROM ${PAYOUT} WHERE "code" = $1 AND "state" = 'sent' ORDER BY "createdAtMs", "id"`, [code])).map(payoutFrom);
     },
+    async openForAnyone() {
+      return (await query(`SELECT * FROM ${PAYOUT} WHERE "state" = 'sent' ORDER BY "createdAtMs", "id" LIMIT ${FEW}`, [])).map(payoutFrom);
+    },
     async addPayout(row) {
       const added = await query(
         `INSERT INTO ${PAYOUT} ("id", "code", "coin", "amount", "digest", "signed", "state", "createdAtMs") VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT ("id") DO NOTHING RETURNING "id"`,
@@ -177,6 +185,9 @@ export function createMemoryEarningsStore(): EarningsStore {
     },
     async open(code) {
       return [...payouts.values()].filter((p) => p.code === code && p.state === "sent").map((p) => ({ ...p }));
+    },
+    async openForAnyone() {
+      return [...payouts.values()].filter((p) => p.state === "sent").sort((a, b) => a.createdAtMs - b.createdAtMs).slice(0, FEW).map((p) => ({ ...p }));
     },
     async addPayout(row) {
       if (payouts.has(row.id)) return false;

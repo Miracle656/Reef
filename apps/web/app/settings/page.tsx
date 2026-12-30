@@ -167,7 +167,7 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
               {social.data ? `@${social.data.handle}` : "Join the feed"}
             </ToneLink>
           ) : null}
-          <ToneLink tone="invite" icon="follow" href="/wallet/invite" line="Your own link, who it brought and what it earned">
+          <ToneLink tone="invite" icon="follow" href="/wallet/invite" line="Your own link, how many it brought and what it earned">
             Invite people
           </ToneLink>
           <ToneLink tone="plain" icon="about" href="/settings/about" news={update} line={update ? "A new version is ready to install" : "This version, updates, and the Android app"}>

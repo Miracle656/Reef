@@ -22,6 +22,7 @@ import {
   createEarnings,
   createFeeReader,
   createInviteService,
+  createLookUp,
   createMemoryEarningsStore,
   createMemoryInviteStore,
   createPayer,
@@ -57,7 +58,7 @@ function stores(): Stores | null {
 const complain = (what: string, e: unknown) => console.error(`[invite] ${what} failed:`, e instanceof Error ? e.message : e);
 
 /** Pays out of the inviters' wallet, or null: then nothing is paid, and what was earned waits. */
-function payerFrom(client: Parameters<typeof createPayer>[0], inviters: string): Payer | null {
+function payerFrom(client: Parameters<typeof createPayer>[0], network: string, inviters: string): Payer | null {
   const secret = process.env.INVITE_POT_KEY?.trim();
   if (!secret) return null;
   let key: Ed25519Keypair;
@@ -67,7 +68,7 @@ function payerFrom(client: Parameters<typeof createPayer>[0], inviters: string):
     console.error("[invite] INVITE_POT_KEY isn't a key"); // and what it is instead is nobody's business
     return null;
   }
-  if (normalizeSuiAddress(key.toSuiAddress()) === normalizeSuiAddress(inviters)) return createPayer(client, key);
+  if (normalizeSuiAddress(key.toSuiAddress()) === normalizeSuiAddress(inviters)) return createPayer(client, key, createLookUp({ network }));
   console.error("[invite] INVITE_POT_KEY is the key of another wallet than the fee goes to");
   return null;
 }
@@ -92,7 +93,7 @@ async function build(): Promise<InviteService | null> {
           store: kept.earnings,
           invites: kept.invites,
           readFees: createFeeReader({ network: walletConfig.network, wallets: fees, coins }),
-          payer: payerFrom(client, fees.inviters),
+          payer: payerFrom(client, walletConfig.network, fees.inviters),
           reef: fees.reef,
           coins,
           note: complain,
@@ -116,16 +117,17 @@ function getInvites(): Promise<InviteService | null> {
 const NO_STORE = { "Cache-Control": "no-store" };
 
 /**
- * Answer one request: its body goes to `run`, and what that gives back, or
- * throws, is the answer. The service's housekeeping comes after it, so nobody
- * waits for that.
+ * Answer one request: its body goes to `run`, with the address it came from, and
+ * what that gives back, or throws, is the answer. The service's housekeeping
+ * comes after it, so nobody waits for that.
  */
-export async function answerInvite(request: Request, what: string, run: (service: InviteService, body: unknown) => Promise<unknown>): Promise<Response> {
+export async function answerInvite(request: Request, what: string, run: (service: InviteService, body: unknown, caller: string | undefined) => Promise<unknown>): Promise<Response> {
   const body = await readJson(request, 8192);
   const invites = await getInvites();
   if (!invites) return Response.json({ error: "Invites can't be counted right now." }, { status: 503, headers: NO_STORE });
   try {
-    const answer = await run(invites, body);
+    const caller = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || undefined;
+    const answer = await run(invites, body, caller);
     after(() => invites.passOn().catch((e: unknown) => complain("passing on", e)));
     return Response.json(answer, { headers: NO_STORE });
   } catch (e) {

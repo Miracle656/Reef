@@ -338,9 +338,9 @@ export default function DocsPage() {
             </Point>
             <Point title="What counts">A new wallet, made in the browser your link was opened in, within 30 days, or within a week on an iPhone or in Safari. Each one counts once, for the last invite it opened. Wallets made in the phone app don&apos;t count yet.</Point>
             <Point title="What you earn">A quarter of ReeF&apos;s fee whenever somebody who joined through your link swaps, for their first six months. When they swap $100, ReeF&apos;s fee is 50 cents, and 12.5 cents of it are yours. They pay the same fee as everybody.</Point>
-            <Point title="Collecting it">It adds up on your invite page, in dollars. Collect it from 1 cent up, with one tap. It comes from ReeF&apos;s wallet for inviters as an ordinary payment, and payments on Sui are public.</Point>
-            <Point title="What it gives away">You see how many joined and what you earned, not who they are. If only one person joined, what you earned shows how much that person swapped. Whoever has your link can&apos;t tell from it which wallet is yours, or what is in it.</Point>
-            <Point title="What ReeF keeps">For each wallet that joins: a fingerprint of its address, the code in the link, and when. For each swap: which one it was, the fee, and the code it counts for. For each payment to you: which one it was, and how much. No names. The swaps and payments themselves are on Sui, where anyone can see which wallets made them.</Point>
+            <Point title="Collecting it">It adds up on your invite page, in dollars, and stays in ReeF&apos;s wallet for inviters until you collect it with one tap. Each kind of dollar can be collected from 1 cent up.</Point>
+            <Point title="What it gives away">Your page shows how many joined and what you earned, not who they are. Your link doesn&apos;t show which wallet is yours. But swaps and payments on Sui are public: from what you earned, you may be able to work out which wallet swapped, and from what you collect, somebody who joined may be able to work out which wallet is yours.</Point>
+            <Point title="What ReeF keeps">For each wallet that joins: a fingerprint of its address, the code in the link, and when. For each swap: which one it was, the fee, and the code it counts for. For each payment to you: which one it was, and how much. No names.</Point>
           </Topic>
 
           <Topic id="earn" tone="earn" name="Earn" say="Lend your dollars on NAVI, a lending protocol on Sui, for a rate that moves.">

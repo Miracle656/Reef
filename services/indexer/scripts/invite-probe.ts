@@ -6,9 +6,10 @@
  * It signs nothing and sends nothing. `address` is whose dollars to build a
  * payout from (default: a large holder): the network builds and tries it out
  * for anybody. Checks that such a payout is free, runs out by itself, and
- * respects the network's minimum; and that fees can be read off the chain.
+ * respects the network's minimum; that fees can be read off the chain; and that
+ * what ran long ago is still known, so that no payout is taken for lost.
  */
-import { createFeeReader, createPayer } from "@umbra/core/server";
+import { createFeeReader, createLookUp, createPayer } from "@umbra/core/server";
 import { createSuiClient, wallet } from "@umbra/core";
 import { Transaction } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
@@ -28,7 +29,8 @@ const usdc = config.coins.find((c) => c.symbol === "USDC")!;
 const [held] = await wallet.getWalletBalances(client, from, [usdc]);
 const there = held!.inAddressBalance;
 // Nobody signs here: whatever this gives back would be refused.
-const payer = createPayer(client, { toSuiAddress: () => from, signTransaction: async () => ({ signature: "" }) });
+const lookUp = createLookUp({ network: "mainnet" });
+const payer = createPayer(client, { toSuiAddress: () => from, signTransaction: async () => ({ signature: "" }) }, lookUp);
 for (const [what, amount, pays] of [
   ["one cent", 10_000n, 10_000n],
   ["an odd amount", 123_457n, 123_457n],
@@ -58,6 +60,14 @@ if (last) {
   check("reading on from a checkpoint starts with all of it", again.found[0]?.checkpoint === last.checkpoint && again.found.some((f) => f.digest === last.digest));
 }
 if (wallet.FEE_WALLETS) console.log("     inviters' part of the first page:", first.found.map((f) => JSON.stringify(f.shares, (_, v: unknown) => (typeof v === "bigint" ? String(v) : v))).join(" "));
+
+console.log("\n3. What became of a transaction");
+const [{ digest: long }] = ((await (
+  await fetch("https://graphql.mainnet.sui.io/graphql", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: `{ transactions(first: 1, filter: { atCheckpoint: 250000000 }) { nodes { digest } } }` }) })
+).json()) as { data: { transactions: { nodes: [{ digest: string }] } } }).data.transactions.nodes;
+const [then, node, never] = await Promise.all([lookUp(long), wallet.outcomeOf(client, long, 1), lookUp((await payer.sign(usdc, 10_000n, to))!.digest)]);
+check("one from many months ago is still known, though the node may have forgotten it", then.ran !== null, `${then.ran}; the node says ${node.state}`);
+check("one that was never sent is said never to have run", never.ran === null && never.epoch > 0n, `up to epoch ${never.epoch}`);
 
 console.log(failures === 0 ? "\nAll checks passed." : `\n${failures} check(s) FAILED.`);
 process.exit(failures === 0 ? 0 : 1);

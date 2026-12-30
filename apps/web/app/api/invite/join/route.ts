@@ -11,4 +11,4 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 20;
 
-export const POST = (request: Request) => answerInvite(request, "join", (invites, body) => invites.join(body));
+export const POST = (request: Request) => answerInvite(request, "join", (invites, body, caller) => invites.join(body, caller));

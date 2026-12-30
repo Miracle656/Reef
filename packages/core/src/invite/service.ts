@@ -13,7 +13,9 @@
  * one: keys are free to make, so anyone could raise their own number, or invite
  * themselves. The number is worth nothing. What is earned comes out of a fee
  * that was really paid (`earnings.ts`), so inviting oneself is a quarter off
- * one's own fee, and never a way to be paid for nothing.
+ * one's own fee, and never a way to be paid for nothing. What a friend swaps
+ * before their join is counted earns nothing, though, so nobody may use up the
+ * joins of a day for everybody else.
  */
 import type { Earned, Earnings } from "./earnings";
 import { INVITE_LASTS_MS, InviteCollectSchema, InviteKeySchema, SignedJoinSchema, canonicalInviteBytes, inviteCode, inviteKey, joinedWallet, type InviteMoneySchema } from "./index";
@@ -36,6 +38,8 @@ export interface InviteDeps {
   now?: () => number;
   /** joins taken in a day, everyone's together: what a flood of made-up wallets can add to the table */
   dailyLimit?: number;
+  /** joins taken in an hour from one caller */
+  hourlyLimit?: number;
   /** null while ReeF takes no fee: then there is nothing to earn */
   earnings?: Earnings | null;
 }
@@ -44,8 +48,8 @@ export interface InviteDeps {
 export type InviteMoneySent = z.input<typeof InviteMoneySchema>;
 
 export interface InviteService {
-  /** Count a new wallet for the invite it signed for. Sending it again changes nothing. */
-  join(body: unknown): Promise<{ ok: true }>;
+  /** Count a new wallet for the invite it signed for. Sending it again changes nothing. `caller`: the address on the network it comes from. */
+  join(body: unknown, caller?: string): Promise<{ ok: true }>;
   /** How many wallets joined through the invite this key belongs to, and what it earned. */
   joined(body: unknown): Promise<{ joined: number; money: InviteMoneySent | null }>;
   /** Pay an inviter what they earned, to the wallet their invite was made from. */
@@ -54,13 +58,38 @@ export interface InviteService {
   passOn(): Promise<void>;
 }
 
-const DAY_MS = 24 * 3600_000;
+const HOUR_MS = 3600_000;
+const DAY_MS = 24 * HOUR_MS;
+
+/** What one caller has to itself: an IPv4 address, or the first half of an IPv6 one, because whoever has that half can use any address in it. */
+export function lineOf(ip: string): string {
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [left = [], right] = ip.split("::").map((half) => half.split(":").filter(Boolean));
+  const all = right ? [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right] : left;
+  return all.slice(0, 4).join(":").toLowerCase();
+}
 
 const sent = ({ earned, ready, coming }: Earned): InviteMoneySent => ({ earned: String(earned), ready: String(ready), coming: String(coming) });
 
-export function createInviteService({ store, verifyOwner, now = Date.now, dailyLimit = 20_000, earnings = null }: InviteDeps): InviteService {
+export function createInviteService({ store, verifyOwner, now = Date.now, dailyLimit = 50_000, hourlyLimit = 100, earnings = null }: InviteDeps): InviteService {
+  let hour = -1;
+  let joinsFrom = new Map<string, number>();
+  /** One more join from this caller; false once it has had its share of the hour. It is counted in this server's memory and written down nowhere: a brake, not a wall. */
+  function mayJoin(caller: string | undefined): boolean {
+    if (caller === undefined) return true;
+    const h = Math.floor(now() / HOUR_MS);
+    if (h !== hour) {
+      hour = h;
+      joinsFrom = new Map();
+    }
+    const line = lineOf(caller);
+    const n = (joinsFrom.get(line) ?? 0) + 1;
+    joinsFrom.set(line, n);
+    return n <= hourlyLimit;
+  }
+
   return {
-    async join(body) {
+    async join(body, caller) {
       const parsed = SignedJoinSchema.safeParse(body);
       if (!parsed.success) throw new InviteError("bad_request", "That invite couldn't be read.", 400);
       const { message: m, signature } = parsed.data;
@@ -70,7 +99,7 @@ export function createInviteService({ store, verifyOwner, now = Date.now, dailyL
       const ok = await verifyOwner(m.owner, canonicalInviteBytes(m), signature).catch(() => false);
       if (!ok) throw new InviteError("bad_signature", "The signature doesn't match this wallet.", 401);
 
-      if ((await store.countSince(now() - DAY_MS)) >= dailyLimit) throw new InviteError("too_many", "Too many people joined today. It will be counted later.", 429);
+      if (!mayJoin(caller) || (await store.countSince(now() - DAY_MS)) >= dailyLimit) throw new InviteError("too_many", "Too many people joined just now. It will be counted later.", 429);
       await store.add({ wallet: await joinedWallet(m.owner), code: m.code, createdAtMs: now() });
       return { ok: true };
     },

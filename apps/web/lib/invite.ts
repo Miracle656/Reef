@@ -189,11 +189,11 @@ export function useInviteTally(mine: MyInvite | null) {
  * Have what an invite earned paid to its wallet; gives back how much arrived.
  * Nobody signs: it can only go to the wallet the invite was made from.
  */
-export function useCollect(wallet: passkey.PasskeyWallet | null, mine: MyInvite | null) {
+export function useCollect(wallet: passkey.PasskeyWallet, mine: MyInvite | null) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (): Promise<bigint> => {
-      const res = await post("/api/invite/collect", { address: wallet!.address, credentialId: wallet!.credentialId }, PAYOUT_MS).catch(() => null);
+      const res = await post("/api/invite/collect", { address: wallet.address, credentialId: wallet.credentialId }, PAYOUT_MS).catch(() => null);
       const said = (await res?.json().catch(() => null)) as { paid?: string; money?: unknown; error?: string } | null | undefined;
       if (!res || !said) throw new Error("The answer got lost. If it was paid, it is in your wallet. If not, it is still here.");
       if (!res.ok) throw new Error(said.error ?? "That didn't work. Try again.");

@@ -7,6 +7,7 @@ import { invite, wallet } from "../index";
 import {
   createEarnings,
   createFeeReader,
+  createLookUp,
   createMemoryEarningsStore,
   createMemoryInviteStore,
   createPayer,
@@ -18,6 +19,7 @@ import {
   type EarningsDeps,
   type EarningsStore,
   type InviteStore,
+  type LookUp,
   type Payer,
   type SqlQuery,
 } from "../server";
@@ -97,6 +99,13 @@ for (const [name, make] of [
       await store.settle("x:1", "void");
       expect(await store.paidOut(ADAS)).toEqual({ USDC: { amount: 20n, count: 2 } });
       expect(await store.paidOut("nobody")).toEqual({});
+    });
+    it("finds the oldest few payouts nobody knows the end of, whoever they are to", async () => {
+      for (const [i, code] of ["b", "c", "a", "d", "e", "f"].entries()) await store.addPayout(payout(`${code}:0`, { code: code.repeat(11), createdAtMs: T0 + i }));
+      await store.settle("c:0", "paid");
+      expect((await store.openForAnyone()).map((p) => p.id)).toEqual(["b:0", "a:0", "d:0", "e:0", "f:0"]);
+      await store.addPayout(payout("g:0", { createdAtMs: T0 + 9 }));
+      expect(await store.openForAnyone()).toHaveLength(5);
     });
     it("treats what it is given as words, not as SQL", async () => {
       const code = `'; DROP TABLE "SwapFee"; --`;
@@ -315,6 +324,39 @@ for (const [name, make] of [
       expect(sui.reads() - before).toBe(1);
       expect(await store.earned(null)).toEqual({ USDC: 0n });
     });
+    it("gets past a moment with more in it than it has time to read", async () => {
+      await joins(BEN, ADAS, T0 - DAY);
+      // Somebody sends the wallet 240 tiny transfers at once: 120 pages, and there is time for about 40.
+      for (let i = 0; i < 240; i++) sui.junk(`j${i}`, 5);
+      sui.swap("a", BEN, "100", 6);
+      const slow = service({ readFees: async (...at) => ((now += 1_000), sui.read(...at)) });
+      for (let i = 0; i < 3; i++) await slow.passOn();
+      expect(await store.readTo()).toBe(6);
+      expect((await slow.of(ADAS)).earned).toBe(usd("0.125"));
+    });
+    it("starts over from what is written down when the service no longer knows its place", async () => {
+      await joins(BEN, ADAS, T0 - DAY);
+      for (let i = 0; i < 6; i++) sui.junk(`j${i}`, 5);
+      sui.swap("a", BEN, "100", 6);
+      let version = "one";
+      let slow = 30_000;
+      const changes = service({
+        readFees: async (after, cursor) => {
+          now += slow;
+          const [made, at] = cursor?.split("/") ?? [version, null];
+          if (made !== version) throw new Error("no such cursor");
+          const page = await sui.read(after, at!);
+          return { ...page, next: page.next && `${version}/${page.next}` };
+        },
+      });
+      await changes.passOn();
+      expect(await store.readTo()).toBe(5);
+      [version, slow] = ["two", 0];
+      await changes.passOn();
+      expect(notes).toEqual(["reading fees"]);
+      later();
+      expect((await changes.of(ADAS)).earned).toBe(usd("0.125"));
+    });
     it("doesn't read the chain again within 20 seconds", async () => {
       sui.junk("j", 1);
       await e.of(ADAS);
@@ -411,6 +453,18 @@ for (const [name, make] of [
       expect(from.signed.size).toBe(2);
       expect(from.paid.map((p) => p.amount)).toEqual([usd("0.025"), usd("0.125")]);
     });
+    it("sees a payout through that was cut off halfway, whoever comes next", async () => {
+      await joins(BEN, ADAS, T0 - DAY);
+      sui.swap("a", BEN, "100", 5);
+      from.next = ["sent", "sent"];
+      expect((await e.collect(ADAS, ADA))?.coming).toBe(usd("0.125"));
+      // Another inviter opens their page, on another server. The page of the first one only has to be looked at again.
+      await service().passOn();
+      expect((await e.of(ADAS)).coming).toBe(usd("0.125"));
+      await service().passOn();
+      expect(await e.of(ADAS)).toEqual({ earned: usd("0.125"), ready: 0n, coming: 0n });
+      expect(from.paid).toEqual([{ to: ADA, coin: "USDC", amount: usd("0.125") }]);
+    });
     it("pays again what failed for good", async () => {
       await joins(BEN, ADAS, T0 - DAY);
       sui.swap("a", BEN, "100", 5);
@@ -490,7 +544,7 @@ describe("the wallet inviters are paid from", () => {
   }
 
   /** A node: what it knows of the transaction each time it is asked, and what it does when it is sent. */
-  function node(knows: ("absent" | "done" | "failed" | "deaf")[], { epoch = "7", onSend = () => {} }: { epoch?: string; onSend?: () => void } = {}) {
+  function node(knows: ("absent" | "done" | "failed" | "deaf")[], { epoch = "7", onSend = () => {}, kept = async () => ({ ran: null, epoch: BigInt(epoch) }) }: { epoch?: string; onSend?: () => void; kept?: LookUp } = {}) {
     const execute = vi.fn(async (_: { transaction: Uint8Array; signatures: string[] }) => {
       onSend();
       return {};
@@ -503,7 +557,7 @@ describe("the wallet inviters are paid from", () => {
       return now === "done" ? { $kind: "Transaction", Transaction: { digest: "d", effects, balanceChanges: [] } } : { $kind: "FailedTransaction", FailedTransaction: { digest: "d", effects } };
     };
     const client = { core: { network: "mainnet", getTransaction: async () => answer(), executeTransaction: execute, getCurrentSystemState: async () => ({ systemState: { epoch } }) } } as unknown as ClientWithCoreApi;
-    return { payer: createPayer(client, signer, 1), execute };
+    return { payer: createPayer(client, signer, kept, 1), execute };
   }
 
   it("sends what was signed, and says it arrived once the network says so", async () => {
@@ -539,12 +593,46 @@ describe("the wallet inviters are paid from", () => {
       expect(await over.payer.send(p)).toBe("sent");
       expect(over.execute).not.toHaveBeenCalled();
       expect(await node(["absent"], { epoch: "10" }).payer.send(p)).toBe("void");
-      // a node that can't be asked, or has heard of it by now, isn't a reason to pay again
+      // a node that can't be asked isn't a reason to pay again
       expect(await node(["deaf"], { epoch: "10" }).payer.send(p)).toBe("sent");
-      expect(await node(["absent", "done"], { epoch: "10" }).payer.send(p)).toBe("sent");
     }
     // nothing says when this one runs out
     expect(await node(["absent"], { epoch: "900" }).payer.send(await made(null))).toBe("sent");
+  });
+
+  it("never takes one for lost that a node has only forgotten, however long ago it ran", async () => {
+    const p = await made();
+    const later = (kept: LookUp, knows: "absent" | "deaf" = "absent") => node([knows], { epoch: "60", kept }).payer.send(p);
+    expect(await later(async () => ({ ran: "paid", epoch: 60n }))).toBe("paid");
+    expect(await later(async () => ({ ran: "paid", epoch: 60n }), "deaf")).toBe("paid");
+    expect(await later(async () => ({ ran: "void", epoch: 60n }))).toBe("void");
+    expect(await later(async () => ({ ran: null, epoch: 60n }))).toBe("void");
+    // It can't be asked, or hasn't come far enough itself: the payout stays open, and no other is made for the same money.
+    expect(await later(async () => Promise.reject(new Error("503")))).toBe("sent");
+    for (const epoch of [7n, 8n, 9n]) expect(await later(async () => ({ ran: null, epoch }))).toBe("sent");
+    // the service is asked about this very one
+    const kept = vi.fn(async () => ({ ran: "paid" as const, epoch: 60n }));
+    await later(kept);
+    expect(kept.mock.calls).toEqual([[p.digest]]);
+  });
+  it("asks Sui's public service what became of one, and takes only a whole answer", async () => {
+    const sent: { url: string; variables: unknown }[] = [];
+    const says = (data: unknown, more: object = {}, ok = true) =>
+      createLookUp({
+        network: "mainnet",
+        fetch: (async (url: string, init: RequestInit) => {
+          sent.push({ url, variables: (JSON.parse(String(init.body)) as { variables: unknown }).variables });
+          return { ok, status: ok ? 200 : 503, json: async () => ({ data, ...more }) };
+        }) as unknown as typeof fetch,
+      })("DIGEST");
+    const epoch = { epochId: 1357 };
+    expect(await says({ epoch, transaction: { effects: { status: "SUCCESS" } } })).toEqual({ ran: "paid", epoch: 1357n });
+    expect(await says({ epoch, transaction: { effects: { status: "FAILURE" } } })).toEqual({ ran: "void", epoch: 1357n });
+    expect(await says({ epoch, transaction: null })).toEqual({ ran: null, epoch: 1357n });
+    expect(sent[0]).toEqual({ url: "https://graphql.mainnet.sui.io/graphql", variables: { digest: "DIGEST" } });
+    for (const holes of [{ epoch: null, transaction: null }, { epoch, transaction: { effects: null } }, { epoch, transaction: {} }, null]) await expect(says(holes)).rejects.toThrow();
+    await expect(says({ epoch, transaction: null }, { errors: [{ message: "timed out" }] })).rejects.toThrow("timed out");
+    await expect(says({ epoch, transaction: null }, {}, false)).rejects.toThrow("503");
   });
 
   it("pays what is owed, or a hair less when the rest would be too small for the network to leave behind", () => {
@@ -561,6 +649,6 @@ describe("the wallet inviters are paid from", () => {
   });
   it("only signs from its own balance", async () => {
     const empty = { core: { network: "mainnet", getBalance: async () => ({ balance: { balance: "50000000", coinBalance: "50000000", addressBalance: "0" } }) } } as unknown as ClientWithCoreApi;
-    expect(await createPayer(empty, signer, 1).sign(USDC, usd("2"), ADA)).toBeNull();
+    expect(await createPayer(empty, signer, async () => ({ ran: null, epoch: 7n }), 1).sign(USDC, usd("2"), ADA)).toBeNull();
   });
 });
