@@ -61,6 +61,19 @@ interface RawFee {
 }
 
 /**
+ * Whether a coin has this type, going by what the service calls it. Anybody can
+ * mint a coin of `u64` or of a vector and send it here. Those can't be taken
+ * apart as a coin's type, and must not stop the reading of everybody's fees.
+ */
+function isOf(coin: WalletCoin, type: string): boolean {
+  try {
+    return normalizeStructTag(type) === normalizeStructTag(coin.type);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * What a transaction paid for inviters. It has to look like a swap's fee: for
  * the inviters' part, ReeF got its own three. So nobody can pass money through
  * the inviters' wallet and have it handed on to somebody.
@@ -76,7 +89,7 @@ export function feeFrom(raw: RawFee, wallets: FeeWallets, coins: readonly Wallet
   if (e.status === "SUCCESS" && sender !== normalizeSuiAddress(wallets.inviters)) {
     const got = (who: string, coin: WalletCoin) =>
       e.balanceChanges!.nodes!.reduce((sum, c) => {
-        const mine = c.owner?.address && c.coinType?.repr && c.amount && normalizeSuiAddress(c.owner.address) === normalizeSuiAddress(who) && normalizeStructTag(c.coinType.repr) === normalizeStructTag(coin.type);
+        const mine = c.owner?.address && c.coinType?.repr && c.amount && normalizeSuiAddress(c.owner.address) === normalizeSuiAddress(who) && isOf(coin, c.coinType.repr);
         return mine ? sum + BigInt(c.amount!) : sum;
       }, 0n);
     for (const coin of coins) {

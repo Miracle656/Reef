@@ -158,6 +158,16 @@ describe("what a transaction paid for inviters", () => {
     expect(read(BEN, [[REEF, { ...USDC, type: "0x5::fake::USDC" }, 30n], [POT, { ...USDC, type: "0x5::fake::USDC" }, 10n]])).toEqual({});
     expect(read(ADA, [[POT, USDC, -10n], [ADA, USDC, 10n]])).toEqual({});
   });
+  it("is still read when a stranger sent a coin of a type that isn't a coin's, which anybody can make", () => {
+    for (const type of ["u64", "u8", "bool", "address", "vector<u8>", "vector<0x9::m::T>", "0x9::m::T<vector<u8>>", "?"]) {
+      const odd: Change = [POT, { ...USDC, type }, 1n];
+      expect(read(CHI, [odd]), type).toEqual({});
+      expect(read(BEN, [odd, [REEF, USDC, 30n], [POT, USDC, 10n]]), type).toEqual({ USDC: 10n });
+    }
+    // however the service writes the type of the coin itself
+    const short = USDC.type.replace(/^0x0+/, "0x");
+    expect(read(BEN, [[REEF, { ...USDC, type: short }, 30n], [POT, { ...USDC, type: short }, 10n]])).toEqual({ USDC: 10n });
+  });
   it("isn't guessed when the answer has holes in it", () => {
     for (const gone of [{ status: null }, { timestamp: null }, { checkpoint: null }, { balanceChanges: null }]) expect(() => read(BEN, [], gone), JSON.stringify(gone)).toThrow(/isn't whole/);
   });
@@ -333,6 +343,15 @@ for (const [name, make] of [
       for (let i = 0; i < 3; i++) await slow.passOn();
       expect(await store.readTo()).toBe(6);
       expect((await slow.of(ADAS)).earned).toBe(usd("0.125"));
+    });
+    it("goes on counting after a stranger sent a coin of a strange type", async () => {
+      await joins(BEN, ADAS, T0 - DAY);
+      const fee: Change[] = [[REEF, USDC, usd("0.375")], [POT, USDC, usd("0.125")]];
+      const nodes = [raw("a", BEN, fee), raw("odd", CHI, [[POT, { ...USDC, type: "u64" }, 1n]]), raw("b", BEN, fee)].map((r, i) => ({ ...r, effects: { ...r.effects, checkpoint: { sequenceNumber: 5 + i } } }));
+      const by = (async () => Response.json({ data: { transactions: { pageInfo: { endCursor: "c", hasNextPage: false }, nodes } } })) as unknown as typeof fetch;
+      const real = service({ readFees: createFeeReader({ network: "mainnet", wallets, coins, fetch: by }) });
+      expect((await real.of(ADAS)).earned).toBe(usd("0.25"));
+      expect(notes).toEqual([]);
     });
     it("starts over from what is written down when the service no longer knows its place", async () => {
       await joins(BEN, ADAS, T0 - DAY);

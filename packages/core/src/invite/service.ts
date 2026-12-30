@@ -99,8 +99,11 @@ export function createInviteService({ store, verifyOwner, now = Date.now, dailyL
       const ok = await verifyOwner(m.owner, canonicalInviteBytes(m), signature).catch(() => false);
       if (!ok) throw new InviteError("bad_signature", "The signature doesn't match this wallet.", 401);
 
+      const wallet = await joinedWallet(m.owner);
+      // Sent again because its answer got lost, say. It is counted already, so it takes nobody's place.
+      if ((await store.joinsOf([wallet])).size > 0) return { ok: true };
       if (!mayJoin(caller) || (await store.countSince(now() - DAY_MS)) >= dailyLimit) throw new InviteError("too_many", "Too many people joined just now. It will be counted later.", 429);
-      await store.add({ wallet: await joinedWallet(m.owner), code: m.code, createdAtMs: now() });
+      await store.add({ wallet, code: m.code, createdAtMs: now() });
       return { ok: true };
     },
     async joined(body) {

@@ -135,7 +135,7 @@ export function WalletInvite() {
               ["Send it to anyone", "In a chat, in a post, in your bio. It is always the same link, so it can go everywhere."],
               ["They make a wallet", "In the browser they opened it in, within 30 days. On an iPhone or in Safari, within a week. Each one counts once, for the last invite it opened."],
               earns
-                ? ["You earn when they swap", `A quarter of ReeF’s ${money.SWAP_FEE_SAID} fee is yours, for their first six months. On a $100 swap that is 12.5 cents. They pay the same fee as everybody.`]
+                ? ["You earn when they swap", `A quarter of ReeF’s ${money.SWAP_FEE_SAID} fee is yours, for their first six months. On a $100 swap that is 12.5 cents. They pay the same fee as everybody. Swaps in the phone app have no fee yet, so they earn you nothing.`]
                 : ["Your number goes up", "By one for each new wallet."],
             ]}
           />

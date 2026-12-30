@@ -292,7 +292,7 @@ export default function DocsPage() {
 
           <Topic id="swap" tone="swap" name="Swap" say="SUI into USDC or USDSUI and back, on DeepBook, Sui's public order book. ReeF's fee is 0.5%.">
             <Point title="The least you get is signed">The smallest amount you can receive is written into the transaction. If the market can&apos;t pay it, the swap doesn&apos;t go through.</Point>
-            <Point title="ReeF's fee">0.5% of the dollars in the swap, on the screen before you confirm. It is the only fee ReeF has: it adds none to sending, money links, cashing out or Earn.</Point>
+            <Point title="ReeF's fee">0.5% of the dollars in the swap, on the screen before you confirm. It is the only fee ReeF has: it adds none to sending, money links, cashing out or Earn. Swaps in the phone app don&apos;t have it yet.</Point>
             <Point title="Sizes and other fees">Swaps go in steps of 0.1 SUI: from 1 SUI up with USDC, from 0.1 with USDSUI. DeepBook takes its pool fee, and the network fee is paid in SUI, so a little SUI has to stay in the wallet.</Point>
           </Topic>
 
@@ -337,7 +337,7 @@ export default function DocsPage() {
               Open <B>Invite people</B> in your wallet. The link looks like <C>intodreef.xyz/i/…</C> and never changes, so it can go in a chat, a post or a bio.
             </Point>
             <Point title="What counts">A new wallet, made in the browser your link was opened in, within 30 days, or within a week on an iPhone or in Safari. Each one counts once, for the last invite it opened. Wallets made in the phone app don&apos;t count yet.</Point>
-            <Point title="What you earn">A quarter of ReeF&apos;s fee whenever somebody who joined through your link swaps, for their first six months. When they swap $100, ReeF&apos;s fee is 50 cents, and 12.5 cents of it are yours. They pay the same fee as everybody.</Point>
+            <Point title="What you earn">A quarter of ReeF&apos;s fee whenever somebody who joined through your link swaps, for their first six months. When they swap $100, ReeF&apos;s fee is 50 cents, and 12.5 cents of it are yours. They pay the same fee as everybody. Swaps in the phone app have no ReeF fee yet, so they earn you nothing.</Point>
             <Point title="Collecting it">It adds up on your invite page, in dollars, and stays in ReeF&apos;s wallet for inviters until you collect it with one tap. Each kind of dollar can be collected from 1 cent up.</Point>
             <Point title="What it gives away">Your page shows how many joined and what you earned, not who they are. Your link doesn&apos;t show which wallet is yours. But swaps and payments on Sui are public: from what you earned, you may be able to work out which wallet swapped, and from what you collect, somebody who joined may be able to work out which wallet is yours.</Point>
             <Point title="What ReeF keeps">For each wallet that joins: a fingerprint of its address, the code in the link, and when. For each swap: which one it was, the fee, and the code it counts for. For each payment to you: which one it was, and how much. No names.</Point>
@@ -579,7 +579,7 @@ export default function DocsPage() {
               <Chapter id="faq" name="Questions">
                 <div className="-mt-5 md:-mt-7">
                   <Ask q="Does ReeF hold my money?">No. The key is a passkey on your device, and every transfer is signed there. We have no way to move or freeze it.</Ask>
-                  <Ask q="What does it cost?">A swap has a 0.5% fee for ReeF, shown before you confirm. ReeF adds no fee to anything else. Dollar sends cost no network fee at all. A swap also pays DeepBook&apos;s pool fee and a small network fee in SUI. For naira, the rate and what arrives are shown before you say yes.</Ask>
+                  <Ask q="What does it cost?">A swap has a 0.5% fee for ReeF, shown before you confirm. The phone app doesn&apos;t charge it yet. ReeF adds no fee to anything else. Dollar sends cost no network fee at all. A swap also pays DeepBook&apos;s pool fee and a small network fee in SUI. For naira, the rate and what arrives are shown before you say yes.</Ask>
                   <Ask q="Why is the feed on a test network?">So it can be changed and reset while it is a preview, without anyone&apos;s money depending on it. That is also why nothing on the feed shows a balance or moves a coin.</Ask>
                   <Ask q="Can I use my existing Sui wallet?">Not as your ReeF account: the account is the passkey. You can send to and from any Sui wallet as usual.</Ask>
                   <Ask q="Is there an iPhone app?">Not yet. The web app works in Safari with a passkey.</Ask>

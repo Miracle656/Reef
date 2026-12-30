@@ -236,6 +236,16 @@ describe("counting who joined", () => {
     await service.join(waiting, "203.0.113.7");
     expect(await adas()).toEqual({ joined: 2, money: null });
   });
+  it("takes no place on that line for a join it has already, however often it is sent again", async () => {
+    service = createInviteService({ store, verifyOwner, now: () => now, hourlyLimit: 2, dailyLimit: 2 });
+    const again = await joinOf(ben, adasCode);
+    for (let i = 0; i < 5; i++) await service.join(again, "203.0.113.7");
+    await service.join(await joinOf(chi, adasCode), "203.0.113.7");
+    // both places are taken now, and what was counted before is still answered as counted
+    expect(await refused(service.join(await joinOf(await passkey.createPasskey(device), adasCode), "203.0.113.8"))).toBe("too_many 429");
+    expect(await service.join(again, "203.0.113.7")).toEqual({ ok: true });
+    expect(await adas()).toEqual({ joined: 2, money: null });
+  });
   it("tells one line on the network from another", () => {
     const same = ["2001:db8:1:2:3:4:5:6", "2001:DB8:1:2::", "2001:db8:1:2::9"].map(lineOf);
     expect(new Set(same)).toEqual(new Set(["2001:db8:1:2"]));

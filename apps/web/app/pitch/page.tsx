@@ -234,7 +234,7 @@ export default function PitchPage() {
           {[
             ["An account with no seed phrase", "Passkey signatures (SIP-9)"],
             ["Free dollar transfers", "Gasless stablecoin transfers"],
-            ["SUI into dollars, no middleman", "DeepBook v3"],
+            ["SUI into dollars, on an open order book", "DeepBook v3"],
             ["Posts that never wait on each other", "Owned Move objects"],
             ["A feed with no fee", "Sponsored transactions"],
             ["Pictures not on our server", "Walrus"],

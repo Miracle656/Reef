@@ -76,7 +76,7 @@ export function joinFor(owner: string): invite.InviteJoin | null {
   return { code: from.code, owner, timestamp: now };
 }
 
-/** The wallet is made: have it counted. Whatever goes wrong is tried again when a page of ReeF is next opened here. */
+/** The wallet is made: have it counted. Whatever goes wrong is tried again while the page is open, and when one is next opened here. */
 export function joined(message: invite.InviteJoin, signature: string): void {
   forgetInvite();
   keepWaiting([...waiting().filter((j) => j.signature !== signature), { message, signature }]);
@@ -97,6 +97,9 @@ const keepWaiting = (joins: invite.SignedJoin[]): void => (joins.length > 0 ? ke
 export const forgetJoins = (): void => drop(JOINS);
 
 let sending = false;
+/** What wasn't counted is sent again this much later: an inviter earns nothing on a swap made before it is. */
+const AGAIN_MS = 5 * 60_000;
+let again: ReturnType<typeof setTimeout> | undefined;
 
 /** Send the joins still waiting in this browser, one after the other, those that come in meanwhile too. */
 export async function sendWaitingJoins(): Promise<void> {
@@ -112,6 +115,8 @@ export async function sendWaitingJoins(): Promise<void> {
     }
   } finally {
     sending = false;
+    clearTimeout(again);
+    if (waiting().length > 0) again = setTimeout(() => void sendWaitingJoins(), AGAIN_MS);
   }
 }
 
