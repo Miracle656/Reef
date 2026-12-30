@@ -209,7 +209,8 @@ export function WalletSwap({
     setProblem(null);
     setError(null);
   }
-  const pickFor = (coin: wallet.WalletCoin) => (otherDollar && coin.symbol === dollar.symbol ? { onChange: changeDollar, next: otherDollar.symbol } : {});
+  // Not while the swap is being made ready: what is then signed would be in the dollar chosen before.
+  const pickFor = (coin: wallet.WalletCoin) => (!busy && otherDollar && coin.symbol === dollar.symbol ? { onChange: changeDollar, next: otherDollar.symbol } : {});
 
   async function review() {
     setError(null);
