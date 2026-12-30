@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { wallet as money } from "@umbra/core";
 import { CARDS } from "@/lib/cards";
 import { rememberInvite, useMyInvite } from "@/lib/invite";
 import { usePasskeyWallet } from "@/lib/passkey-wallet";
@@ -74,7 +75,11 @@ export function Invited({ code }: { code: string | null }) {
         <PasskeySignIn size="lg" look="open" onMade={() => setMade(true)} />
       </div>
       <p className="mt-3 max-w-[560px] text-[13px] leading-relaxed text-ink-soft">
-        {code ? "If you make a wallet, it counts once for whoever sent you this link. They see a number, and nothing about you." : "Part of this link is missing, so it won’t count for whoever sent it. Everything else works."}
+        {!code
+          ? "Part of this link is missing, so it won’t count for whoever sent it. Everything else works."
+          : money.FEE_WALLETS
+            ? `If you make a wallet, whoever sent you this link gets a quarter of ReeF’s ${money.SWAP_FEE_SAID} fee when you swap, for six months. You pay the same fee as everybody. They see how many people joined and what that earned them, not who you are.`
+            : "If you make a wallet, it counts once for whoever sent you this link. They see a number, and nothing about you."}
       </p>
     </Page>
   );

@@ -10,8 +10,8 @@
  * and nothing here can stop it: what can't be kept or sent is let go.
  */
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { ANSWER_MS, fetchWithin, invite, type passkey } from "@umbra/core";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ANSWER_MS, PAYOUT_MS, fetchWithin, invite, type passkey } from "@umbra/core";
 
 /** The invite opened last in this browser: `{ code, at }`. */
 const FROM = "reef:invite:from";
@@ -159,18 +159,47 @@ export function useMyInvite(wallet: passkey.PasskeyWallet | null): MyInvite | nu
   return wallet && mine?.address === wallet.address ? mine.invite : null;
 }
 
-/** How many wallets were made through an invite. A look that fails leaves what was read before. */
-export function useJoined(mine: MyInvite | null) {
+export interface InviteTally {
+  /** how many wallets were made through it */
+  joined: number;
+  /** what it earned; null while ReeF takes no fee */
+  money: invite.InviteMoney | null;
+}
+const tallyOf = (code: string | undefined) => ["invite", "tally", code];
+
+const post = (path: string, body: unknown, ms: number) => fetchWithin(ms, path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+/** How many wallets were made through an invite, and what it earned. A look that fails leaves what was read before. */
+export function useInviteTally(mine: MyInvite | null) {
   return useQuery({
-    queryKey: ["invite", "joined", mine?.code],
+    queryKey: tallyOf(mine?.code),
     enabled: mine !== null,
     refetchInterval: 60_000,
-    queryFn: async (): Promise<number> => {
-      const res = await fetchWithin(ANSWER_MS, "/api/invite/count", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: mine!.key }) });
+    queryFn: async (): Promise<InviteTally> => {
+      const res = await post("/api/invite/count", { key: mine!.key }, ANSWER_MS);
       if (!res.ok) throw new Error(`Couldn't read how many joined (${res.status})`);
-      const { joined: n } = (await res.json()) as { joined?: unknown };
-      if (typeof n !== "number") throw new Error("Couldn't read how many joined");
-      return n;
+      const { joined, money } = (await res.json()) as { joined?: unknown; money?: unknown };
+      if (typeof joined !== "number") throw new Error("Couldn't read how many joined");
+      return { joined, money: money ? invite.InviteMoneySchema.parse(money) : null };
     },
+  });
+}
+
+/**
+ * Have what an invite earned paid to its wallet; gives back how much arrived.
+ * Nobody signs: it can only go to the wallet the invite was made from.
+ */
+export function useCollect(wallet: passkey.PasskeyWallet | null, mine: MyInvite | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (): Promise<bigint> => {
+      const res = await post("/api/invite/collect", { address: wallet!.address, credentialId: wallet!.credentialId }, PAYOUT_MS).catch(() => null);
+      const said = (await res?.json().catch(() => null)) as { paid?: string; money?: unknown; error?: string } | null | undefined;
+      if (!res || !said) throw new Error("The answer got lost. If it was paid, it is in your wallet. If not, it is still here.");
+      if (!res.ok) throw new Error(said.error ?? "That didn't work. Try again.");
+      qc.setQueryData<InviteTally>(tallyOf(mine?.code), (was) => was && { ...was, money: invite.InviteMoneySchema.parse(said.money) });
+      return BigInt(said.paid ?? "0");
+    },
+    onSettled: () => ["invite", "wallet-balances", "wallet-activity"].forEach((key) => void qc.invalidateQueries({ queryKey: [key] })),
   });
 }

@@ -94,6 +94,17 @@ These variables are **server-side**: set them in Vercel **without** a `NEXT_PUBL
 
 Limits built in: every request is proven to come from the wallet that owns the order (the wallet signs once and that confirmation lasts 30 minutes); 3 new orders per 10 minutes and 20 per day per wallet (Linq allows our whole key 10 a minute); `$1` to `$500` per order by default. Check a deployment in rehearsal mode with `pnpm --filter @umbra/indexer cashout:smoke https://<your domain> <LINQ_WEBHOOK_SECRET>`; it refuses to run against a live one.
 
+### Paying inviters (optional)
+
+Every swap pays ReeF's fee to the two wallets named in `packages/core/src/wallet/fee.ts` (CLAUDE.md D-33): ReeF's own, and the one inviters are paid from. The web app pays them itself, so it needs the second wallet's key, **server-side**, without a `NEXT_PUBLIC_` prefix:
+
+| Var | What |
+|---|---|
+| `INVITE_POT_KEY` | The private key (`suiprivkey…`) of the second address in `FEE_WALLETS`. Without it, or with another wallet's key, nothing is paid out and what people earned waits for them |
+| `DATABASE_URL` | The same Postgres as above. Holds `SwapFee` and `InvitePayout`, created automatically on first use |
+
+That wallet holds what inviters haven't collected yet. Don't keep anything else in it: what no inviter is owed is passed on to ReeF's own wallet from $5 up, and money that didn't come out of a swap is left where it is.
+
 ### After deploy — whitelist the domain (testnet app: or Google sign-in fails)
 - **Enoki dev portal:** add the Vercel domain (and any preview domains) to the app's allowed origins.
 - **Google OAuth client:** add the domain to **Authorized JavaScript origins** / redirect URIs.
@@ -102,5 +113,5 @@ Limits built in: every request is proven to come from the wallet that owns the o
 
 ## Notes
 - **The social app is testnet only** — never point it at mainnet in Phase 1. Switching `NEXT_PUBLIC_SUI_NETWORK` to `mainnet` shows the wallet (and cash-out) alone.
-- The `ENOKI_PRIVATE_API_KEY` must **only** ever live on the indexer service, never in the web env. The web app's only secrets are the cash-out ones above (`LINQ_API_KEY`, `LINQ_WEBHOOK_SECRET`, `DATABASE_URL`), all server-side.
+- The `ENOKI_PRIVATE_API_KEY` must **only** ever live on the indexer service, never in the web env. The web app's only secrets are the ones above (`LINQ_API_KEY`, `LINQ_WEBHOOK_SECRET`, `DATABASE_URL`, `INVITE_POT_KEY`), all server-side.
 - The indexer's poller ingests on-chain events continuously; if it can't reach Postgres the feed/profile/trending data will be empty (the API still serves). Neon free-tier auto-suspends — the first request after idle may be slow while it wakes.

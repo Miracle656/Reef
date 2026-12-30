@@ -14,12 +14,12 @@ import { touch } from "@/lib/touch";
 import { NotSignedError } from "@/lib/wallet-actions";
 import { walletClient } from "@/lib/wallet-client";
 import { useBalances, usePrices } from "@/lib/wallet-data";
-import { estimateSwap, prepareSwap, runSwap, swapMarket, swapProblem, useSwapRules, type PreparedSwap, type SwapEstimate } from "@/lib/wallet-swap";
+import { estimateSwap, prepareSwap, runSwap, swapMarket, swapProblem, useSwapRules } from "@/lib/wallet-swap";
 
 type Step =
   | { name: "form" }
   /** quoted, built and tried out on the network; nothing has been signed */
-  | { name: "review"; prepared: PreparedSwap }
+  | { name: "review"; prepared: swap.PreparedSwap }
   | { name: "done"; received: bigint; exact: boolean; digest: string };
 
 const amountText = (coin: wallet.WalletCoin, value: bigint, digits = 4) => `${wallet.formatAmount(value, coin.decimals, digits)} ${coin.symbol}`;
@@ -125,7 +125,7 @@ export default function Swap() {
   if (!address) {
     return (
       <SignedOut tone="swap" title="Swap" words="SUI to dollars and back" note="The least you can get is written into what you sign.">
-        On DeepBook, Sui&apos;s public order book. ReeF adds no fee.
+        {`On DeepBook, Sui's public order book.${wallet.FEE_WALLETS ? ` ReeF's fee is ${wallet.SWAP_FEE_SAID}.` : ""}`}
       </SignedOut>
     );
   }
@@ -156,7 +156,7 @@ function SwapForm({ address, first, config, balances }: { address: string; first
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** what the market says the typed amount would fetch */
-  const [quote, setQuote] = useState<SwapEstimate | null>(null);
+  const [quote, setQuote] = useState<swap.SwapEstimate | null>(null);
   const [quoting, setQuoting] = useState(false);
   /** why there is no swap to review; `blocks` when the amount itself is the reason, so trying again can't help */
   const [problem, setProblem] = useState<{ text: string; blocks: boolean } | null>(null);
@@ -216,11 +216,9 @@ function SwapForm({ address, first, config, balances }: { address: string; first
   const share = (percent: bigint) => (rules.data ? swap.quickAmount(market, rules.data, held, percent) : 0n);
   /** SUI in dollars at today's price; dollars say it themselves */
   const inDollars = (coin: wallet.WalletCoin, v: bigint) => (coin.stable || !price || v <= 0n ? "" : ` $${wallet.formatAmount((v * price) / 10n ** BigInt(coin.decimals), 6)}`);
-  /** always what one SUI comes to, from what is paid and what is got, whichever way the swap goes */
-  const rateOf = (paid: bigint, got: bigint, show: typeof amountText) => {
-    const [suiAmount, usd, usdCoin] = buying ? [got, paid, from] : [paid, got, to];
-    return `1 ${sui.symbol} = ${show(usdCoin, suiAmount > 0n ? (usd * 10n ** BigInt(sui.decimals)) / suiAmount : 0n)}`;
-  };
+  const dollar = swap.marketDollar(market);
+  /** always what one SUI comes to, whichever way the swap goes: the market's own price, before ReeF's fee */
+  const rateOf = (paid: bigint, got: bigint, reefFee: bigint, show: typeof amountText) => `1 ${sui.symbol} = ${show(dollar, swap.marketRate(market, paid, got, reefFee))}`;
 
   const set = (v: string) => {
     setAmount(v);
@@ -231,7 +229,6 @@ function SwapForm({ address, first, config, balances }: { address: string; first
     set("");
   };
   // The other dollar SUI can be swapped with (USDC or Sui Dollar), if there is one.
-  const dollar = swap.marketDollar(market);
   const other = swap.swapDollars(config).find((d) => d.symbol !== dollar.symbol);
   const chip = (coin: wallet.WalletCoin) =>
     other && coin.symbol === dollar.symbol ? (
@@ -272,7 +269,7 @@ function SwapForm({ address, first, config, balances }: { address: string; first
     }
   }
 
-  async function confirm(prepared: PreparedSwap) {
+  async function confirm(prepared: swap.PreparedSwap) {
     if (!passkeyWallet) return;
     const look = () => Promise.all([qc.invalidateQueries({ queryKey: ["wallet-balances"] }), qc.invalidateQueries({ queryKey: ["wallet-activity"] })]);
     setError(null);
@@ -357,14 +354,19 @@ function SwapForm({ address, first, config, balances }: { address: string; first
           <Fact label="At least" note="or the swap cancels itself">
             {amountText(to, p.minReceived)}
           </Fact>
-          <Fact label="Rate">{rateOf(p.paid, p.received, amountText)}</Fact>
+          <Fact label="Rate">{rateOf(p.paid, p.received, p.reefFee, amountText)}</Fact>
+          {market.fee ? (
+            <Fact label="ReeF's fee" note={wallet.SWAP_FEE_SAID}>
+              {amountText(dollar, p.reefFee)}
+            </Fact>
+          ) : null}
           <Fact label="Network fee" last>
             {p.fee === 0n ? "None" : `${wallet.formatAmount(p.fee, 9, 6)} SUI`}
           </Fact>
         </View>
         <T size={15} color="soft" lh={1.35}>
           {rules.data && kept > 0n ? `This market trades ${sui.symbol} in steps of ${amountText(sui, rules.data.step, 2)}, so ${amountText(from, kept)} of what you entered stays in your wallet. ` : ""}
-          Trades on DeepBook, Sui&apos;s own exchange, at the price you see. ReeF takes no fee. A swap can&apos;t be undone.
+          Trades on DeepBook, Sui&apos;s own exchange, at the price you see. {market.fee ? "" : "ReeF takes no fee. "}A swap can&apos;t be undone.
         </T>
       </Job>
     );
@@ -403,7 +405,7 @@ function SwapForm({ address, first, config, balances }: { address: string; first
     </T>
   ) : null;
   /** the market trades whole steps, so it takes a little less than was typed */
-  const less = quote && typed !== null && quote.quantity !== typed;
+  const less = quote && typed !== null && quote.spend !== typed;
   const have = (
     <T w="bold" size={15} color={over ? "danger" : "ink"} numberOfLines={1} accessibilityLiveRegion="polite">
       {over ? "You only have" : "You have"} {wallet.formatAmount(held, from.decimals, 4)}
@@ -412,7 +414,7 @@ function SwapForm({ address, first, config, balances }: { address: string; first
   const takes =
     less && !over ? (
       <T w="bold" size={15} numberOfLines={1}>
-        Swaps {plainText(from, quote.quantity, buying ? 4 : 2)}
+        Swaps {plainText(from, quote.spend, buying ? 4 : 2)}
       </T>
     ) : null;
 
@@ -480,8 +482,8 @@ function SwapForm({ address, first, config, balances }: { address: string; first
         <View accessibilityLiveRegion="polite" style={{ marginTop: 2 }}>
           <Side size={comesSize} chip={chip(to)}>
             {quote ? (
-              <StepIn id={String(quote.out)} always>
-                <Big {...(to.stable ? bigOf(to, quote.out, 4) : { text: wallet.formatAmount(quote.out, to.decimals, 4) })} max={comesSize} room={roomFor(to)} />
+              <StepIn id={String(quote.receive)} always>
+                <Big {...(to.stable ? bigOf(to, quote.receive, 4) : { text: wallet.formatAmount(quote.receive, to.decimals, 4) })} max={comesSize} room={roomFor(to)} />
               </StepIn>
             ) : quoting ? (
               <Bone width={Math.round(roomFor(to) * 0.72)} height={Math.round(comesSize * 0.66)} radius={Math.round(comesSize * 0.2)} style={{ marginBottom: Math.round(comesSize * 0.16) }} />
@@ -492,11 +494,12 @@ function SwapForm({ address, first, config, balances }: { address: string; first
         </View>
       )}
       <View style={{ marginTop: 10 }}>
-        {quote && quote.quantity > 0n ? (
+        {quote && quote.spend > 0n ? (
           <>
             <Facts>
-              <Small label="Rate">{rateOf(quote.quantity, quote.out, plainText)}</Small>
-              <Small label="At least">{plainText(to, swap.minOutFor(quote.out))}</Small>
+              <Small label="Rate">{rateOf(quote.spend, quote.receive, quote.reefFee, plainText)}</Small>
+              {market.fee ? <Small label={`ReeF's fee, ${wallet.SWAP_FEE_SAID}`}>{plainText(dollar, quote.reefFee)}</Small> : null}
+              <Small label="At least">{plainText(to, quote.least)}</Small>
             </Facts>
             {rules.data && (less || (!buying && typed === most)) ? (
               <T size={14.5} color="soft" lh={1.3} style={{ marginTop: 8 }}>

@@ -47,8 +47,9 @@ connects you to other Sui apps, with every transaction shown to you before it is
 - **Money in a link.** Dollars, SUI or both, on a card for the day, opened in any chat. Whoever opens
   it can make a wallet on the spot and take the money, and until someone does the sender can take it
   back. No contract and no server holds it. See [`docs/claim-links.md`](docs/claim-links.md).
-- **Swap SUI and USDC**, either way, straight against DeepBook v3's public pool. No ReeF fee, no
-  account with anyone. The least the swap may pay out is inside the signed transaction.
+- **Swap SUI and dollars** (USDC or USDSUI), either way, straight against DeepBook v3's public pool, with no account with
+  anyone. ReeF's fee is 0.5% of the dollars, taken inside the swap and shown before it is signed. The
+  least the swap may pay out is inside the signed transaction.
 - **Cash out to naira.** Through Linq, to a Nigerian bank account, without custody: the wallet
   sends the dollars itself to a one-time deposit address, and the payout follows what really
   arrived.
@@ -59,8 +60,9 @@ connects you to other Sui apps, with every transaction shown to you before it is
 - **Be a shop.** A public page with your prices, or a code for an exact amount. An order says paid
   only when the chain does, and the money goes straight to the shop's wallet.
 - **Invite people.** Every wallet has its own short link. Whoever makes a wallet through it is counted
-  once, and the inviter sees how many joined, not who. The code gives away neither the wallet's
-  address nor what is in it.
+  once, and the inviter sees how many joined, not who. A quarter of ReeF's fee on their swaps is the
+  inviter's for six months, worked out from the chain and collected with one tap. The code gives away
+  neither the wallet's address nor what is in it.
 - **Also:** receive with a QR code, scan a code to fill in "To", an activity list read from the
   chain, a price chart for each coin, SUI counted in the total at the order book's mid price, a
   quantum-safe second key (a preview), and a dark mode.
@@ -189,7 +191,8 @@ These read from the live networks and move nothing:
 ```bash
 pnpm --filter @umbra/indexer wallet:probe mainnet <address>   # balances, and that a dollar send is gasless
 pnpm --filter @umbra/indexer passkey:probe mainnet            # a node accepts the app's passkey signatures
-pnpm --filter @umbra/indexer swap:probe <address> <amount>    # simulates the app's exact swap
+pnpm --filter @umbra/indexer swap:probe <address> <amount>    # simulates the app's exact swap, ReeF's fee included
+pnpm --filter @umbra/indexer invite:probe                     # reads fees, and tries payouts to inviters
 ```
 
 ## What is and isn't proven
@@ -200,7 +203,7 @@ We would rather say this plainly than have someone find out.
 |---|---|
 | Wallet on the web | Live on mainnet, with real passkeys and real money. |
 | Money links | Live on mainnet. A real one has been made and collected. |
-| Invite links | Live on the web. They count who joins, and nothing is paid for it. |
+| Invite links | Live on the web. They count who joins and what inviters earned. Payouts have been built and tried against mainnet, and no real one has been made yet. |
 | Add money | Live on the web, through Linq. The owner has added money with it. |
 | Cash-out | Live on the web, through Linq. A real one has been sent from the app. |
 | Swap | Live on mainnet. Simulated there against wallets of every shape (SUI in coins, in the address balance, in both). |
@@ -221,7 +224,7 @@ on-chain registry for the app list.
 | [`apps/web`](apps/web) | Next.js 15 web app, on Vercel. Also holds the feed's server (`/api/social`), cash-out, add money, shops, money links, reviews and the mini app host. |
 | [`apps/mobile`](apps/mobile) | Expo SDK 54 app: wallet, feed, and the browser for Sui apps. |
 | [`packages/move`](packages/move) | The feed's Move contracts, with 16 tests. |
-| [`packages/core`](packages/core) | Everything both apps share: the Sui client, transaction builders, passkey, wallet, swap, money links, shops, invites, the rules for naira in and out, apps and reviews. 587 tests. |
+| [`packages/core`](packages/core) | Everything both apps share: the Sui client, transaction builders, passkey, wallet, swap, money links, shops, invites, the rules for naira in and out, apps and reviews. 658 tests. |
 | [`packages/ui`](packages/ui) | Design tokens and the Tailwind v4 theme. |
 | [`packages/creator-coin`](packages/creator-coin) | A creator-coin template. |
 | [`services/indexer`](services/indexer) | The feed's server as a standalone service for local work: events into Postgres, a tRPC API, the sponsor endpoint. 36 tests. |
@@ -263,6 +266,7 @@ Copy `.env.example` to `apps/web/.env.local` and fill it in. What matters most:
 | `DATABASE_URL` | Postgres, for the feed, reviews, shops, short links, invites and naira orders. **Without a dead or local address here, a local copy talks to whatever database the env file names.** |
 | `ENOKI_PRIVATE_API_KEY` or `SPONSOR_SECRET_KEY` | The feed's gas sponsor. Server only. Without one the feed is read-only, and says so. |
 | `LINQ_API_KEY` | Cash-out and add money. Server only. `CASHOUT_MODE=mock` and `ONRAMP_MODE=mock` run a rehearsal without it. |
+| `INVITE_POT_KEY` | The wallet inviters are paid from. Server only. Without it what they earned is shown, and waits. |
 
 To walk through the passkey screens with no device prompt, paste
 [`apps/web/dev/soft-passkey.js`](apps/web/dev/soft-passkey.js) into the console on a local page: a
@@ -270,7 +274,7 @@ software passkey answers the browser, and everything else is the app's real code
 
 ## Docs
 
-- [`CLAUDE.md`](CLAUDE.md): the object model, every decision (D-1 to D-32) with its reasons, and the open work.
+- [`CLAUDE.md`](CLAUDE.md): the object model, every decision (D-1 to D-33) with its reasons, and the open work.
 - [`docs/miniapps.md`](docs/miniapps.md): the mini app protocol, for builders.
 - [`docs/claim-links.md`](docs/claim-links.md): how a money link is made, and how to open one without ReeF.
 - [`docs/sponsorship.md`](docs/sponsorship.md): how the feed's gas is paid.

@@ -89,7 +89,7 @@ export const CARDS = {
     tone: "swap",
     name: "Swap",
     title: "Swap on ReeF",
-    text: "SUI into USDC and back on DeepBook, Sui's public order book. ReeF adds no fee, and the least you can get is written into what you sign.",
+    text: "SUI into USDC and back on DeepBook, Sui's public order book. ReeF's fee is 0.5%, and the least you can get is written into what you sign.",
     says: ["SUI to", "dollars", "and back."],
   },
   earn: {

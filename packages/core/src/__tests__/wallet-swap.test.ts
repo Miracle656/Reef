@@ -10,7 +10,8 @@ const USDSUI = mainnet.coins.find((c) => c.symbol === "USDSUI")!;
 const SUI = mainnet.coins.find((c) => c.symbol === "SUI")!;
 const bal = (coin: wallet.WalletCoin, total: bigint): wallet.WalletBalance => ({ coin, total, inCoins: total, inAddressBalance: 0n });
 
-const market = swap.swapMarket(mainnet)!;
+/** The trade alone. ReeF's fee has tests of its own, at the end. */
+const market = swap.swapMarket(mainnet, "sell", "USDC", null)!;
 const rules: swap.SwapRules = { step: 100_000_000n, smallest: 1_000_000_000n, feePpb: 250_000n }; // 0.1 SUI, 1 SUI, 0.025%
 const sui = (n: string) => wallet.toBaseUnits(n, 9);
 
@@ -313,7 +314,7 @@ describe("the swap the other way round: USDC for SUI", () => {
   it("is the same pool with the coins changed over, and flips back", () => {
     expect(market.side).toBe("sell");
     expect(buy).toMatchObject({ side: "buy", poolKey: market.poolKey, from: USDC, to: SUI, deepType: market.deepType });
-    expect(swap.swapMarket(mainnet, "buy")).toEqual(buy);
+    expect(swap.swapMarket(mainnet, "buy", "USDC", null)).toEqual(buy);
     expect(swap.flipMarket(buy)).toEqual(market);
     // the pool counts its steps in SUI whichever way the swap goes
     expect(swap.stepCoin(market)).toBe(SUI);
@@ -351,8 +352,8 @@ describe("the swap the other way round: USDC for SUI", () => {
 
   it("counts what the pool hands back as not spent", () => {
     const plan = { quantity: usdc("2.5"), offer: usdc("2.5") };
-    expect(swap.spendFor(buy, plan, { out: sui("4.2"), back: 13_399n })).toBe(2_486_601n);
-    expect(swap.spendFor(market, { quantity: sui("1.4"), offer: sui("1.40035") }, { out: 827_540n, back: 0n })).toBe(sui("1.4"));
+    expect(swap.swapTerms(buy, plan, { out: sui("4.2"), back: 13_399n })).toEqual({ spend: 2_486_601n, receive: sui("4.2"), least: sui("4.158"), reefFee: 0n });
+    expect(swap.swapTerms(market, { quantity: sui("1.4"), offer: sui("1.40035") }, { out: 827_540n, back: 0n })).toEqual({ spend: sui("1.4"), receive: 827_540n, least: 819_264n, reefFee: 0n });
   });
 
   describe("its transaction", () => {
@@ -436,5 +437,126 @@ describe("the Sui Dollar market", () => {
   });
   it("refuses a dollar it has no book for", () => {
     expect(swap.swapMarket(mainnet, "sell", "DOGE" as never)).toBeNull();
+  });
+});
+
+describe("ReeF's fee on a swap", () => {
+  const to: wallet.FeeWallets = { reef: "0x" + "1".repeat(64), inviters: "0x" + "2".repeat(64) };
+  const sell = swap.swapMarket(mainnet, "sell", "USDC", to)!;
+  const buy = swap.flipMarket(sell);
+  const usdc = (n: string) => wallet.toBaseUnits(n, 6);
+  const LOTS = 1n << 80n;
+
+  it("is half a percent of the dollars, as every page says", () => {
+    expect(wallet.swapFee(usdc("100"))).toBe(usdc("0.5"));
+    expect(`${wallet.formatUnits(wallet.SWAP_FEE_BPS, 2)}%`).toBe(wallet.SWAP_FEE_SAID);
+    // rounded down, so nobody pays more than that
+    expect(wallet.swapFee(827_540n)).toBe(4_137n);
+    expect(wallet.swapFee(199n)).toBe(0n);
+    expect(wallet.swapFee(0n)).toBe(0n);
+    expect(wallet.swapFee(-5n)).toBe(0n);
+  });
+
+  it("goes three quarters to ReeF and one quarter to the wallet inviters are paid from, to the last unit", () => {
+    expect(wallet.feeParts(usdc("0.5"), to)).toEqual([
+      { to: to.reef, amount: usdc("0.375") },
+      { to: to.inviters, amount: usdc("0.125") },
+    ]);
+    for (const fee of [1n, 2n, 3n, 4n, 5n, 4_137n, 999_999_999_999n]) {
+      const parts = wallet.feeParts(fee, to);
+      expect(parts.reduce((sum, p) => sum + p.amount, 0n)).toBe(fee);
+      expect(parts.every((p) => p.amount > 0n)).toBe(true);
+      expect((parts.find((p) => p.to === to.inviters)?.amount ?? 0n) * 4n).toBeLessThanOrEqual(fee);
+    }
+    expect(wallet.feeParts(0n, to)).toEqual([]);
+  });
+
+  it("comes out of the dollars when SUI is sold, and out of the least as well", () => {
+    const terms = swap.swapTerms(sell, { quantity: sui("1.4"), offer: sui("1.40035") }, { out: 827_540n, back: 0n });
+    expect(terms).toEqual({ spend: sui("1.4"), receive: 823_403n, least: 819_264n - 4_137n, reefFee: 4_137n });
+  });
+
+  it("fits in the dollars typed when SUI is bought, and is on what was traded, not on what came back", () => {
+    const plan = swap.planSwap(buy, rules, usdc("2.5"), usdc("2.5"), swap.SWAP_FEE_RESERVE);
+    expect(plan).toEqual({ quantity: usdc("2.5"), offer: 2_487_562n });
+    const terms = swap.swapTerms(buy, plan, { out: sui("4.1"), back: 60_000n });
+    expect(terms).toEqual({ spend: 2_427_562n + 12_137n, receive: sui("4.1"), least: sui("4.059"), reefFee: 12_137n });
+    // never more than was typed, whatever that is and however little comes back
+    for (const typed of [1n, 7n, 199n, 200n, 201n, 999_999n, usdc("2.5"), usdc("10.555555"), usdc("123456.789012")]) {
+      const { offer } = swap.planSwap(buy, rules, typed, typed, swap.SWAP_FEE_RESERVE);
+      expect(swap.swapTerms(buy, { quantity: typed, offer }, { out: 1n, back: 0n }).spend, String(typed)).toBeLessThanOrEqual(typed);
+    }
+  });
+
+  it("is left out of the rate: that is the market's own", () => {
+    // 1.4 SUI for 0.84 dollars is 0.6 a SUI, before and after the fee, both ways
+    const sold = swap.swapTerms(sell, { quantity: sui("1.4"), offer: sui("1.40035") }, { out: usdc("0.84"), back: 0n });
+    expect(swap.marketRate(sell, sold.spend, sold.receive, sold.reefFee)).toBe(usdc("0.6"));
+    const bought = swap.swapTerms(buy, { quantity: usdc("1"), offer: usdc("0.9") }, { out: sui("1.4"), back: usdc("0.06") });
+    expect(swap.marketRate(buy, bought.spend, bought.receive, bought.reefFee)).toBe(usdc("0.6"));
+    expect(swap.marketRate(sell, 0n, 0n, 0n)).toBe(0n);
+  });
+
+  type Command = ReturnType<ReturnType<typeof swap.buildSwapTx>["getData"]>["commands"][number];
+  const sendsFunds = (c: Command) => c.$kind === "MoveCall" && c.MoveCall.module === "coin" && c.MoveCall.function === "send_funds";
+  /** who is sent how much, read back from a built transaction */
+  function paidOut(tx: ReturnType<typeof swap.buildSwapTx>): { to: string; type: string }[] {
+    const { commands, inputs } = tx.getData();
+    return commands.filter(sendsFunds).map((c) => {
+      if (c.$kind !== "MoveCall") throw new Error("unreachable");
+      const where = c.MoveCall.arguments[1];
+      const pure = where?.$kind === "Input" ? inputs[where.Input] : null;
+      if (pure?.$kind !== "Pure") throw new Error("not an address");
+      return { to: `0x${Buffer.from(pure.Pure.bytes, "base64").toString("hex")}`, type: c.MoveCall.typeArguments[0]! };
+    });
+  }
+
+  it("is paid inside the swap, to those two wallets and nobody else, both ways and in either dollar", () => {
+    for (const dollar of ["USDC", "USDSUI"] as const) {
+      for (const side of ["sell", "buy"] as const) {
+        const m = swap.swapMarket(mainnet, side, dollar, to)!;
+        const db = swap.createSwapClient({} as DeepBookCompatibleClient, m, ME);
+        const tx = swap.buildSwapTx(db, m, ME, side === "sell" ? sui("1.4") : usdc("2.5"), side === "sell" ? 815_127n : sui("4.1"), 4_137n);
+        const type = swap.marketDollar(m).type;
+        expect(paidOut(tx), `${side} ${dollar}`).toEqual([
+          { to: to.reef, type },
+          { to: to.inviters, type },
+        ]);
+      }
+    }
+  });
+
+  it("raises what the pool must pay by the fee, and still checks that the wallet gets its least", () => {
+    const db = swap.createSwapClient({} as DeepBookCompatibleClient, sell, ME);
+    const { commands, inputs } = swap.buildSwapTx(db, sell, ME, sui("1.4"), 815_127n, 4_137n).getData();
+    const u64 = (arg: unknown) => {
+      const a = arg as { $kind: string; Input?: number };
+      const pure = a.$kind === "Input" ? inputs[a.Input!] : null;
+      return pure?.$kind === "Pure" ? Buffer.from(pure.Pure.bytes, "base64").readBigUInt64LE() : null;
+    };
+    const trade = commands.find((c) => c.$kind === "MoveCall" && c.MoveCall.function === "swap_exact_base_for_quote");
+    if (trade?.$kind !== "MoveCall") throw new Error("no trade");
+    expect(trade.MoveCall.arguments.map(u64)).toContain(815_127n + 4_137n);
+    // the last three: the least is taken out of what is left after the fee, put back, and all of it goes to the wallet
+    const [floor, back, home] = commands.slice(-3);
+    if (floor?.$kind !== "SplitCoins" || back?.$kind !== "MergeCoins" || home?.$kind !== "TransferObjects") throw new Error("unexpected command shapes");
+    expect(floor.SplitCoins.amounts.map(u64)).toEqual([815_127n]);
+    expect(home.TransferObjects.objects).toEqual([floor.SplitCoins.coin]);
+    expect(commands.findIndex(sendsFunds)).toBeLessThan(commands.length - 3);
+  });
+
+  it("adds nothing at all to a swap when it is switched off", () => {
+    for (const side of ["sell", "buy"] as const) {
+      const m = swap.swapMarket(mainnet, side, "USDC", null)!;
+      const db = swap.createSwapClient({} as DeepBookCompatibleClient, m, ME);
+      expect(swap.buildSwapTx(db, m, ME, sui("1.4"), 1_000n).getData().commands.some(sendsFunds)).toBe(false);
+      expect(() => swap.buildSwapTx(db, m, ME, sui("1.4"), 1_000n, 5n)).toThrow(/somewhere to go/);
+    }
+    expect(swap.planSwap(swap.swapMarket(mainnet, "buy", "USDC", null)!, rules, usdc("2.5"), LOTS, LOTS).offer).toBe(usdc("2.5"));
+  });
+
+  it("stays with a market that is turned round", () => {
+    expect(buy.fee).toBe(to);
+    expect(swap.flipMarket(buy)).toEqual(sell);
   });
 });

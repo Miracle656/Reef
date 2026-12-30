@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { wallet as money, type invite } from "@umbra/core";
 import { CARDS } from "@/lib/cards";
-import { useJoined, useMyInvite } from "@/lib/invite";
+import { useCollect, useInviteTally, useMyInvite, type InviteTally } from "@/lib/invite";
 import { usePasskeyWallet } from "@/lib/passkey-wallet";
-import { Big, Job, JobEnd, JobPage, JobSkeleton, Name, Numbered } from "./job";
+import { Big, Job, JobEnd, JobPage, JobSkeleton, Name, Numbered, Wrong, bigCoin } from "./job";
 import { Places } from "./places";
 import { ShareButtons } from "./share-buttons";
 import { Door } from "./signed-out";
 import { Bone } from "./skeleton";
+import { Button, Spinner } from "./ui";
 
 const TITLE = CARDS.invite.name;
 
@@ -25,11 +27,75 @@ function Crowd({ joined }: { joined: number }) {
   );
 }
 
-/** Your invite: the link, and how many wallets were made through it. */
+/** Dollars in base units, as this page says them: a quarter of a small fee can be a part of a cent. */
+const said = (v: bigint) => money.formatAmount(v, 6, v >= 1_000_000n ? 2 : v >= 100n ? 4 : 6);
+const CENT = 10_000n;
+
+/** What the page is about: what was earned once there is something, how many joined until then. */
+function Tally({ tally, failed }: { tally: InviteTally | undefined; failed: boolean }) {
+  const joined = tally?.joined ?? 0;
+  const earned = tally?.money?.earned ?? 0n;
+  const people = joined === 1 ? "person" : "people";
+  const line = "max-w-[560px] text-[20px] font-bold leading-snug md:text-[24px]";
+  if (earned > 0n) {
+    return (
+      <>
+        <p className={line}>You’ve earned</p>
+        <Big {...bigCoin(true, "", said(earned))} max={260} />
+        <p className={`mt-1 ${line}`}>
+          {joined.toLocaleString("en-US")} {people} joined through your link. This is your quarter of ReeF’s fee on their swaps.
+        </p>
+      </>
+    );
+  }
+  if (joined > 0) {
+    return (
+      <>
+        <Big text={joined.toLocaleString("en-US")} max={260} />
+        <p className={`mt-1 ${line}`}>
+          {people} made a wallet through your link.{tally?.money ? " When they swap, a quarter of ReeF’s fee is yours." : ""}
+        </p>
+      </>
+    );
+  }
+  const none = tally?.money ? "When someone does, a quarter of ReeF’s fee on their swaps is yours, for six months." : "Each person who does fills a petal.";
+  return (
+    <>
+      <p className="text-[46px] font-black leading-[0.98] tracking-[-0.03em] [text-wrap:balance] md:text-[72px]">{CARDS.invite.says.join(" ")}</p>
+      <p className="mt-3 max-w-[520px] text-[17px] font-bold leading-snug md:text-[20px]">
+        {tally ? `Nobody has joined through your link yet. ${none}` : failed ? "How many joined can’t be read right now. Your link works all the same." : "Looking up how many joined…"}
+      </p>
+    </>
+  );
+}
+
+/** Having it paid out, and where that stands. */
+function Collect({ earned, ready, coming, collect }: invite.InviteMoney & { collect: ReturnType<typeof useCollect> }) {
+  const { isPending: busy, error, data: paid } = collect;
+  const stands = coming > 0n ? `$${said(coming)} is on its way to your wallet.` : paid ? `$${said(paid)} is in your wallet.` : earned < CENT ? "You can collect it from 1 cent up." : ready === 0n ? "All of it is in your wallet." : "";
+  const wrong = error?.message ?? (paid === 0n && coming === 0n && ready > 0n ? "It can’t be paid out right now. It is still yours, so try again later." : "");
+  return (
+    <div className="mt-5 max-w-[560px] space-y-3">
+      {ready > 0n ? (
+        <Button size="lg" className="w-full" disabled={busy} onClick={() => collect.mutate()}>
+          {busy ? <Spinner className="border-on-ink" /> : null}
+          {busy ? "Sending it to your wallet…" : `Collect $${said(ready)}`}
+        </Button>
+      ) : null}
+      <p role="status" className="text-[17px] font-bold leading-snug empty:hidden">
+        {busy ? "" : stands}
+      </p>
+      {wrong ? <Wrong>{wrong}</Wrong> : null}
+    </div>
+  );
+}
+
+/** Your invite: the link, how many wallets were made through it, and what they earned you. */
 export function WalletInvite() {
   const wallet = usePasskeyWallet();
   const mine = useMyInvite(wallet);
-  const { data: joined, isError } = useJoined(mine);
+  const { data: tally, isError } = useInviteTally(mine);
+  const collect = useCollect(wallet, mine);
   // The wallet lives in the browser: what depends on it is drawn after the page is there.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -43,6 +109,7 @@ export function WalletInvite() {
   }
   if (!wallet) return <Door to="invite" />;
 
+  const earns = tally?.money ?? null;
   return (
     <JobPage>
       <Job
@@ -51,22 +118,11 @@ export function WalletInvite() {
         step="invite"
         top={
           <>
-            <Crowd joined={joined ?? 0} />
+            <Crowd joined={tally?.joined ?? 0} />
             <div className="mt-6" role="status">
-              {joined ? (
-                <>
-                  <Big text={joined.toLocaleString("en-US")} max={260} />
-                  <p className="mt-1 text-[20px] font-bold leading-snug md:text-[24px]">{joined === 1 ? "person made a wallet" : "people made a wallet"} through your link.</p>
-                </>
-              ) : (
-                <>
-                  <p className="text-[46px] font-black leading-[0.98] tracking-[-0.03em] [text-wrap:balance] md:text-[72px]">{CARDS.invite.says.join(" ")}</p>
-                  <p className="mt-3 max-w-[520px] text-[17px] font-bold leading-snug md:text-[20px]">
-                    {joined === 0 ? "Nobody has joined through your link yet. Each person who does fills a petal." : isError ? "How many joined can’t be read right now. Your link works all the same." : "Looking up how many joined…"}
-                  </p>
-                </>
-              )}
+              <Tally tally={tally} failed={isError} />
             </div>
+            {earns && earns.earned > 0n ? <Collect {...earns} collect={collect} /> : null}
           </>
         }
       >
@@ -78,13 +134,18 @@ export function WalletInvite() {
             tone="invite"
             items={[
               ["Send it to anyone", "In a chat, in a post, in your bio. It is always the same link, so it can go everywhere."],
-              ["They make a wallet", "In the browser they opened it in, within 30 days. On an iPhone or in Safari, within a week."],
-              ["Your number goes up", "Each new wallet counts once, for the last invite it opened."],
+              ["They make a wallet", "In the browser they opened it in, within 30 days. On an iPhone or in Safari, within a week. Each one counts once, for the last invite it opened."],
+              earns
+                ? ["You earn when they swap", `A quarter of ReeF’s ${money.SWAP_FEE_SAID} fee is yours, for their first six months. On a $100 swap that is 12.5 cents. They pay the same fee as everybody.`]
+                : ["Your number goes up", "By one for each new wallet."],
             ]}
           />
         </div>
         <JobEnd>
-          <p className="text-[14.5px] leading-snug text-ink-soft">You see how many joined, not who. Your link doesn&apos;t show your wallet&apos;s address, or what is in it.</p>
+          <p className="text-[14.5px] leading-snug text-ink-soft">
+            You see how many joined, not who. Your link doesn&apos;t show your wallet&apos;s address, or what is in it.
+            {earns ? " What you collect comes as an ordinary payment, and payments on Sui are public." : ""}
+          </p>
         </JobEnd>
       </Job>
     </JobPage>

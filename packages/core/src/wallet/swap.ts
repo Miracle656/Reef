@@ -4,8 +4,13 @@
  *
  * People get paid in SUI but the wallet is about dollars (and cash-out only
  * takes dollars), so this turns one into the other. The wallet trades straight
- * against the public SUI/USDC book: no account with anyone, no ReeF fee, and the
- * coins never leave the user's own address except into the trade itself.
+ * against the public SUI/USDC book: no account with anyone, and the coins never
+ * leave the user's own address except into the trade itself.
+ *
+ * ReeF takes 0.5% of the dollars, inside the same transaction (`fee.ts`): out of
+ * what is bought when SUI is sold, on top of what is spent when it is bought.
+ * The amount is fixed when the swap is built, so the figure on the review screen
+ * is the one that is signed.
  *
  * How the pool behaves (measured on mainnet, 2026-11):
  * - it trades SUI in steps (0.1 SUI) and not below a minimum (1 SUI); whatever
@@ -36,9 +41,10 @@
  * swap screen is opened.
  */
 import { DeepBookClient, mainnetCoins, type DeepBookCompatibleClient } from "@mysten/deepbook-v3";
-import { Transaction } from "@mysten/sui/transactions";
+import { Transaction, type TransactionObjectArgument } from "@mysten/sui/transactions";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
-import { SWAP_NETWORK, WalletInputError, formatAmount, type WalletCoin, type WalletConfig, type WalletNetwork } from "./index";
+import type { ClientWithCoreApi } from "@mysten/sui/client";
+import { FEE_WALLETS, SWAP_NETWORK, WalletInputError, feeParts, formatAmount, roomForFee, swapFee, type FeeWallets, type WalletCoin, type WalletConfig, type WalletNetwork } from "./index";
 
 /** Which way a swap goes: "sell" is SUI for dollars, "buy" is dollars for SUI. */
 export type SwapSide = "sell" | "buy";
@@ -55,6 +61,8 @@ export interface SwapMarket {
   to: WalletCoin;
   /** DeepBook's own token. Swaps here never spend it, but the pool's call takes a (empty) coin of it. */
   deepType: string;
+  /** where ReeF's fee goes; null when it takes none */
+  fee: FeeWallets | null;
 }
 
 /**
@@ -73,7 +81,7 @@ export const SWAP_DOLLARS = Object.keys(DOLLAR_POOLS) as SwapDollar[];
  * for SUI ("buy"). Mainnet only: the testnet DeepBook trades its own test
  * dollar, not the test USDC the wallet holds.
  */
-export function swapMarket(config: WalletConfig, side: SwapSide = "sell", dollar: SwapDollar = "USDC"): SwapMarket | null {
+export function swapMarket(config: WalletConfig, side: SwapSide = "sell", dollar: SwapDollar = "USDC", fee: FeeWallets | null = FEE_WALLETS): SwapMarket | null {
   if (config.network !== SWAP_NETWORK) return null;
   const poolKey = DOLLAR_POOLS[dollar];
   const sui = config.coins.find((c) => c.symbol === "SUI");
@@ -81,7 +89,7 @@ export function swapMarket(config: WalletConfig, side: SwapSide = "sell", dollar
   const deep = mainnetCoins.DEEP;
   if (!poolKey || !sui || !usd || !deep) return null;
   const [from, to] = side === "sell" ? [sui, usd] : [usd, sui];
-  return { network: config.network, side, poolKey, from, to, deepType: deep.type };
+  return { network: config.network, side, poolKey, from, to, deepType: deep.type, fee };
 }
 
 /** The dollar a market trades SUI with. */
@@ -243,9 +251,10 @@ export function quickAmount(market: SwapMarket, rules: SwapRules, balance: bigin
  * rounded down to a whole step) and what to hand it for that (the quantity plus
  * its fee). Throws {@link WalletInputError} if it can't be done from `balance`.
  *
- * Buying SUI, what is typed is dollars and all of it is offered: the pool
- * decides how much of it buys whole steps (see {@link quoteSwap}). `suiBalance`
- * is then the wallet's SUI, which must cover the network fee.
+ * Buying SUI, what is typed is dollars. ReeF's fee has to fit in them, and all
+ * the rest is offered: the pool decides how much of that buys whole steps (see
+ * {@link quoteSwap}). `suiBalance` is then the wallet's SUI, which must cover the
+ * network fee.
  */
 export function planSwap(
   market: SwapMarket,
@@ -262,7 +271,7 @@ export function planSwap(
       const need = `${formatAmount(SWAP_FEE_RESERVE, market.to.decimals, 4)} ${market.to.symbol}`;
       throw new WalletInputError(`The network fee is paid in ${market.to.symbol}, so this wallet needs ${need} before it can swap`);
     }
-    return { quantity: typed, offer: typed };
+    return { quantity: typed, offer: market.fee ? roomForFee(typed) : typed };
   }
   const quantity = sellable(rules, typed);
   // A typed amount under one step rounds to nothing: say what the minimum is, not "enter an amount".
@@ -300,27 +309,54 @@ export function checkQuote(market: SwapMarket, rules: SwapRules, quote: SwapQuot
   throw new WalletInputError("The market won't take that amount right now. Try a different amount.");
 }
 
-/**
- * What a quoted swap would really take from the wallet for the trade, in base
- * units of what is sold. Selling SUI it is the planned quantity. Buying SUI it
- * is the dollars offered less what the pool hands back.
- */
-export function spendFor(market: SwapMarket, plan: { quantity: bigint; offer: bigint }, quote: SwapQuote): bigint {
-  if (market.side === "sell") return plan.quantity;
-  return plan.offer > quote.back ? plan.offer - quote.back : 0n;
+export interface SwapTerms {
+  /** what leaves the wallet for the swap, in base units of what is sold. Buying SUI: the dollars traded and ReeF's fee, not what the pool hands back */
+  spend: bigint;
+  /** what arrives, ReeF's fee already taken out, in base units of what is bought */
+  receive: bigint;
+  /** the swap cancels itself if less than this would arrive */
+  least: bigint;
+  /** ReeF's fee, in base units of the market's dollar */
+  reefFee: bigint;
+}
+
+/** What a quoted swap comes to for the wallet, with ReeF's fee in it. */
+export function swapTerms(market: SwapMarket, plan: { quantity: bigint; offer: bigint }, quote: SwapQuote): SwapTerms {
+  if (market.side === "sell") {
+    const reefFee = market.fee ? swapFee(quote.out) : 0n;
+    return { spend: plan.quantity, receive: quote.out - reefFee, least: minOutFor(quote.out) - reefFee, reefFee };
+  }
+  const traded = plan.offer > quote.back ? plan.offer - quote.back : 0n;
+  const reefFee = market.fee ? swapFee(traded) : 0n;
+  return { spend: traded + reefFee, receive: quote.out, least: minOutFor(quote.out), reefFee };
+}
+
+/** What one SUI came to on the market, in base units of its dollar. ReeF's fee isn't in it: it is shown on its own. */
+export function marketRate(market: SwapMarket, spend: bigint, receive: bigint, reefFee: bigint): bigint {
+  const [sui, dollars] = market.side === "sell" ? [spend, receive + reefFee] : [receive, spend - reefFee];
+  return sui > 0n ? (dollars * 10n ** BigInt(stepCoin(market).decimals)) / sui : 0n;
 }
 
 /**
  * The swap itself. `amount` of what is sold goes in (see {@link offerFor}); the transaction fails
- * unless at least `minOut` of what is bought comes out. That is enforced twice:
- * by the pool, and by this transaction (see below), because the pool returns
- * early without checking when the amount is under its minimum size.
+ * unless the wallet gets at least `minOut` of what is bought, once `reefFee` is
+ * paid (both from {@link swapTerms}). That is enforced twice: by the pool, and by
+ * this transaction (see below), because the pool returns early without checking
+ * when the amount is under its minimum size.
  */
-export function buildSwapTx(db: DeepBookClient, market: SwapMarket, sender: string, amount: bigint, minOut: bigint): Transaction {
+export function buildSwapTx(db: DeepBookClient, market: SwapMarket, sender: string, amount: bigint, minOut: bigint, reefFee = 0n): Transaction {
   if (amount <= 0n) throw new WalletInputError("Enter an amount");
   if (minOut <= 0n) throw new Error("buildSwapTx: a swap must set a minimum to receive");
+  if (reefFee < 0n || (reefFee > 0n && !market.fee)) throw new Error("buildSwapTx: a fee needs somewhere to go");
   const tx = new Transaction();
   tx.setSender(normalizeSuiAddress(sender));
+  /** ReeF's fee goes into the balance of each wallet it is for, which leaves no coins lying about. `cut` gives the dollars. */
+  const payFee = (cut: (amount: bigint) => TransactionObjectArgument) => {
+    if (reefFee === 0n) return;
+    for (const part of feeParts(reefFee, market.fee!)) {
+      tx.moveCall({ target: "0x2::coin::send_funds", typeArguments: [marketDollar(market).type], arguments: [cut(part.amount), tx.pure.address(part.to)] });
+    }
+  };
   // The SDK would otherwise reserve 0.25 SUI for the fee, more than a small wallet holds.
   tx.setGasBudget(SWAP_FEE_RESERVE);
   if (market.side === "buy") {
@@ -333,14 +369,17 @@ export function buildSwapTx(db: DeepBookClient, market: SwapMarket, sender: stri
     // The SUI joins the wallet's own SUI; the dollars that didn't buy a whole step go back.
     tx.mergeCoins(tx.gas, [suiBought]);
     tx.transferObjects([unspent], normalizeSuiAddress(sender));
+    // Out of the wallet's own dollars, beside what the pool was offered.
+    payFee((amount) => tx.coin({ type: market.from.type, balance: amount }));
     return tx;
   }
   // No DEEP is offered, so the pool takes its fee from the SUI going in.
-  const [unsold, bought, deep] = db.deepBook.swapExactBaseForQuote({ poolKey: market.poolKey, amount, deepAmount: 0n, minOut })(tx);
+  const [unsold, bought, deep] = db.deepBook.swapExactBaseForQuote({ poolKey: market.poolKey, amount, deepAmount: 0n, minOut: minOut + reefFee })(tx);
   // What didn't fit a whole step goes back into the coin it came from.
   tx.mergeCoins(tx.gas, [unsold]);
   // The DEEP coin went in empty and comes back empty: don't leave an empty coin behind.
   tx.moveCall({ target: "0x2::coin::destroy_zero", typeArguments: [market.deepType], arguments: [deep] });
+  payFee((amount) => tx.splitCoins(bought, [amount])[0]!);
   // Our own minimum: taking `minOut` out of a coin that holds less aborts the
   // whole transaction. Then it is put straight back.
   const [floor] = tx.splitCoins(bought, [minOut]);
@@ -386,4 +425,79 @@ export function readSwapOutcome(
   const received = market.side === "buy" ? change(market.to) + netFee : change(market.to);
   const paid = market.side === "buy" ? -change(market.from) : -change(market.from) - netFee;
   return { received: received > 0n ? received : 0n, paid: paid > 0n ? paid : 0n, fee: netFee > 0n ? netFee : 0n };
+}
+
+// ---- a whole swap, up to the signature ------------------------------------------
+
+/** Any client the wallet uses: it reads, builds and tries out. */
+type SwapNode = ClientWithCoreApi & DeepBookCompatibleClient;
+
+/** Which swap, whose, how much was typed, and what the wallet holds: `held` of what is sold, and `heldSui` SUI. */
+export type SwapAsk = [market: SwapMarket, sender: string, amount: bigint, held: bigint, heldSui: bigint, rules: SwapRules];
+
+/** What the market would pay for what was typed, right now. An estimate: {@link prepareSwap} has the exact figures. */
+export interface SwapEstimate extends SwapTerms {
+  /** why this wallet can't make the swap it is shown the price of (not enough of the coin, or no SUI for the network fee), or null */
+  blocked: string | null;
+}
+
+/**
+ * Ask the market what `amount` would fetch: what fills in the other side while
+ * somebody types. It moves nothing and needs no signature. The price is asked
+ * whatever the wallet holds, and `blocked` says what is missing; it throws a
+ * {@link WalletInputError} only when the market itself can't trade the amount.
+ */
+export async function estimateSwap(client: SwapNode, ...[market, sender, amount, held, heldSui, rules]: SwapAsk): Promise<SwapEstimate> {
+  // First as if the wallet held anything: only the market's own rules (its minimum and its steps) can refuse.
+  const plenty = 1n << 100n;
+  const plan = planSwap(market, rules, amount, plenty, plenty);
+  const quote = await quoteSwap(createSwapClient(client, market, sender), market, plan.offer);
+  checkQuote(market, rules, quote);
+  // Then against what the wallet really holds.
+  let blocked: string | null = null;
+  try {
+    planSwap(market, rules, amount, held, heldSui);
+  } catch (e) {
+    if (!(e instanceof WalletInputError)) throw e;
+    blocked = e.message;
+  }
+  return { ...swapTerms(market, plan, quote), blocked };
+}
+
+/** A swap that has been quoted, built and tried out on the network, ready to be confirmed. */
+export interface PreparedSwap extends SwapOutcome {
+  /** exactly what will be signed */
+  bytes: Uint8Array;
+  /** what was typed */
+  amount: bigint;
+  /** what the trade is expected to take: `amount` in whole steps of the market, or the dollars that buy whole steps with ReeF's fee */
+  quantity: bigint;
+  /** the swap cancels itself if it would pay out less than this */
+  minReceived: bigint;
+  /** ReeF's fee, in base units of the market's dollar. It is already out of `received`, or in `paid` */
+  reefFee: bigint;
+}
+
+/**
+ * Quote, build and try out the swap. What comes back is what the network says
+ * would happen right now. Needs no signature, so it works for a wallet that is
+ * only looked at too.
+ */
+export async function prepareSwap(client: SwapNode, ...[market, sender, amount, held, heldSui, rules]: SwapAsk): Promise<PreparedSwap> {
+  // Selling SUI: what was typed, as a whole number of the market's steps, with the pool's fee added on top.
+  // Buying SUI: the dollars typed, less room for ReeF's fee; the market takes what buys whole steps and hands the rest back.
+  const plan = planSwap(market, rules, amount, held, heldSui);
+  const db = createSwapClient(client, market, sender);
+  const quote = await quoteSwap(db, market, plan.offer);
+  checkQuote(market, rules, quote);
+  const { spend, least, reefFee } = swapTerms(market, plan, quote);
+
+  const bytes = await buildSwapTx(db, market, sender, plan.offer, least, reefFee).build({ client });
+  const sim = await client.core.simulateTransaction({ transaction: bytes, include: { effects: true, balanceChanges: true } });
+  const ran = sim.Transaction ?? sim.FailedTransaction;
+  if (sim.$kind !== "Transaction" || !ran?.effects?.status.success) throw new Error(ran?.effects?.status.error?.message ?? "The network rejected this swap");
+  const outcome = readSwapOutcome(market, sender, ran.balanceChanges ?? [], ran.effects.gasUsed);
+  // Belt and braces: never offer to sign a swap that wouldn't pay out what was quoted, or that takes more than was typed.
+  if (outcome.received < least || outcome.paid <= 0n || (market.side === "buy" && outcome.paid > amount)) throw new Error("This swap wouldn't pay out what was quoted. Nothing was swapped.");
+  return { bytes, amount, quantity: spend, minReceived: least, reefFee, ...outcome };
 }

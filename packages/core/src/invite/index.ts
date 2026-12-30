@@ -11,11 +11,14 @@
  * The passkey's id is there for a reason. Addresses are public, so a code made
  * from the address alone could be tried against every address on Sui until one
  * matched, and an invite in somebody's bio would show what they own. The id
- * isn't on the chain, isn't given to mini apps, and is never sent to ReeF. It
- * would be too little to guard money with, and this guards none.
+ * isn't on the chain, and isn't given to mini apps. ReeF gets it only when an
+ * inviter collects what they earned, to see that the wallet to be paid is the
+ * one the invite was made from, and doesn't keep it. It would be too little to
+ * guard money with, and it guards none: whoever had it could only have somebody
+ * paid what is theirs.
  *
- * The code can be posted anywhere: all it does is add to a number. The key
- * reads that number, and stays with the inviter.
+ * The code can be posted anywhere: all it does is add to a number, and to what
+ * the inviter earns (`earnings.ts`). The key reads both, and stays with them.
  */
 import { z } from "zod";
 import { fromHex, normalizeSuiAddress, toBase58, toHex } from "@mysten/sui/utils";
@@ -24,6 +27,9 @@ export const INVITE_PATH = "/i";
 
 /** An invite opened in a browser counts for this long, and a join that couldn't be sent is taken this long after. */
 export const INVITE_LASTS_MS = 30 * 24 * 3600_000;
+
+/** An inviter earns on somebody's swaps for six months after they joined: the longest six months there are. */
+export const EARNS_FOR_MS = 184 * 24 * 3600_000;
 
 /** 8 bytes of fingerprint, always written with this many characters. */
 const CODE_LENGTH = 11;
@@ -72,6 +78,26 @@ export const SignedJoinSchema = z.object({
 export type SignedJoin = z.infer<typeof SignedJoinSchema>;
 
 export const InviteKeySchema = z.object({ key: z.string().regex(KEY) });
+
+/** What an inviter sends to be paid what they earned: the two things their invite is made of. */
+export const InviteCollectSchema = z.object({
+  address: z
+    .string()
+    .regex(/^0x[0-9a-fA-F]{64}$/)
+    .transform((a) => normalizeSuiAddress(a)),
+  credentialId: z.string().min(1).max(2048),
+});
+
+/** What an invite earned, as the server tells it: base units of a dollar, both kinds together. */
+export const InviteMoneySchema = z.object({
+  /** all of it, ever */
+  earned: z.string().regex(/^\d+$/).transform(BigInt),
+  /** can be collected now */
+  ready: z.string().regex(/^\d+$/).transform(BigInt),
+  /** collected, and not there yet */
+  coming: z.string().regex(/^\d+$/).transform(BigInt),
+});
+export type InviteMoney = z.output<typeof InviteMoneySchema>;
 
 /**
  * The exact bytes a new wallet signs. It signs them in place of the usual check

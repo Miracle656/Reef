@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { swap, wallet } from "@umbra/core";
 import { isPromptFailure } from "@/lib/wallet";
-import { swapErrorMessage, swapMarket, useSwapRules, useWalletSwap, type PreparedSwap, type SwapEstimate } from "@/lib/wallet-swap";
+import { swapErrorMessage, swapMarket, useSwapRules, useWalletSwap } from "@/lib/wallet-swap";
 import { CoinIcon } from "./coin-icon";
 import { Big, BigInput, Fact, Facts, Glyph, Job, JobEnd, Notice, Pill, Small, Wrong, bigCoin } from "./job";
 import { WalletDone } from "./wallet-done";
@@ -13,9 +13,8 @@ import { Button, Spinner } from "./ui";
 type Step =
   | { name: "form" }
   /** quoted, built and dry-run on the network; nothing has been signed */
-  | { name: "review"; prepared: PreparedSwap }
+  | { name: "review"; prepared: swap.PreparedSwap }
   | { name: "done"; received: bigint; exact: boolean; digest: string };
-
 
 /** The coin a side of the swap is in: its icon and ticker in a pill. */
 function CoinChip({ symbol, onChange, next }: { symbol: string; /** tap to trade the other dollar instead */ onChange?: () => void; next?: string }) {
@@ -111,7 +110,7 @@ export function WalletSwap({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** what the market says the typed amount would fetch, refreshed as it changes */
-  const [quote, setQuote] = useState<SwapEstimate | null>(null);
+  const [quote, setQuote] = useState<swap.SwapEstimate | null>(null);
   const [quoting, setQuoting] = useState(false);
   /** why there is no estimate; `blocks` when the amount itself is the reason, so trying again can't help */
   const [problem, setProblem] = useState<{ text: string; blocks: boolean } | null>(null);
@@ -182,12 +181,10 @@ export function WalletSwap({
     const d = dollarsOf(coin, v);
     return d === null ? "\u00a0" : `$${wallet.formatAmount(d, 6)}`;
   };
-  /** always "1 SUI = x USDC", from what is paid and what is got, whichever way the swap goes */
-  const rateText = (paid: bigint, got: bigint) => {
-    const [suiAmount, usd, usdCoin] = buying ? [got, paid, from] : [paid, got, to];
-    const rate = suiAmount > 0n ? (usd * 10n ** BigInt(sui.decimals)) / suiAmount : 0n;
-    return `1 ${sui.symbol} = ${wallet.formatAmount(rate, usdCoin.decimals, 4)} ${usdCoin.symbol}`;
-  };
+  const dollar = swap.marketDollar(market);
+  const dollarsText = (v: bigint) => `${wallet.formatAmount(v, dollar.decimals, 4)} ${dollar.symbol}`;
+  /** always "1 SUI = x USDC", whichever way the swap goes: the market's own price, before ReeF's fee */
+  const rateText = (paid: bigint, got: bigint, reefFee: bigint) => `1 ${sui.symbol} = ${dollarsText(swap.marketRate(market, paid, got, reefFee))}`;
 
   function flip() {
     setMarket(swap.flipMarket(market!));
@@ -196,7 +193,6 @@ export function WalletSwap({
   }
 
   // The other dollar SUI can be swapped with (USDC or Sui Dollar), if there is one.
-  const dollar = swap.marketDollar(market);
   const dollars = swap.swapDollars(config);
   const otherDollar = dollars.find((d) => d.symbol !== dollar.symbol);
   function changeDollar() {
@@ -229,7 +225,7 @@ export function WalletSwap({
     }
   }
 
-  async function confirm(prepared: PreparedSwap) {
+  async function confirm(prepared: swap.PreparedSwap) {
     setError(null);
     setBusy(true);
     try {
@@ -303,7 +299,12 @@ export function WalletSwap({
           <Fact label="At least" note="or the swap cancels itself">
             {toText(p.minReceived)}
           </Fact>
-          <Fact label="Rate">{rateText(p.paid, p.received)}</Fact>
+          <Fact label="Rate">{rateText(p.paid, p.received, p.reefFee)}</Fact>
+          {market.fee ? (
+            <Fact label="ReeF's fee" note={wallet.SWAP_FEE_SAID}>
+              {dollarsText(p.reefFee)}
+            </Fact>
+          ) : null}
           <Fact label="Network fee">{p.fee === 0n ? "None" : `${wallet.formatAmount(p.fee, 9, 6)} SUI`}</Fact>
         </dl>
         {rules.data && kept > 0n ? (
@@ -312,7 +313,7 @@ export function WalletSwap({
           </p>
         ) : null}
         <p className="mt-2 text-[15px] leading-snug text-ink-soft">
-          Trades on DeepBook, Sui&apos;s own exchange, at the price you see. ReeF takes no fee. A swap can&apos;t be undone.
+          Trades on DeepBook, Sui&apos;s own exchange, at the price you see. {market.fee ? "" : "ReeF takes no fee. "}A swap can&apos;t be undone.
         </p>
         <JobEnd>
           {viewOnly ? <p className="text-[15px] font-bold">Preview only: sign in on the live site to swap.</p> : null}
@@ -395,18 +396,23 @@ export function WalletSwap({
           <CoinChip symbol={to.symbol} {...pickFor(to)} />
         </Side>
         <div aria-live="polite" className={`transition-opacity ${quote ? "" : "opacity-35"} ${quoting ? "animate-pulse" : ""}`}>
-          <Big {...(quote ? bigOf(to, quote.out, 4) : { text: to.stable ? "$0" : "0", small: to.stable ? "" : ` ${to.symbol}` })} max={130} />
+          <Big {...(quote ? bigOf(to, quote.receive, 4) : { text: to.stable ? "$0" : "0", small: to.stable ? "" : ` ${to.symbol}` })} max={130} />
         </div>
-        {to.stable ? null : <p className="mt-2 text-[16px] font-bold">{quote ? dollarText(to, quote.out) : "$0.00"}</p>}
+        {to.stable ? null : <p className="mt-2 text-[16px] font-bold">{quote ? dollarText(to, quote.receive) : "$0.00"}</p>}
       </div>
 
-      {quote && quote.quantity > 0n ? (
+      {quote && quote.spend > 0n ? (
         <Facts>
-          <Small label="Rate">{rateText(quote.quantity, quote.out)}</Small>
-          <Small label="At least">{toText(swap.minOutFor(quote.out))}</Small>
-          {rules.data && typed !== null && quote.quantity !== typed ? (
+          <Small label="Rate">{rateText(quote.spend, quote.receive, quote.reefFee)}</Small>
+          {market.fee ? (
+            <Small label="ReeF's fee" note={wallet.SWAP_FEE_SAID}>
+              {dollarsText(quote.reefFee)}
+            </Small>
+          ) : null}
+          <Small label="At least">{toText(quote.least)}</Small>
+          {rules.data && typed !== null && quote.spend !== typed ? (
             <Small label="Swapping" note={`this market trades ${buying ? `${sui.symbol} ` : ""}in steps of ${suiText(rules.data.step)}${buying ? "; the rest stays in your wallet" : ""}`}>
-              {fromText(quote.quantity, buying ? 4 : 2)}
+              {fromText(quote.spend, buying ? 4 : 2)}
             </Small>
           ) : null}
         </Facts>

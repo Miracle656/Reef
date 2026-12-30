@@ -2,7 +2,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
 import { invite, passkey } from "../index";
-import { InviteError, createInviteService, createMemoryInviteStore, createSqlInviteStore, type InviteService, type InviteStore, type SqlQuery } from "../server";
+import { InviteError, createInviteService, createMemoryInviteStore, createSqlInviteStore, type Earnings, type InviteService, type InviteStore, type SqlQuery } from "../server";
 import { SoftAuthenticator } from "./helpers/soft-authenticator";
 
 const T0 = 1_800_000_000_000;
@@ -155,14 +155,14 @@ describe("counting who joined", () => {
   const adas = () => service.joined({ key: adasKey });
 
   it("goes up by one for each new wallet, and only the inviter's key reads it", async () => {
-    expect(await adas()).toEqual({ joined: 0 });
+    expect(await adas()).toEqual({ joined: 0, money: null });
     await service.join(await joinOf(ben, adasCode));
-    expect(await adas()).toEqual({ joined: 1 });
+    expect(await adas()).toEqual({ joined: 1, money: null });
     await service.join(await joinOf(chi, adasCode));
-    expect(await adas()).toEqual({ joined: 2 });
+    expect(await adas()).toEqual({ joined: 2, money: null });
     // What everyone can see in the link opens nothing.
     for (const key of [adasCode, "", "f".repeat(63), "F".repeat(64), 7, null]) expect(await refused(service.joined({ key })), String(key)).toBe("bad_request 400");
-    expect(await service.joined({ key: "f".repeat(64) })).toEqual({ joined: 0 });
+    expect(await service.joined({ key: "f".repeat(64) })).toEqual({ joined: 0, money: null });
   });
 
   it("counts a wallet once, whatever it sends later", async () => {
@@ -172,8 +172,8 @@ describe("counting who joined", () => {
     now += 5_000;
     await service.join(await joinOf(ben, adasCode));
     await service.join(await joinOf(ben, bensCode));
-    expect(await adas()).toEqual({ joined: 1 });
-    expect(await service.joined({ key: await invite.inviteKey(ben) })).toEqual({ joined: 0 });
+    expect(await adas()).toEqual({ joined: 1, money: null });
+    expect(await service.joined({ key: await invite.inviteKey(ben) })).toEqual({ joined: 0, money: null });
   });
 
   it("keeps no address: only fingerprints, the code, and when", async () => {
@@ -207,7 +207,7 @@ describe("counting who joined", () => {
     expect(await refused(service.join(late))).toBe("stale 400");
     now = T0;
     await service.join(await joinOf(chi, adasCode, { timestamp: T0 + 3 * 3600_000 }));
-    expect(await adas()).toEqual({ joined: 2 });
+    expect(await adas()).toEqual({ joined: 2, money: null });
   });
 
   it("stops for the day when far too many come in, and says to try later", async () => {
@@ -217,12 +217,75 @@ describe("counting who joined", () => {
     expect(await refused(service.join(waiting))).toBe("too_many 429");
     now += DAY + 1;
     await service.join(waiting);
-    expect(await adas()).toEqual({ joined: 4 });
+    expect(await adas()).toEqual({ joined: 4, money: null });
   });
 
   it("refuses what isn't a join", async () => {
     const good = await joinOf(ben, adasCode);
     const bad: unknown[] = [null, "x", {}, { ...good, signature: "" }, { ...good, message: { ...good.message, code: "short" } }, { ...good, message: { ...good.message, owner: "ben" } }, { ...good, message: { ...good.message, timestamp: "now" } }, { ...good, signature: "A".repeat(5000) }];
     for (const body of bad) expect(await refused(service.join(body)), JSON.stringify(body)?.slice(0, 60)).toBe("bad_request 400");
+  });
+});
+
+describe("what an invite earned", () => {
+  const none = { earned: 0n, ready: 0n, coming: 0n };
+  let collected: { code: string; to: string }[];
+  /** Ada's invite has 3 cents ready. Nobody else's has anything. */
+  const withMoney = (over: Partial<Earnings> = {}) => {
+    collected = [];
+    const earnings: Earnings = {
+      of: async (code) => (code === adasCode ? { earned: 50_000n, ready: 30_000n, coming: 0n } : none),
+      collect: async (code, to) => {
+        collected.push({ code, to });
+        return code === adasCode ? { earned: 50_000n, ready: 0n, coming: 10_000n, paid: 20_000n } : { ...none, paid: 0n };
+      },
+      passOn: async () => {},
+      ...over,
+    };
+    return createInviteService({ store: createMemoryInviteStore(), verifyOwner: async () => false, earnings });
+  };
+  const refused = async (work: Promise<unknown>): Promise<string> => work.then(() => "taken", (e: unknown) => (e instanceof InviteError ? `${e.code} ${e.status}` : `threw ${String(e)}`));
+  const idOf = ({ address, credentialId }: passkey.PasskeyWallet) => ({ address, credentialId });
+
+  it("is read with the inviter's key, and reads the same on the other side of the wire", async () => {
+    const answer = await withMoney().joined({ key: adasKey });
+    expect(answer).toEqual({ joined: 0, money: { earned: "50000", ready: "30000", coming: "0" } });
+    expect(invite.InviteMoneySchema.parse(JSON.parse(JSON.stringify(answer.money)))).toEqual({ earned: 50_000n, ready: 30_000n, coming: 0n });
+    for (const money of [{ earned: "-1", ready: "0", coming: "0" }, { earned: "1.5", ready: "0", coming: "0" }, { earned: 1, ready: "0", coming: "0" }, {}]) expect(invite.InviteMoneySchema.safeParse(money).success, JSON.stringify(money)).toBe(false);
+  });
+
+  it("is paid to the wallet the invite was made from, and to no other", async () => {
+    const service = withMoney();
+    expect(await service.collect(idOf(ada))).toEqual({ paid: "20000", money: { earned: "50000", ready: "0", coming: "10000" } });
+    expect(collected).toEqual([{ code: adasCode, to: ada.address }]);
+    // Any other wallet leads to an invite of its own, with Ada's passkey id or without it.
+    collected = [];
+    await service.collect(idOf(ben));
+    await service.collect({ address: ben.address, credentialId: ada.credentialId });
+    await service.collect({ address: ada.address, credentialId: ben.credentialId });
+    expect(collected.map((c) => c.to)).toEqual([ben.address, ben.address, ada.address]);
+    expect(collected.map((c) => c.code)).not.toContain(adasCode);
+  });
+
+  it("goes to the whole address, however it was written", async () => {
+    const service = withMoney();
+    await service.collect({ ...idOf(ada), address: `0x${ada.address.slice(2).toUpperCase()}` });
+    expect(collected).toEqual([{ code: adasCode, to: ada.address }]);
+  });
+
+  it("waits while payouts are off, and isn't spoken of while ReeF takes no fee", async () => {
+    expect(await refused(withMoney({ collect: async () => null }).collect(idOf(ada)))).toBe("closed 503");
+    const plain = createInviteService({ store: createMemoryInviteStore(), verifyOwner: async () => false });
+    expect(await plain.joined({ key: adasKey })).toEqual({ joined: 0, money: null });
+    expect(await refused(plain.collect(idOf(ada)))).toBe("closed 503");
+    await expect(plain.passOn()).resolves.toBeUndefined();
+  });
+
+  it("isn't paid to what is no wallet", async () => {
+    const service = withMoney();
+    for (const body of [null, "x", {}, { address: ada.address }, { address: "0xabc", credentialId: "AAEC" }, { ...idOf(ada), credentialId: "" }, { ...idOf(ada), credentialId: "A".repeat(3000) }, { ...idOf(ada), address: "ada.sui" }]) {
+      expect(await refused(service.collect(body)), JSON.stringify(body)?.slice(0, 60)).toBe("bad_request 400");
+    }
+    expect(collected).toEqual([]);
   });
 });

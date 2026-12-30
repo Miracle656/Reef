@@ -160,7 +160,7 @@ export default function PitchPage() {
             <Point title="No SUI needed">USDC and USDSUI go by Sui&apos;s gasless stablecoin transfer, so there is no sponsor to run either.</Point>
             <Point title="Two taps to a wallet">The first makes the passkey. The second proves to a Sui node that it can sign, before any money is sent there.</Point>
             <Point title="You sign what you saw">Every send and swap is built, tried on the network and shown. The passkey signs exactly those bytes.</Point>
-            <Point title="Swap and earn">SUI to dollars and back on DeepBook, and a rate on dollars from NAVI. ReeF adds no fee to either.</Point>
+            <Point title="Swap and earn">SUI to dollars and back on DeepBook, for a 0.5% fee you see first. A rate on dollars from NAVI, with no fee from ReeF.</Point>
           </div>
         </div>
       </Slide>

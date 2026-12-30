@@ -277,3 +277,31 @@ model InviteJoin {
   @@index([code])
   @@index([createdAtMs])
 }
+
+/// Swaps whose fee was read off the chain, and whose invite each was earned through (packages/core/src/invite/earnings-store.ts). The web app creates this table; it is here so `prisma db push` keeps it.
+model SwapFee {
+  digest     String
+  coin       String
+  code       String? // null: nobody's invite, so it is ReeF's
+  share      BigInt // the inviters' part, in base units
+  checkpoint BigInt
+  atMs       BigInt
+
+  @@id([digest, coin])
+  @@index([code])
+  @@index([checkpoint])
+}
+
+/// What inviters were paid (packages/core/src/invite/earnings-store.ts). The web app creates this table; it is here so `prisma db push` keeps it.
+model InvitePayout {
+  id          String @id // <code>:<coin>:<how many came before it>
+  code        String
+  coin        String
+  amount      BigInt
+  digest      String
+  signed      String // what was signed, until it is settled
+  state       String // sent, paid or void
+  createdAtMs BigInt
+
+  @@index([code])
+}

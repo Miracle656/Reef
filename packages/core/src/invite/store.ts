@@ -24,6 +24,8 @@ export interface InviteStore {
   /** Count a wallet for an invite, unless it was counted already. The first one stays. */
   add(row: InviteJoinRow): Promise<void>;
   countFor(code: string): Promise<number>;
+  /** The invites these wallets came with, by wallet. Those that came with none are left out. */
+  joinsOf(wallets: readonly string[]): Promise<Map<string, InviteJoinRow>>;
   /** how many joined at or after `sinceMs`, through any invite */
   countSince(sinceMs: number): Promise<number>;
 }
@@ -54,6 +56,11 @@ export function createSqlInviteStore(query: SqlQuery): InviteStore {
     async countFor(code) {
       return count(await query(`SELECT COUNT(*) AS "n" FROM ${TABLE} WHERE "code" = $1`, [code]));
     },
+    async joinsOf(wallets) {
+      if (wallets.length === 0) return new Map();
+      const rows = await query(`SELECT * FROM ${TABLE} WHERE "wallet" IN (${wallets.map((_, i) => `$${i + 1}`).join(", ")})`, [...wallets]);
+      return new Map(rows.map((r) => [String(r.wallet), { wallet: String(r.wallet), code: String(r.code), createdAtMs: Number(String(r.createdAtMs)) }]));
+    },
     async countSince(sinceMs) {
       return count(await query(`SELECT COUNT(*) AS "n" FROM ${TABLE} WHERE "createdAtMs" >= $1`, [String(sinceMs)]));
     },
@@ -71,6 +78,9 @@ export function createMemoryInviteStore(): InviteStore {
     },
     async countFor(code) {
       return matching((r) => r.code === code);
+    },
+    async joinsOf(wallets) {
+      return new Map([...rows].filter(([wallet]) => wallets.includes(wallet)).map(([wallet, row]) => [wallet, { ...row }]));
     },
     async countSince(sinceMs) {
       return matching((r) => r.createdAtMs >= sinceMs);
