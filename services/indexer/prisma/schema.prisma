@@ -267,3 +267,13 @@ model ClaimShort {
   words       String? // the name and note, locked with a key only the link holds
   createdAtMs BigInt
 }
+
+/// Wallets made through an invite link (packages/core/src/invite/store.ts). The web app creates this table; it is here so `prisma db push` keeps it.
+model InviteJoin {
+  wallet      String @id // a fingerprint of the new wallet's address
+  code        String // the invite it came with
+  createdAtMs BigInt
+
+  @@index([code])
+  @@index([createdAtMs])
+}

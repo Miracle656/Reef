@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui";
 import { WalletActivity } from "@/components/wallet-activity";
 import { WalletActionBody } from "@/components/wallet-action";
 import { WalletDoneContext, takeJustNow } from "@/components/wallet-done";
-import { AddTile, CashoutTile, EarnTile, LinkTile, ShopTile, SwapTile } from "@/components/wallet-tiles";
+import { AddTile, CashoutTile, EarnTile, InviteTile, LinkTile, ShopTile, SwapTile } from "@/components/wallet-tiles";
 import { useCashoutInfo } from "@/lib/cashout";
 import { useHiddenAmounts } from "@/lib/hidden";
 import { useOnrampInfo } from "@/lib/onramp";
@@ -369,6 +369,7 @@ export default function WalletPage() {
             ) : null}
             {pairs.map((tile, i) => tile(cn("min-h-[236px] @3xl:min-h-[272px]", pairs.length % 2 === 1 && i === pairs.length - 1 && "col-span-2")))}
             <ShopTile className="col-span-2" go={{ href: `/wallet/shop${keep}` }} />
+            {viewOnly ? null : <InviteTile className="col-span-2" go={{ href: "/wallet/invite" }} />}
           </div>
 
           <div className="mt-9 space-y-9 @3xl:mt-2">

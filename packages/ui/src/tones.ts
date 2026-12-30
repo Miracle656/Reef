@@ -13,6 +13,7 @@ export const TONE = {
   add: "#c8b9ff",
   earn: "#93e2a4",
   link: "#f8abc9",
+  invite: "#ff8f86",
   shop: "#ffd166",
   activity: "#e3c9a4",
   profile: "#b9c8f5",

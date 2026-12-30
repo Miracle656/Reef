@@ -8,6 +8,7 @@ import { Big } from "./big";
 import { ClaimCard } from "./claim-card";
 import { Fingerprint } from "./fingerprint";
 import { HomeScreen, LandIcon, Phone } from "./landing-phone";
+import { Places } from "./places";
 import { SamplePost } from "./sample-post";
 import { Awning } from "./shopfront";
 import { useNear } from "./tear";
@@ -105,6 +106,7 @@ const PICTURE = {
       <ClaimCard look={{ card: "birthday", surprise: false }} amount="$25.00" />
     </span>
   ),
+  invite: <Places taken={3} className="ml-auto h-auto w-[62cqw]" />,
   earn: (
     <span className="-mx-5 -mb-5 block md:-mx-9 md:-mb-9">
       <svg viewBox="0 0 300 130" preserveAspectRatio="none" className="block h-[50cqw] w-full">

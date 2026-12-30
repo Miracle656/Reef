@@ -35,6 +35,7 @@ const GROUPS: readonly DocsGroup[] = [
       ["cashout", "Cash out", "cashout"],
       ["add", "Add money", "add"],
       ["links", "Money links", "link"],
+      ["invite", "Invite people", "invite"],
       ["earn", "Earn", "earn"],
       ["shops", "Shops", "shop"],
       ["feed", "The feed", "feed"],
@@ -327,6 +328,15 @@ export default function DocsPage() {
             <Point title="Limits and fees">Up to $500 and 100 SUI in one link. A link with only dollars in it costs nothing to make and nothing to open.</Point>
           </Topic>
 
+          <Topic id="invite" tone="invite" name="Invite people" say="Every wallet has its own short link. Send it to somebody who isn’t on ReeF yet, and see how many joined.">
+            <Point title="Where it is">
+              Open <B>Invite people</B> in your wallet. The link looks like <C>intodreef.xyz/i/…</C> and never changes, so it can go in a chat, a post or a bio.
+            </Point>
+            <Point title="What counts">A new wallet, made in the browser your link was opened in, within 30 days, or within a week on an iPhone or in Safari. Each one counts once, for the last invite it opened. Wallets made in the phone app don&apos;t count yet.</Point>
+            <Point title="What it gives away">You see a number, not who joined. Whoever has your link can&apos;t tell from it which wallet is yours, or what is in it.</Point>
+            <Point title="What ReeF keeps">For each wallet that joins: a fingerprint of its address, the code in the link, and when. No names, and not whose link it was.</Point>
+          </Topic>
+
           <Topic id="earn" tone="earn" name="Earn" say="Lend your dollars on NAVI, a lending protocol on Sui, for a rate that moves.">
             <Point title="Take them back when you like">You can ask at any time, and they come as soon as the pool has them free. When many people ask together, that can take a while.</Point>
             <Point title="What it costs">ReeF adds no fee. Each step needs a little SUI for the network fee.</Point>
@@ -361,7 +371,7 @@ export default function DocsPage() {
               It isn&apos;t in a store yet. Download it from <L href="/settings/about">Profile, then About ReeF</L>, and the app tells you when a newer build is out.
             </Point>
             <Point title="Apps there is a browser">It opens any Sui site and puts ReeF in that site&apos;s wallet list, so apps work there even if their builders have never heard of ReeF.</Point>
-            <Point title="Not in it yet">Add money and money links are on the web for now. A money link opens in your phone&apos;s browser.</Point>
+            <Point title="Not in it yet">Add money, money links and invites are on the web for now. A money link or an invite opens in your phone&apos;s browser.</Point>
           </Topic>
 
           <Topic id="safety" tone="quantum" name="Keep it safe" say="Only your passkey opens your wallet. That keeps everyone else out, and it means nobody can let you back in.">

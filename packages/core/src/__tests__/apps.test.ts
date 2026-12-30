@@ -297,6 +297,7 @@ describe("ReeF's own confirmations", () => {
     canonicalOnrampSessionBytes: core.onramp.canonicalOnrampSessionBytes("mainnet", A, T0),
     canonicalShopBytes: core.shop.canonicalShopBytes({ ...at, handle: "ada", name: "Ada", about: "", coin: "USDC", items: [], readers: [] }),
     canonicalReviewBytes: apps.canonicalReviewBytes({ action: "remove", app: APP, ...at }),
+    canonicalInviteBytes: core.invite.canonicalInviteBytes({ ...at, code: "11111111111" }),
     canonicalReactionSessionBytes: core.canonicalReactionSessionBytes(A, B, T0),
     canonicalReactionBytes: core.canonicalReactionBytes({ kind: "like", postId: B, reactor: A, value: 1, timestamp: T0 }),
     canonicalStatusBytes: core.canonicalStatusBytes({ ...at, type: "text", content: "hi" } as Parameters<typeof core.canonicalStatusBytes>[0]),
@@ -306,7 +307,7 @@ describe("ReeF's own confirmations", () => {
   };
   it("are recognised, every one there is", () => {
     for (const [name, bytes] of Object.entries(own)) expect(apps.isReefMessage(bytes), name).toBe(true);
-    const all = [core, core.cashout, core.onramp, core.shop, core.apps].flatMap((m) => Object.keys(m)).filter((n) => /^canonical.*Bytes$/.test(n));
+    const all = [core, core.cashout, core.onramp, core.shop, core.apps, core.invite].flatMap((m) => Object.keys(m)).filter((n) => /^canonical.*Bytes$/.test(n));
     // A new one belongs in the list above.
     expect(Object.keys(own).sort()).toEqual([...new Set(all)].sort());
   });

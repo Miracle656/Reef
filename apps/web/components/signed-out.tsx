@@ -25,11 +25,24 @@ function Beside({ of }: { of: DocsPictureOf }) {
   return <div className="hidden min-[1100px]:block">{room ? <DocsPicture of={of} /> : null}</div>;
 }
 
-/** A page that is about your own wallet, for someone who hasn't opened one here: what it is, very large, and the way in. */
-export function SignedOut({ tone, words, title, children, note, picture }: { tone: Tone; /** what it is, a line each */ words: readonly string[]; title: string; children: ReactNode; note?: ReactNode; picture?: DocsPictureOf }) {
+/** A few words as large as the page has room for, a line each. */
+export function DoorWords({ words }: { words: readonly string[] }) {
   const height = apart([...words]);
   // Their size is worked out in globals.css (.door-words) from how wide the longest line is, and how many lines there are.
   const size = { "--wide": (98 / Math.max(...words.map(ems))).toFixed(2), "--lines": (words.length * height).toFixed(3) } as CSSProperties;
+  return (
+    <p aria-hidden className="door-words font-black tracking-[-0.018em]" style={{ ...size, lineHeight: height.toFixed(3), paddingBottom: `${below(words.at(-1) ?? "", height).toFixed(3)}em` }}>
+      {words.map((w) => (
+        <span key={w} className="block">
+          {w}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/** A page that is about your own wallet, for someone who hasn't opened one here: what it is, very large, and the way in. */
+export function SignedOut({ tone, words, title, children, note, picture }: { tone: Tone; /** what it is, a line each */ words: readonly string[]; title: string; children: ReactNode; note?: ReactNode; picture?: DocsPictureOf }) {
   return (
     <JobPage href="">
       <Job
@@ -44,13 +57,7 @@ export function SignedOut({ tone, words, title, children, note, picture }: { ton
             </p>
             <div className={picture ? "mt-auto grid items-end gap-x-12 pt-10 min-[1100px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]" : "mt-auto pt-10"}>
               <div className="@container">
-                <p aria-hidden className="door-words font-black tracking-[-0.018em]" style={{ ...size, lineHeight: height.toFixed(3), paddingBottom: `${below(words.at(-1) ?? "", height).toFixed(3)}em` }}>
-                  {words.map((w) => (
-                    <span key={w} className="block">
-                      {w}
-                    </span>
-                  ))}
-                </p>
+                <DoorWords words={words} />
                 <p className="mt-5 max-w-[560px] text-[19px] font-bold leading-snug">{children}</p>
                 {note ? <p className="mt-1 max-w-[560px] text-[15px] font-medium">{note}</p> : null}
                 <div className="mt-5 max-w-[560px]">
@@ -67,7 +74,7 @@ export function SignedOut({ tone, words, title, children, note, picture }: { ton
 }
 
 /** The wallet's pages that are worth opening before there is a wallet, and what each one's drawing is. */
-const DOORS = { add: "add", cashout: "cashout", earn: "earn", link: "links", receive: "receive", send: "people", shop: "shops", swap: "swap" } as const satisfies Partial<Record<keyof typeof CARDS, DocsPictureOf>>;
+const DOORS = { add: "add", cashout: "cashout", earn: "earn", invite: "invite", link: "links", receive: "receive", send: "people", shop: "shops", swap: "swap" } as const satisfies Partial<Record<keyof typeof CARDS, DocsPictureOf>>;
 
 /**
  * One of the wallet's pages, for someone with no wallet open here. It says what

@@ -5,6 +5,7 @@ import type { CSSProperties, ReactElement, ReactNode } from "react";
 import sharp from "sharp";
 import { RIDGES } from "@/components/fingerprint";
 import { GLYPH } from "@/components/glyph";
+import { DROP } from "@/components/reef-mark";
 import { TRACK } from "@/lib/big-type";
 import { CARDS, cardTone, type Card } from "@/lib/cards";
 import { DESIGNS, cardSvg } from "@/lib/claim-art/poster";
@@ -39,6 +40,16 @@ const CODE = "juyyn a703l ejcyl ejsrh eklzx a5poh jvfy7 10xs d9wcy durwh 3xpyv h
 const Code = ({ size }: { size: number }) => (
   <svg width={size} height={size} viewBox="0 0 25 25" shapeRendering="crispEdges">
     <path d={CODE.flatMap((row, y) => [...row.matchAll(/1+/g)].map((m) => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`)).join("")} fill={INK} />
+  </svg>
+);
+
+/** ReeF's mark with some of its drops taken and the rest outlined (components/places.tsx). */
+const Petals = ({ taken, size, style }: { taken: number; size: number; style?: CSSProperties }) => (
+  <svg width={size} height={size} viewBox="-103 -103 206 206" fill="none" style={style}>
+    {[180, 270, 0, 90].map((turn, i) => (
+      <path key={turn} d={DROP} transform={`rotate(${turn})`} {...(i < taken ? { fill: INK } : { stroke: INK, strokeWidth: 4.6, strokeLinecap: "round", strokeDasharray: "9 9.6" })} />
+    ))}
+    {taken >= 3 ? <circle r={6} fill={INK} /> : null}
   </svg>
 );
 
@@ -100,6 +111,33 @@ const DRAWN: Record<Card, () => ReactNode | Promise<ReactNode>> = {
       </>
     );
   },
+
+  invite: () => (
+    <>
+      <div style={at(PAD, PAD)}>
+        <Lockup />
+      </div>
+      <div style={at(PAD, 262)}>
+        <Say lines={CARDS.invite.says} px={138} />
+      </div>
+      <Petals taken={4} size={330} style={{ position: "absolute", left: 640, top: -58 }} />
+      <Petals taken={4} size={330} style={{ position: "absolute", left: 934, top: 74 }} />
+      <Petals taken={2} size={330} style={{ position: "absolute", left: 756, top: 318 }} />
+    </>
+  ),
+
+  invited: () => (
+    <>
+      <div style={at(PAD, PAD)}>
+        <Lockup />
+      </div>
+      <div style={at(PAD, 262)}>
+        <Say lines={CARDS.invited.says} px={160} />
+      </div>
+      <Petals taken={3} size={590} style={{ position: "absolute", left: 590, top: 20 }} />
+      <div style={at(988, 272, { fontSize: 78, fontWeight: 900, letterSpacing: "-0.03em", lineHeight: 1 })}>you</div>
+    </>
+  ),
 
   cashout: () => (
     <>

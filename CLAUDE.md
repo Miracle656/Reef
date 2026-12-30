@@ -448,6 +448,14 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
   - **A server's hiccup isn't a "no".** Whether cash-out and Add money are on is asked every minute; an answer that isn't one leaves what was read before, and a screen with somebody's bank details on it stays.
   - **A mini app is told the truth too:** `unknown_outcome`, with the digest to look up (D-19).
   - Checked with the network's answer cut off on purpose, on devnet and in rehearsal mode: Send, Pay, a money link, a cash-out and a mini app's transaction, in a browser and on the Android emulator. The money moved once every time. A swap and Earn run through the same function and have not been cut off: they exist on mainnet only.
+- **D-32** (2026-12-30) **Everyone with a wallet has an invite link, and it counts who joins.** `/i/<code>` opens on a page that says "You're invited." and makes a wallet there; `/wallet/invite` is the inviter's link and number. The rules are in `packages/core/src/invite`.
+  - **No reward, fee or percentage exists, and no page may mention one** until the owner approves it. ReeF charges nothing today, so there is nothing to take a share of.
+  - **The code can be posted anywhere; the key can't.** The key is a hash of the wallet's address and its passkey's id, the code is a hash of the key, and both are worked out in the browser, the same every time, with no prompt. Only the key reads the number, so it is sent in a POST and never put in a link or shown. Changing either hash gives everybody a new link and an empty count.
+  - **Joining costs no extra prompt.** Making a wallet already takes two: the second signs a check. With an invite open in that browser it signs "I join, with this code" instead (`canonicalInviteBytes`), which proves the same thing. Nothing about an invite can stop a wallet being made: what can't be kept or sent is let go, and joins our server didn't take wait in the browser and go when a page is next opened (`apps/web/lib/invite.ts`), until the wallet is signed out.
+  - **What counts:** a new wallet made in the browser the link was opened in, once, for the last invite it opened, within 30 days (Safari and iPhones forget what a page kept after a week without a tap on it, and the page says so). The first join of a wallet stays. Opening an old wallet lets the invite go.
+  - **What is kept:** one table, `InviteJoin`: a hash of the new wallet's address, the code, the time.
+  - **The number can be inflated** by a script that makes real wallets; at most 20,000 joins a day are taken in all. That is harmless while the number is worth nothing. Before anything is ever paid for it, check on the chain what the counted wallets did.
+  - The phone app has no invite page yet, and `/i/…` opens in the browser there.
 
 ## TODO
 
@@ -470,6 +478,8 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
 - [x] Swap SUI to USDC in the wallet, and SUI counted in the total (D-16). USDC to SUI added 2026-12-07 (the arrow). USDSUI isn't built.
 - [x] Mini apps, protocol version 1 (D-19): manifest, SDK, host, `/apps`, a sample app and the builders' guide.
 - [x] Apps directory with wallet-signed reviews and a chain-checked "Used this app" badge (D-20).
+- [x] Invite links on the web (D-32).
+- [ ] Invite links in the phone app, with its next build. A share for the inviter only once the owner approves a fee and a percentage.
 - [ ] Phone build 0.5.0 (D-30, D-31): every screen drawn again, Add money, money links. The owner tries it on their own phone first; then `app-release.json` puts it behind "Install update" (0.4.0 until then). Still to do on a real phone, none of it run yet: connect to an app and sign one small transaction, make a feed profile, post, like, write a review, switch the second key on.
 - [x] Feed go-live: a sponsor key in Vercel (Enoki). The Enoki portal's allowed-calls list needs nothing for the feed: the server names the allowed calls in each request.
 - [ ] Mini apps next: run a real transaction through one on mainnet, the ATLANTIS registry as the list, sponsored transactions.

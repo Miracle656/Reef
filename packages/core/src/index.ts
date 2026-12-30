@@ -30,6 +30,8 @@ export * as activity from "./wallet/activity";
 export * as payRequest from "./wallet/request";
 // claim links: money packed into a web address, for someone who may not have a wallet yet
 export * as claimLink from "./claim-link/index";
+// invites: a short link that counts who joined through it, and doesn't show whose it is (the half that keeps the count is server-only)
+export * as invite from "./invite/index";
 // swap SUI for USDC on DeepBook (pulls in the DeepBook SDK: load it lazily in apps)
 export * as swap from "./wallet/swap";
 

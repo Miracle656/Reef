@@ -19,6 +19,7 @@ import { forgetLinks, openKeptLinks } from "@/lib/claim-link";
 import { forgetOnrampSessions } from "@/lib/onramp";
 import { FEED, walletConfig } from "@/lib/config";
 import { forgetReactionSessions } from "@/lib/gasless";
+import { forgetJoins } from "@/lib/invite";
 import { passkeyWallet, usePasskeyWallet } from "@/lib/passkey-wallet";
 import { useProfile } from "@/lib/people";
 import { useTheme } from "@/lib/theme";
@@ -99,6 +100,7 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
     forgetLinks();
     forgetReactionSessions();
     walletLib.forgetLost();
+    forgetJoins();
     router.replace("/");
   };
 
@@ -165,6 +167,9 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
               {social.data ? `@${social.data.handle}` : "Join the feed"}
             </ToneLink>
           ) : null}
+          <ToneLink tone="invite" icon="follow" href="/wallet/invite" line="Your own link, and how many joined through it">
+            Invite people
+          </ToneLink>
           <ToneLink tone="plain" icon="about" href="/settings/about" news={update} line={update ? "A new version is ready to install" : "This version, updates, and the Android app"}>
             About ReeF
           </ToneLink>

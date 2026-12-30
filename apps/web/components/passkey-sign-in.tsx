@@ -16,14 +16,17 @@ export function PasskeySignIn({
   size = "md",
   look = "card",
   onStep,
+  onMade,
 }: {
   size?: ButtonProps["size"];
   /** "open": straight on a colour, larger, for a page that says the step's name itself (the landing page) */
   look?: "card" | "open";
   /** told which step it is on: choosing, a new passkey "made", an old one "picked" */
   onStep?: (step: SignInStep["name"]) => void;
+  /** a new wallet is ready, and the page says so itself */
+  onMade?: () => void;
 }) {
-  const { blocker, step, doing, error, create, check, find, open, startOver } = usePasskeySignIn(() => toast("Your wallet is ready ✓"));
+  const { blocker, step, doing, error, create, check, find, open, startOver } = usePasskeySignIn(onMade ?? (() => toast("Your wallet is ready ✓")));
   useEffect(() => onStep?.(step.name), [onStep, step.name]);
   const onColour = look === "open";
   const title = onColour ? "sr-only" : "text-[19px] font-black tracking-[-0.025em]";
@@ -34,7 +37,7 @@ export function PasskeySignIn({
   if (blocker === "unsupported") {
     return (
       <p className="text-sm leading-relaxed text-ink-soft">
-        This browser can&apos;t use passkeys. Open ReeF in an up-to-date Chrome, Safari or Edge, on a phone or computer that has a screen lock.
+        This browser can&apos;t use passkeys. Open this page in an up-to-date Chrome, Safari or Edge, on a phone or computer that has a screen lock.
       </p>
     );
   }
@@ -73,7 +76,7 @@ export function PasskeySignIn({
         <div className="flex flex-wrap items-center gap-3">
           <Button size={size} className="max-sm:w-full" disabled={busy} onClick={check}>
             {doing === "check" ? spinner : null}
-            {doing === "check" ? "Checking…" : step.signature ? "Try the check again" : "Check my passkey"}
+            {doing === "check" ? "Checking…" : step.signed ? "Try the check again" : "Check my passkey"}
           </Button>
           <button type="button" disabled={busy} onClick={startOver} className="h-11 px-2 text-[15px] font-bold text-ink-soft hover:text-ink disabled:opacity-50 max-sm:w-full">
             Start over
@@ -88,8 +91,8 @@ export function PasskeySignIn({
       <div className="space-y-3">
         <h3 className={title}>Passkey found</h3>
         <p className={words}>
-          Confirm with the same passkey once more to open your wallet. It takes two taps because ReeF keeps nothing about you: the second one pins
-          down which wallet is yours.
+          Confirm with the same passkey once more to open your wallet. It takes two taps because one doesn&apos;t say for certain which wallet is yours:
+          the second pins it down.
         </p>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <div className="flex flex-wrap items-center gap-3">

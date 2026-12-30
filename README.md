@@ -58,6 +58,9 @@ connects you to other Sui apps, with every transaction shown to you before it is
   withdraws itself, and the page says what can go wrong.
 - **Be a shop.** A public page with your prices, or a code for an exact amount. An order says paid
   only when the chain does, and the money goes straight to the shop's wallet.
+- **Invite people.** Every wallet has its own short link. Whoever makes a wallet through it is counted
+  once, and the inviter sees how many joined, not who. The code gives away neither the wallet's
+  address nor what is in it.
 - **Also:** receive with a QR code, scan a code to fill in "To", an activity list read from the
   chain, a price chart for each coin, SUI counted in the total at the order book's mid price, a
   quantum-safe second key (a preview), and a dark mode.
@@ -197,6 +200,7 @@ We would rather say this plainly than have someone find out.
 |---|---|
 | Wallet on the web | Live on mainnet, with real passkeys and real money. |
 | Money links | Live on mainnet. A real one has been made and collected. |
+| Invite links | Live on the web. They count who joins, and nothing is paid for it. |
 | Add money | Live on the web, through Linq. The owner has added money with it. |
 | Cash-out | Live on the web, through Linq. A real one has been sent from the app. |
 | Swap | Live on mainnet. Simulated there against wallets of every shape (SUI in coins, in the address balance, in both). |
@@ -217,7 +221,7 @@ on-chain registry for the app list.
 | [`apps/web`](apps/web) | Next.js 15 web app, on Vercel. Also holds the feed's server (`/api/social`), cash-out, add money, shops, money links, reviews and the mini app host. |
 | [`apps/mobile`](apps/mobile) | Expo SDK 54 app: wallet, feed, and the browser for Sui apps. |
 | [`packages/move`](packages/move) | The feed's Move contracts, with 16 tests. |
-| [`packages/core`](packages/core) | Everything both apps share: the Sui client, transaction builders, passkey, wallet, swap, money links, shops, the rules for naira in and out, apps and reviews. 518 tests. |
+| [`packages/core`](packages/core) | Everything both apps share: the Sui client, transaction builders, passkey, wallet, swap, money links, shops, invites, the rules for naira in and out, apps and reviews. 587 tests. |
 | [`packages/ui`](packages/ui) | Design tokens and the Tailwind v4 theme. |
 | [`packages/creator-coin`](packages/creator-coin) | A creator-coin template. |
 | [`services/indexer`](services/indexer) | The feed's server as a standalone service for local work: events into Postgres, a tRPC API, the sponsor endpoint. 36 tests. |
@@ -256,7 +260,7 @@ Copy `.env.example` to `apps/web/.env.local` and fill it in. What matters most:
 | `NEXT_PUBLIC_SUI_NETWORK` | `mainnet` or `testnet`: the network the wallet runs on. |
 | `NEXT_PUBLIC_PASSKEY_RP_ID` | The web address passkeys are tied to. Must be set on purpose on mainnet, because a passkey is tied to it for good. |
 | `NEXT_PUBLIC_UMBRA_PACKAGE_ID`, `NEXT_PUBLIC_UMBRA_REGISTRY_ID` | The feed's contracts on testnet. |
-| `DATABASE_URL` | Postgres, for the feed, reviews, shops, short links and naira orders. **Without a dead or local address here, a local copy talks to whatever database the env file names.** |
+| `DATABASE_URL` | Postgres, for the feed, reviews, shops, short links, invites and naira orders. **Without a dead or local address here, a local copy talks to whatever database the env file names.** |
 | `ENOKI_PRIVATE_API_KEY` or `SPONSOR_SECRET_KEY` | The feed's gas sponsor. Server only. Without one the feed is read-only, and says so. |
 | `LINQ_API_KEY` | Cash-out and add money. Server only. `CASHOUT_MODE=mock` and `ONRAMP_MODE=mock` run a rehearsal without it. |
 
@@ -266,7 +270,7 @@ software passkey answers the browser, and everything else is the app's real code
 
 ## Docs
 
-- [`CLAUDE.md`](CLAUDE.md): the object model, every decision (D-1 to D-31) with its reasons, and the open work.
+- [`CLAUDE.md`](CLAUDE.md): the object model, every decision (D-1 to D-32) with its reasons, and the open work.
 - [`docs/miniapps.md`](docs/miniapps.md): the mini app protocol, for builders.
 - [`docs/claim-links.md`](docs/claim-links.md): how a money link is made, and how to open one without ReeF.
 - [`docs/sponsorship.md`](docs/sponsorship.md): how the feed's gas is paid.

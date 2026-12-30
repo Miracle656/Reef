@@ -6,6 +6,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { cn } from "@/lib/utils";
 import { CoinIcon } from "./coin-icon";
 import { Big, GLYPH, Glyph } from "./job";
+import { Places } from "./places";
 import { Spark, type Points } from "./sui-price";
 import { Tile, type Go } from "./tile";
 
@@ -105,6 +106,19 @@ export function EarnTile({ go, className }: { go: Go; className?: string }) {
         {[34, 48, 68].map((size) => (
           <CoinIcon key={size} symbol="USDC" size={size} />
         ))}
+      </span>
+    </Tile>
+  );
+}
+
+/** Invites: a drop of the mark for each person, and one that is still open. */
+export function InviteTile({ go, className }: { go: Go; className?: string }) {
+  return (
+    <Tile tone="invite" name="Invite people" go={go} className={cn("min-h-[164px]", className)} aside={<span />}>
+      <span className="relative z-10 mt-2 block max-w-[52%] text-[14.5px] font-medium leading-[1.25] @3xl:text-[15.5px]">Send your own link, and see how many people made a wallet through it.</span>
+      <Glyph d={GLYPH.go} className="relative z-10 mt-auto h-6 w-6 shrink-0 transition-transform duration-300 group-hover:translate-x-1" width={2.6} />
+      <span aria-hidden className="absolute -bottom-10 -right-3 block w-[196px] rotate-[-8deg] transition-transform duration-500 group-hover:rotate-[4deg] @3xl:-bottom-12 @3xl:right-2 @3xl:w-[226px]">
+        <Places taken={3} className="h-auto w-full" />
       </span>
     </Tile>
   );

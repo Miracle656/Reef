@@ -43,6 +43,20 @@ export const CARDS = {
     text: "Pick a card, put dollars or SUI in it, and send it in any chat. Whoever opens it first gets the money, even with no wallet yet.",
     says: ["Put money", "in a link."],
   },
+  invite: {
+    tone: "invite",
+    name: "Invite people",
+    title: "Invite people to ReeF",
+    text: "Your wallet has its own short link. Send it to anyone, and see how many people made a wallet through it.",
+    says: ["Bring your", "people."],
+  },
+  invited: {
+    tone: "invite",
+    name: "You’re invited",
+    title: "You’re invited to ReeF",
+    text: "A wallet for dollars, opened by a passkey: your fingerprint, face or screen lock. Send dollars for $0, get paid, or cash out to naira.",
+    says: ["You’re", "invited."],
+  },
   cashout: {
     tone: "cashout",
     name: "Cash out",

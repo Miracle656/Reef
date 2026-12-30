@@ -10,16 +10,23 @@
  * never fired automatically after the first.
  */
 import { useEffect, useRef, useState } from "react";
-import { passkey } from "@umbra/core";
+import { invite, passkey } from "@umbra/core";
+import { forgetInvite, joinFor, joined } from "./invite";
 import { passkeyBlocker, type PasskeyBlocker } from "./passkey";
 import { passkeyWallet, walletPasskeyProvider } from "./passkey-wallet";
 import { walletClient } from "./wallet";
 
+/** What a new passkey signed to prove it can. If an invite led to this wallet, that is what it signed, or else the plain check. */
+interface Signed {
+  signature: string;
+  join: invite.InviteJoin | null;
+}
+
 export type SignInStep =
   | { name: "choose" }
   /** The passkey exists on the device. It still has to prove it can sign.
-   *  `signature` is kept when only the network check has to be repeated. */
-  | { name: "made"; wallet: passkey.PasskeyWallet; signature?: string }
+   *  `signed` is kept when only the network check has to be repeated. */
+  | { name: "made"; wallet: passkey.PasskeyWallet; signed?: Signed }
   /** The first of the two prompts that find an existing wallet is done. */
   | { name: "picked" };
 
@@ -79,17 +86,25 @@ export function usePasskeySignIn(onMade?: () => void): PasskeySignInFlow {
         if (step.name !== "made") throw new passkey.PasskeyError("failed", "Start again.");
         if (!walletClient) throw new passkey.PasskeyError("failed", "The wallet isn't switched on.");
         const { wallet: made } = step;
+        const words = (join: invite.InviteJoin | null) => (join ? invite.canonicalInviteBytes(join) : passkey.PASSKEY_CHECK_MESSAGE);
         // A signature we already hold can be checked again without another prompt.
-        const signature = step.signature ?? (await passkey.signPasskeyCheck(made, walletPasskeyProvider()));
+        let signed = step.signed;
+        if (!signed) {
+          const join = joinFor(made.address);
+          signed = { join, signature: await passkey.signPasskeyCheck(made, walletPasskeyProvider(), words(join)) };
+        }
         try {
-          await passkey.confirmPasskey(walletClient, made, signature);
+          await passkey.confirmPasskey(walletClient, made, signed.signature, words(signed.join));
         } catch (e) {
           const networkOnly = e instanceof passkey.PasskeyError && e.code === "network";
-          setStep({ name: "made", wallet: made, signature: networkOnly ? signature : undefined });
+          setStep({ name: "made", wallet: made, signed: networkOnly ? signed : undefined });
+          // Sui is out of reach, not the passkey: it did sign. Whoever leaves here and opens the wallet later still joined.
+          if (networkOnly && signed.join) joined(signed.join, signed.signature);
           throw e;
         }
         // Only now is the address safe to receive money at.
         passkeyWallet.remember(made);
+        if (signed.join) joined(signed.join, signed.signature);
         onMade?.();
       }),
     find: () =>
@@ -103,6 +118,7 @@ export function usePasskeySignIn(onMade?: () => void): PasskeySignInFlow {
       run("open", "find", async () => {
         if (!search.current) throw new passkey.PasskeyError("failed", "Start again.");
         passkeyWallet.remember(await search.current.second());
+        forgetInvite();
       }),
     startOver() {
       search.current = null;

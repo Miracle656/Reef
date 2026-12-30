@@ -143,9 +143,13 @@ export async function createPasskey(provider: PasskeyProvider): Promise<PasskeyW
 /** What a new passkey signs to prove it works. Fixed text that authorises nothing. */
 export const PASSKEY_CHECK_MESSAGE = new TextEncoder().encode("ReeF wallet check: this passkey can sign for this wallet.");
 
-/** Step 2: sign the check message with the new passkey (one prompt). */
-export async function signPasskeyCheck(wallet: PasskeyWallet, provider: PasskeyProvider): Promise<string> {
-  const { signature } = await passkeySigner(wallet, provider).signPersonalMessage(PASSKEY_CHECK_MESSAGE);
+/**
+ * Step 2: sign the check message with the new passkey (one prompt). Signing any
+ * message proves the same, so a wallet made through an invite signs that it was
+ * (`invite.canonicalInviteBytes`): give {@link confirmPasskey} the same one.
+ */
+export async function signPasskeyCheck(wallet: PasskeyWallet, provider: PasskeyProvider, message: Uint8Array = PASSKEY_CHECK_MESSAGE): Promise<string> {
+  const { signature } = await passkeySigner(wallet, provider).signPersonalMessage(message);
   return signature;
 }
 
@@ -180,17 +184,17 @@ export async function networkVerifiesSignature(
  * The signature can be checked again without another prompt, so a network
  * hiccup ("network") only needs this call repeated.
  */
-export async function confirmPasskey(client: SignatureChecker, wallet: PasskeyWallet, signature: string): Promise<void> {
+export async function confirmPasskey(client: SignatureChecker, wallet: PasskeyWallet, signature: string, message: Uint8Array = PASSKEY_CHECK_MESSAGE): Promise<void> {
   const notConfirmed = () =>
     new PasskeyError("not-confirmed", "We couldn't confirm that passkey works, so the wallet wasn't set up. No money is at risk. Try again.");
   const local = await publicKeyOf(wallet)
-    .verifyPersonalMessage(PASSKEY_CHECK_MESSAGE, signature)
+    .verifyPersonalMessage(message, signature)
     .catch(() => false);
   if (!local) throw notConfirmed();
 
   let answer: { valid: boolean; reason: string };
   try {
-    answer = await networkVerifiesSignature(client, { scope: "PersonalMessage", bytes: PASSKEY_CHECK_MESSAGE, signature, address: wallet.address });
+    answer = await networkVerifiesSignature(client, { scope: "PersonalMessage", bytes: message, signature, address: wallet.address });
   } catch {
     throw new PasskeyError("network", "Couldn't reach the Sui network to check your passkey. Check your connection and try again.");
   }

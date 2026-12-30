@@ -335,6 +335,14 @@ select {
   .job-ring { display: none; }
 }
 
+/* ---- an invite's places (components/places.tsx) ----
+   The outline of the open one goes round; a taken one fills from the middle of the mark. */
+@keyframes place-round { to { stroke-dashoffset: -100; } }
+.place-open { animation: place-round 16s linear infinite; }
+@keyframes place-in { from { transform: scale(0); } 65% { transform: scale(1.05); } }
+.place-in { transform-origin: 0 0; animation: place-in 0.65s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+@media (prefers-reduced-motion: reduce) { .place-open, .place-in { animation: none; } }
+
 /* ---- a page for somebody signed out (components/signed-out.tsx) ----
    As wide as the longest line allows, and no taller than what everything else on the
    screen leaves (--room), so that the way in is on it too. A browser from before

@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SuiClientProvider, WalletProvider, createNetworkConfig } from "@mysten/dapp-kit";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import type { SuiJsonRpcClient } from "@mysten/sui/jsonRpc";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MiniAppPanel } from "@/components/miniapp-panel";
 import { NETWORK, umbraConfig } from "@/lib/config";
+import { sendWaitingJoins } from "@/lib/invite";
 
 const { networkConfig } = createNetworkConfig({
   testnet: { url: umbraConfig.fullnodeUrl, network: "testnet" },
@@ -21,6 +22,8 @@ const createClient = (_name: string, config: { url: string; network: "testnet" |
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(() => new QueryClient());
+  // A wallet made through an invite while there was no connection is counted now.
+  useEffect(() => void sendWaitingJoins(), []);
   return (
     <QueryClientProvider client={queryClient}>
       <SuiClientProvider networks={networkConfig} createClient={createClient} defaultNetwork={NETWORK}>
