@@ -6,6 +6,9 @@ import { GLYPH, Glyph } from "./job";
 import { toast } from "./toaster";
 import { Button } from "./ui";
 
+/** On an iPhone or an iPad (which says it is a Mac, and no Mac is touched) the Share menu has AirDrop in it. A page can open that menu, and not AirDrop itself. */
+const hasAirDrop = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
 /**
  * Hand a link over: share it, copy it, or show it as a code to scan. Never
  * through a web page of somebody else's: a money link is the money.
@@ -26,7 +29,11 @@ export function ShareButtons({
   const [copied, setCopied] = useState(false);
   const [code, setCode] = useState(false);
   const [canShare, setCanShare] = useState(false);
-  useEffect(() => setCanShare(typeof navigator.share === "function"), []);
+  const [airDrop, setAirDrop] = useState(false);
+  useEffect(() => {
+    setCanShare(typeof navigator.share === "function");
+    setAirDrop(hasAirDrop());
+  }, []);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url);
@@ -59,6 +66,11 @@ export function ShareButtons({
           {copied ? "Copied" : wait && !canShare ? "Almost…" : "Copy link"}
         </Button>
       </div>
+      {canShare && airDrop ? (
+        <p className="mt-3 text-[14.5px] leading-snug">
+          Next to each other? Tap <b>{send}</b>, then <b>AirDrop</b>. If they aren&apos;t listed, they open Control Center and set AirDrop to <b>Everyone for 10 Minutes</b>.
+        </p>
+      ) : null}
       <button type="button" aria-expanded={code} onClick={() => setCode((v) => !v)} className="mt-3 h-11 text-[15px] font-bold underline underline-offset-4">
         {code ? "Hide the code" : "Show it as a code to scan"}
       </button>

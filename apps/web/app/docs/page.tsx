@@ -322,6 +322,9 @@ export default function DocsPage() {
           <Topic id="links" tone="link" name="Money links" say="Put dollars or SUI in a link, pick a card for it, and send it in any chat.">
             <Point title="They don't need a wallet">Whoever opens the link can make one on the spot, with their fingerprint or face, and the money is theirs.</Point>
             <Point title="The first to open it gets it">The key to the money is in the link itself. Send it to one person, in a private chat, and never post it.</Point>
+            <Point title="Next to each other?">
+              On an iPhone, tap <B>Send it</B> and pick <B>AirDrop</B>: the link opens on their iPhone, and they take the money there. Between any two phones, show it as a code to scan.
+            </Point>
             <Point title="Nobody opened it?">
               Take it back. It is yours until someone does, and it is in <B>Your links</B> on every device you use.
             </Point>
