@@ -32,7 +32,6 @@ export function PasskeySignIn({
   const title = onColour ? "sr-only" : "text-[19px] font-black tracking-[-0.025em]";
   const words = onColour ? "text-[16px] font-medium leading-[1.45] text-ink md:text-[17px]" : "text-[15px] leading-relaxed text-ink-soft";
 
-  if (blocker === "unknown") return <div className="h-11" aria-hidden />;
   if (blocker === "in-app") return <OpenOutside why="Your wallet opens with your fingerprint or face, and" />;
   if (blocker === "unsupported") {
     return (
@@ -61,7 +60,8 @@ export function PasskeySignIn({
     );
   }
 
-  const busy = doing !== null;
+  // Until the page's code runs, nobody knows whether a passkey works here. The buttons are drawn all the same, and wait.
+  const busy = doing !== null || blocker === "unknown";
   const spinner = <Spinner className="border-on-ink" />;
 
   if (step.name === "made") {
