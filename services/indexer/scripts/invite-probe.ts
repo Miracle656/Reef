@@ -26,23 +26,36 @@ function check(name: string, ok: boolean, detail = "") {
 
 console.log("1. A payout, built and tried out as", from);
 const usdc = config.coins.find((c) => c.symbol === "USDC")!;
-const [held] = await wallet.getWalletBalances(client, from, [usdc]);
-const there = held!.inAddressBalance;
+const holds = async () => (await wallet.getWalletBalances(client, from, [usdc]))[0]!.inAddressBalance;
 // Nobody signs here: whatever this gives back would be refused.
 const lookUp = createLookUp({ network: "mainnet" });
 const payer = createPayer(client, { toSuiAddress: () => from, signTransaction: async () => ({ signature: "" }) }, lookUp);
-for (const [what, amount, pays] of [
-  ["one cent", 10_000n, 10_000n],
-  ["an odd amount", 123_457n, 123_457n],
-  ["everything", there, there],
-  ["all but a crumb", there - 5n, there - 10_000n],
-] as const) {
-  const made = await payer.sign(usdc, amount, to);
-  // It refuses to sign what isn't free, or never runs out.
-  const until = made ? Transaction.from(fromBase64(made.bytes)).getData().expiration : null;
-  check(`${what}: free, and it runs out`, made?.amount === pays, `${wallet.formatAmount(made?.amount ?? 0n, 6, 6)} USDC, ${JSON.stringify(until).slice(0, 60)}`);
+/** Somebody is using that wallet: when what it holds changed halfway, it is tried again. */
+async function made(amount: (there: bigint) => bigint) {
+  for (let left = 5; ; left--) {
+    const there = await holds();
+    try {
+      const payout = await payer.sign(usdc, amount(there), to);
+      if (left === 0 || (await holds()) === there) return { there, payout };
+    } catch (e) {
+      if (left === 0 || (await holds()) === there) throw e;
+    }
+  }
 }
-check("more than there is: nothing is made", (await payer.sign(usdc, there + 1n, to)) === null);
+type Of = (there: bigint) => bigint;
+const cases: [what: string, amount: Of, pays: Of][] = [
+  ["one cent", () => 10_000n, () => 10_000n],
+  ["an odd amount", () => 123_457n, () => 123_457n],
+  ["everything", (there) => there, (there) => there],
+  ["all but a crumb", (there) => there - 5n, (there) => there - 10_000n],
+];
+for (const [what, amount, pays] of cases) {
+  const { there, payout } = await made(amount);
+  // It refuses to sign what isn't free, or never runs out.
+  const until = payout ? Transaction.from(fromBase64(payout.bytes)).getData().expiration : null;
+  check(`${what}: free, and it runs out`, payout?.amount === pays(there), `${wallet.formatAmount(payout?.amount ?? 0n, 6, 6)} USDC, ${JSON.stringify(until).slice(0, 60)}`);
+}
+check("more than there is: nothing is made", (await made((there) => there + 1n)).payout === null);
 
 console.log("\n2. Fees, read off the chain");
 const wallets = wallet.FEE_WALLETS ?? { reef: to, inviters: from };
@@ -65,7 +78,7 @@ console.log("\n3. What became of a transaction");
 const [{ digest: long }] = ((await (
   await fetch("https://graphql.mainnet.sui.io/graphql", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: `{ transactions(first: 1, filter: { atCheckpoint: 250000000 }) { nodes { digest } } }` }) })
 ).json()) as { data: { transactions: { nodes: [{ digest: string }] } } }).data.transactions.nodes;
-const [then, node, never] = await Promise.all([lookUp(long), wallet.outcomeOf(client, long, 1), lookUp((await payer.sign(usdc, 10_000n, to))!.digest)]);
+const [then, node, never] = await Promise.all([lookUp(long), wallet.outcomeOf(client, long, 1), lookUp((await made(() => 10_000n)).payout!.digest)]);
 check("one from many months ago is still known, though the node may have forgotten it", then.ran !== null, `${then.ran}; the node says ${node.state}`);
 check("one that was never sent is said never to have run", never.ran === null && never.epoch > 0n, `up to epoch ${never.epoch}`);
 
