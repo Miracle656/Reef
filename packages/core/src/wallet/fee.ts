@@ -17,11 +17,12 @@ export interface FeeWallets {
   inviters: string;
 }
 
-/** Where the fee goes. Null switches it off: swaps then carry none. */
-export const FEE_WALLETS: FeeWallets | null = {
-  reef: "0x0732135dcce723c5f48d03a527068f1d1f6b7fd318c3afcbf2927e1ee26222cb",
-  inviters: "0x4c69f8dcfccb5113f8d8a0c12407d2f7caa15dcd1bba6468fb3f84d5bcfc8870",
-};
+/**
+ * Where the fee goes. Null switches it off: swaps then carry none.
+ *
+ * Off since 2026-12-30: ReeF is to earn nothing. No swap had paid it by then.
+ */
+export const FEE_WALLETS: FeeWallets | null = null;
 
 /** The fee, in hundredths of a percent of the dollars swapped. */
 export const SWAP_FEE_BPS = 50n;
