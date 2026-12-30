@@ -493,7 +493,8 @@ sui client new-address ed25519        # then fund at https://faucet.sui.io
 - [x] Apps directory with wallet-signed reviews and a chain-checked "Used this app" badge (D-20).
 - [x] Invite links on the web (D-32).
 - [ ] Invite links in the phone app, with its next build.
-- [ ] ReeF's swap fee and the inviters' quarter (D-33). Built, and tried against mainnet without spending anything. To go live: the two addresses in `FEE_WALLETS`, `INVITE_POT_KEY` on Vercel, and the owner's yes to the two tables. Then one small real swap and one real payout.
+- [x] ReeF's swap fee and the inviters' quarter (D-33), switched on 2026-12-30.
+- [ ] Watch the first real swap with a fee, and the first real payout to an inviter: until then both have only been simulated.
 - [ ] Phone build 0.5.0 (D-30, D-31): every screen drawn again, Add money, money links. The owner tries it on their own phone first; then `app-release.json` puts it behind "Install update" (0.4.0 until then). Still to do on a real phone, none of it run yet: connect to an app and sign one small transaction, make a feed profile, post, like, write a review, switch the second key on.
 - [x] Feed go-live: a sponsor key in Vercel (Enoki). The Enoki portal's allowed-calls list needs nothing for the feed: the server names the allowed calls in each request.
 - [ ] Mini apps next: run a real transaction through one on mainnet, the ATLANTIS registry as the list, sponsored transactions.
