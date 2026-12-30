@@ -274,7 +274,7 @@ describe("what an invite earned", () => {
         collected.push({ code, to });
         return code === adasCode ? { earned: 50_000n, ready: 0n, coming: 10_000n, paid: 20_000n } : { ...none, paid: 0n };
       },
-      passOn: async () => {},
+      seeThrough: async () => {},
       ...over,
     };
     return createInviteService({ store: createMemoryInviteStore(), verifyOwner: async () => false, earnings });
@@ -308,12 +308,12 @@ describe("what an invite earned", () => {
     expect(collected).toEqual([{ code: adasCode, to: ada.address }]);
   });
 
-  it("waits while payouts are off, and isn't spoken of while ReeF takes no fee", async () => {
+  it("waits while payouts are off, and isn't spoken of while all of it is switched off", async () => {
     expect(await refused(withMoney({ collect: async () => null }).collect(idOf(ada)))).toBe("closed 503");
     const plain = createInviteService({ store: createMemoryInviteStore(), verifyOwner: async () => false });
     expect(await plain.joined({ key: adasKey })).toEqual({ joined: 0, money: null });
     expect(await refused(plain.collect(idOf(ada)))).toBe("closed 503");
-    await expect(plain.passOn()).resolves.toBeUndefined();
+    await expect(plain.seeThrough()).resolves.toBeUndefined();
   });
 
   it("isn't paid to what is no wallet", async () => {
@@ -322,5 +322,54 @@ describe("what an invite earned", () => {
       expect(await refused(service.collect(body)), JSON.stringify(body)?.slice(0, 60)).toBe("bad_request 400");
     }
     expect(collected).toEqual([]);
+  });
+});
+
+describe("whether somebody earns on a wallet's swaps", () => {
+  const off = { of: async () => ({ earned: 0n, ready: 0n, coming: 0n }), collect: async () => null, seeThrough: async () => {} } satisfies Earnings;
+  let now: number;
+  let store: InviteStore;
+  let service: InviteService;
+  beforeEach(async () => {
+    now = T0;
+    store = createMemoryInviteStore();
+    await store.add({ wallet: await invite.joinedWallet(ben.address), code: adasCode, createdAtMs: T0 });
+    service = createInviteService({ store, verifyOwner: async () => false, now: () => now, earnings: off });
+  });
+
+  it("is yes for a wallet an invite brought, and no for everybody else, who then pay nothing", async () => {
+    expect(await service.brought({ address: ben.address })).toEqual({ brought: true });
+    expect(await service.brought({ address: `0x${ben.address.slice(2).toUpperCase()}` })).toEqual({ brought: true });
+    expect(await service.brought({ address: chi.address })).toEqual({ brought: false });
+    // whoever invites pays nothing for it either
+    expect(await service.brought({ address: ada.address })).toEqual({ brought: false });
+  });
+  it("lasts six months from the day they joined", async () => {
+    now = T0 + invite.EARNS_FOR_MS - 1;
+    expect(await service.brought({ address: ben.address })).toEqual({ brought: true });
+    now = T0 + invite.EARNS_FOR_MS;
+    expect(await service.brought({ address: ben.address })).toEqual({ brought: false });
+    // no six months in a row are longer than this
+    for (let month = 0; month < 12; month++) expect((Date.UTC(2027, month + 6, 1) - Date.UTC(2027, month, 1)) / DAY).toBeLessThanOrEqual(invite.EARNS_FOR_MS / DAY);
+  });
+  it("is no while all of it is switched off", async () => {
+    const plain = createInviteService({ store, verifyOwner: async () => false, now: () => now });
+    expect(await plain.brought({ address: ben.address })).toEqual({ brought: false });
+  });
+  it("is only answered for a wallet", async () => {
+    for (const body of [null, "x", {}, { address: "0xabc" }, { address: "ben.sui" }, { address: [ben.address] }]) {
+      expect(await service.brought(body).then(() => "answered", (e: unknown) => (e instanceof InviteError ? `${e.code} ${e.status}` : String(e))), JSON.stringify(body)).toBe("bad_request 400");
+    }
+  });
+  it("is waited for, but only until a try fails or it has taken too long: then a swap goes on, and pays no inviter", () => {
+    const so = invite.broughtSoFar;
+    expect(so({ answer: undefined, failed: false, late: false })).toBeUndefined();
+    expect(so({ answer: undefined, failed: true, late: false })).toBe(false);
+    expect(so({ answer: undefined, failed: false, late: true })).toBe(false);
+    // an answer is an answer, however long it took, and one that came before stands when a later look fails
+    for (const [failed, late] of [[false, false], [true, false], [false, true], [true, true]] as const) {
+      expect(so({ answer: true, failed, late })).toBe(true);
+      expect(so({ answer: false, failed, late })).toBe(false);
+    }
   });
 });

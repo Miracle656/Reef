@@ -6,8 +6,8 @@
  *   pnpm --filter @umbra/indexer swap:probe [address] [amount in SUI] [amount in dollars] [USDC or USDSUI]
  *
  * `address` is whose wallet to simulate (it needs the coins; default: a large
- * holder). The amounts default to 1.4 and 2.5. ReeF's fee is in every swap: paid
- * to its own wallets, or to two made-up ones while it is switched off. Checks:
+ * holder). The amounts default to 1.4 and 2.5. Every swap here is made as if
+ * somebody had invited that wallet, so the inviter's part is in it. Checks:
  *   1. SUI's dollar price can be read from the order book
  *   2. the pool's step and minimum are what the app expects to work with
  *   3. a quote, the built swap and its simulation agree, and the swap leaves
@@ -15,6 +15,8 @@
  *   4. a swap that can't meet its minimum is refused before there is anything
  *      to sign, and so is an amount below the pool's minimum
  *   5. the same the other way round: dollars for SUI
+ *   6. nobody but the inviters' wallet gets anything, and with no inviter
+ *      nobody does
  */
 import process from "node:process";
 import { readSuiUsdPrice } from "@umbra/core/server";
@@ -23,8 +25,9 @@ import { createSuiClient, swap, wallet } from "@umbra/core";
 const sender = wallet.parseRecipient(process.argv[2] ?? "0x9f63425709069336fec108bd4ba69a8f3d23e8ab237311f3ce58ae2bb0ed4d7f");
 const config = wallet.walletConfig("mainnet");
 const client = createSuiClient(config);
-const fee: wallet.FeeWallets = wallet.FEE_WALLETS ?? { reef: `0x${"5ee7".repeat(16)}`, inviters: `0x${"1475".repeat(16)}` };
-const market = swap.swapMarket(config, "sell", (process.argv[5] as swap.SwapDollar | undefined) ?? "USDC", fee);
+const inviters = wallet.INVITERS_WALLET ?? `0x${"1475".repeat(16)}`;
+const dollarKey = (process.argv[5] as swap.SwapDollar | undefined) ?? "USDC";
+const market = swap.swapMarket(config, "sell", dollarKey, inviters);
 if (!market) throw new Error("no such swap market on mainnet");
 const amount = wallet.toBaseUnits(process.argv[3] ?? "1.4", market.from.decimals);
 
@@ -35,12 +38,12 @@ function check(name: string, ok: boolean, detail = "") {
 }
 const sui = (v: bigint) => `${wallet.formatAmount(v, market.from.decimals, 6)} SUI`;
 const usdc = (v: bigint) => `${wallet.formatAmount(v, market.to.decimals, 6)} ${market.to.symbol}`;
-/** What each of ReeF's two wallets got, as the network tells it. */
-const feePaid = (changes: readonly { coinType: string; address: string; amount: string | bigint }[]) =>
-  [fee.reef, fee.inviters].map((to) => changes.filter((c) => c.address === to && c.coinType === market.to.type).reduce((sum, c) => sum + BigInt(c.amount), 0n));
-const feeIs = (changes: Parameters<typeof feePaid>[0], due: bigint) => {
-  const [reef, inviters] = feePaid(changes) as [bigint, bigint];
-  check("ReeF's fee is what the terms said, a quarter of it in the inviters' wallet", due > 0n && reef + inviters === due && inviters === due / wallet.INVITER_PART, `${usdc(due)}: ${usdc(reef)} and ${usdc(inviters)}`);
+type Changes = readonly { coinType: string; address: string; amount: string | bigint }[];
+/** Who else than the one swapping got dollars, and how much, as the network tells it. */
+const othersGot = (changes: Changes) => changes.filter((c) => c.address !== sender && c.coinType === market.to.type && BigInt(c.amount) > 0n).map((c) => ({ to: c.address, amount: BigInt(c.amount) }));
+const inviterGets = (changes: Changes, due: bigint) => {
+  const got = othersGot(changes);
+  check("all of the inviter's part is in the inviters' wallet, and nobody else got anything", due > 0n && got.length === 1 && got[0]!.to === inviters && got[0]!.amount === due, `${usdc(due)}, ${got.length} got dollars`);
 };
 const short = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").slice(0, 150);
 
@@ -66,17 +69,17 @@ check("the pool quotes it, selling all of it", quote.out > 0n && quote.back < ru
 const terms = swap.swapTerms(market, { quantity, offer }, quote);
 const minOut = terms.least;
 try {
-  const tx = swap.buildSwapTx(db, market, sender, offer, minOut, terms.reefFee);
+  const tx = swap.buildSwapTx(db, market, sender, offer, minOut, terms.forInviter);
   const bytes = await tx.build({ client });
   const sim = await client.core.simulateTransaction({ transaction: bytes, include: { effects: true, balanceChanges: true, objectTypes: true } });
   const t = sim.Transaction ?? sim.FailedTransaction;
   check("the network would run it", sim.$kind === "Transaction" && t?.effects?.status.success === true, JSON.stringify(t?.effects?.status.error ?? "")?.slice(0, 120));
   const out = swap.readSwapOutcome(market, sender, t?.balanceChanges ?? [], t!.effects!.gasUsed);
   check("it pays out at least the minimum", out.received >= minOut, `${usdc(out.received)} for ${sui(out.paid)}, minimum ${usdc(minOut)}`);
-  feeIs(t?.balanceChanges ?? [], terms.reefFee);
+  inviterGets(t?.balanceChanges ?? [], terms.forInviter);
   check("it sells what was asked, plus the pool's fee and nothing more", out.paid > quantity && out.paid <= offer, `asked ${sui(quantity)}, paid ${sui(out.paid)}`);
   if (price) {
-    const rate = swap.marketRate(market, out.paid, out.received, terms.reefFee); // micro-dollars per SUI
+    const rate = swap.marketRate(market, out.paid, out.received, terms.forInviter); // micro-dollars per SUI
     const off = Number(rate - price) / Number(price);
     check("at a rate close to the price shown in the wallet", Math.abs(off) < 0.02, `$${wallet.formatAmount(rate, 6, 4)} per SUI, ${(off * 100).toFixed(2)}% from the mid price`);
   }
@@ -96,7 +99,7 @@ try {
 
 console.log("\n4. What must be refused");
 try {
-  await swap.buildSwapTx(db, market, sender, offer, quote.out * 2n, terms.reefFee).build({ client });
+  await swap.buildSwapTx(db, market, sender, offer, quote.out * 2n, terms.forInviter).build({ client });
   check("a minimum the market can't meet", false, "it built");
 } catch (e) {
   check("a minimum the market can't meet", /abort|insufficient|balance/i.test(short(e)), short(e).slice(0, 90));
@@ -129,9 +132,9 @@ if (heldUsdc < spendTyped) {
     const plan = swap.planSwap(buy, rules, spendTyped, heldUsdc, held);
     const q = await swap.quoteSwap(db, buy, plan.offer);
     swap.checkQuote(buy, rules, q);
-    const { spend, least, reefFee } = swap.swapTerms(buy, plan, q);
+    const { spend, least, forInviter } = swap.swapTerms(buy, plan, q);
     check("the pool quotes whole steps of SUI and hands the rest back", q.out >= rules.smallest && q.out % rules.step === 0n && spend > 0n && spend <= spendTyped, `${sui(q.out)} for ${usdc(spend)}, ${usdc(q.back)} back`);
-    const tx = swap.buildSwapTx(db, buy, sender, plan.offer, least, reefFee);
+    const tx = swap.buildSwapTx(db, buy, sender, plan.offer, least, forInviter);
     const bytes = await tx.build({ client });
     const sim = await client.core.simulateTransaction({ transaction: bytes, include: { effects: true, balanceChanges: true, objectTypes: true } });
     const t = sim.Transaction ?? sim.FailedTransaction;
@@ -140,9 +143,9 @@ if (heldUsdc < spendTyped) {
     check("it pays out at least the minimum, in whole steps", out.received >= least && out.received % rules.step === 0n, `${sui(out.received)} for ${usdc(out.paid)}, minimum ${sui(least)}, network fee ${sui(out.fee)}`);
     // The book moves between a quote and the try-out: a hair either way is that. More than was typed never is.
     check("it spends what the quote said, and never more than was typed", out.paid > 0n && out.paid <= spendTyped && (out.paid > spend ? out.paid - spend : spend - out.paid) * 500n <= spend, `quoted ${usdc(spend)}, paid ${usdc(out.paid)}`);
-    feeIs(t?.balanceChanges ?? [], reefFee);
+    inviterGets(t?.balanceChanges ?? [], forInviter);
     if (price) {
-      const rate = swap.marketRate(buy, out.paid, out.received, reefFee); // micro-dollars per SUI
+      const rate = swap.marketRate(buy, out.paid, out.received, forInviter); // micro-dollars per SUI
       const off = Number(rate - price) / Number(price);
       check("at a rate close to the price shown in the wallet", Math.abs(off) < 0.02, `$${wallet.formatAmount(rate, 6, 4)} per SUI, ${(off * 100).toFixed(2)}% from the mid price`);
     }
@@ -177,6 +180,23 @@ if (heldUsdc < spendTyped) {
     }
   } catch (e) {
     check("the swap builds and simulates", false, short(e));
+  }
+}
+
+console.log("\n6. Somebody nobody invited");
+for (const [side, typed, holds] of [["sell", amount, held], ["buy", spendTyped, heldUsdc]] as const) {
+  const plain = swap.swapMarket(config, side, dollarKey)!;
+  if (holds < typed) {
+    console.log(`     ${side}: skipped, this wallet doesn't hold that much`);
+    continue;
+  }
+  try {
+    const p = await swap.prepareSwap(client, plain, sender, typed, holds, held, rules);
+    const sim = await client.core.simulateTransaction({ transaction: p.bytes, include: { effects: true, balanceChanges: true } });
+    const got = othersGot((sim.Transaction ?? sim.FailedTransaction)?.balanceChanges ?? []);
+    check(`${side}: pays nobody anything, ReeF included`, sim.$kind === "Transaction" && p.forInviter === 0n && got.length === 0, `gets ${side === "sell" ? usdc(p.received) : sui(p.received)}`);
+  } catch (e) {
+    check(`${side}: builds and simulates`, false, short(e));
   }
 }
 

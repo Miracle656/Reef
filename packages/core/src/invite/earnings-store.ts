@@ -1,9 +1,9 @@
 /**
  * SERVER-ONLY. What inviters earned and what they were paid: two Postgres tables.
  *
- *   SwapFee        a swap whose fee was read off the chain: the inviters' part of
- *                  it, and the invite it belongs to, or none. Written once and
- *                  never changed. The newest one says how far the chain was read.
+ *   SwapFee        what a swap paid for an inviter, read off the chain, and the
+ *                  invite it belongs to, or none. Written once and never
+ *                  changed. The newest one says how far the chain was read.
  *   InvitePayout   a transfer out of the inviters' wallet, written down before it
  *                  is sent, so that nothing is ever paid twice.
  *
@@ -19,9 +19,9 @@ export interface FeeRow {
   digest: string;
   /** the dollar's symbol */
   coin: string;
-  /** the invite it was earned through; null: nobody's, so it is ReeF's */
+  /** the invite it was earned through; null: no invite brought whoever sent it, so it is nobody's */
   code: string | null;
-  /** the inviters' part of the fee, in base units */
+  /** the inviter's part, in base units */
   share: bigint;
   checkpoint: number;
   atMs: number;
@@ -49,12 +49,12 @@ export type Amounts = Record<string, bigint>;
 export interface EarningsStore {
   /** Create the tables if they aren't there. Safe to call on every cold start. */
   init(): Promise<void>;
-  /** Write down fees, oldest first and all together. One that is there already stays as it is. */
+  /** Write down what swaps paid, oldest first and all together. One that is there already stays as it is. */
   addFees(rows: readonly FeeRow[]): Promise<void>;
-  /** The newest checkpoint a fee was written down from; null before the first. */
+  /** The newest checkpoint one was written down from; null before the first. */
   readTo(): Promise<number | null>;
-  /** All that was earned through an invite. For null: what no invite brought. */
-  earned(code: string | null): Promise<Amounts>;
+  /** All that was earned through an invite. */
+  earned(code: string): Promise<Amounts>;
   /** What was paid out to `code`, or is on its way, and how many payouts there ever were, void ones too. */
   paidOut(code: string): Promise<Record<string, { amount: bigint; count: number }>>;
   /** Payouts to `code` that nobody knows the end of yet. */
@@ -119,7 +119,7 @@ export function createSqlEarningsStore(query: SqlQuery): EarningsStore {
       return newest == null ? null : Number(newest);
     },
     async earned(code) {
-      const rows = await query(`SELECT "coin", SUM("share")::text AS "n" FROM ${FEE} WHERE ${code === null ? `"code" IS NULL` : `"code" = $1`} GROUP BY "coin"`, code === null ? [] : [code]);
+      const rows = await query(`SELECT "coin", SUM("share")::text AS "n" FROM ${FEE} WHERE "code" = $1 GROUP BY "coin"`, [code]);
       return Object.fromEntries(rows.map((r) => [String(r.coin), big(r.n)]));
     },
     async paidOut(code) {

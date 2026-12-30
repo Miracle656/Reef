@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { passkeyRpId } from "@/lib/passkey";
 import { usePasskeySignIn, type SignInStep } from "@/lib/passkey-sign-in";
+import { InviteTerms } from "./invite-terms";
 import { OpenOutside } from "./open-outside";
 import { toast } from "./toaster";
 import { Button, Spinner, type ButtonProps } from "./ui";
@@ -15,12 +16,15 @@ import { Button, Spinner, type ButtonProps } from "./ui";
 export function PasskeySignIn({
   size = "md",
   look = "card",
+  invited = false,
   onStep,
   onMade,
 }: {
   size?: ButtonProps["size"];
   /** "open": straight on a colour, larger, for a page that says the step's name itself (the landing page) */
   look?: "card" | "open";
+  /** an invite opened this page, which hasn't asked the browser yet */
+  invited?: boolean;
   /** told which step it is on: choosing, a new passkey "made", an old one "picked" */
   onStep?: (step: SignInStep["name"]) => void;
   /** a new wallet is ready, and the page says so itself */
@@ -123,6 +127,7 @@ export function PasskeySignIn({
         </div>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
+      <InviteTerms opening={invited} className="text-[14.5px] leading-snug" />
       <p className="text-[13px] leading-relaxed text-ink-soft">
         Your wallet opens with a passkey: your fingerprint, face or screen lock. No password, and no seed phrase to write down.
       </p>

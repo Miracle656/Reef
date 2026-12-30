@@ -1,17 +1,18 @@
 /**
- * SERVER-ONLY. What inviters earn (CLAUDE.md D-33): a quarter of ReeF's fee on
- * the swaps of whoever made a wallet through their link, for six months.
+ * SERVER-ONLY. What inviters earn (CLAUDE.md D-33): 0.5% of what is swapped by
+ * whoever made a wallet through their link, for six months. All of it is theirs.
  *
- * Every swap pays that quarter into the inviters' wallet, whoever makes it
- * (`wallet/fee.ts`). Whose it is gets worked out here:
+ * Those swaps pay it into the inviters' wallet (`wallet/inviter.ts`). Whose it
+ * is gets worked out here:
  *
  *   read    the chain is read for what came into that wallet, oldest first, and
- *           each fee is written down once, for the invite that brought whoever
- *           swapped, or for nobody
+ *           each part is written down once, for the invite that brought whoever
+ *           swapped
  *   owed    what was earned, less what was paid out
  *   pay     a transfer is signed, written down, and only then sent
  *
- * What nobody is owed is ReeF's, and is passed on to ReeF's own wallet.
+ * ReeF gets none of it. What came from somebody no invite brought was sent
+ * there by hand, because their swaps pay nothing: it is nobody's, and stays.
  *
  * Money is never paid twice for the same thing. A payout that was signed counts
  * as paid until the network says it failed, or it has run out without having
@@ -21,9 +22,9 @@ import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, normalizeStructTag, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 import { fetchWithin } from "../fetch-within";
-import { INVITER_PART, buildTransfer, getWalletBalances, minSendAmount, outcomeOf, type FeeWallets, type WalletCoin } from "../wallet/index";
+import { buildTransfer, getWalletBalances, minSendAmount, outcomeOf, type WalletCoin } from "../wallet/index";
 import type { Amounts, EarningsStore, FeeRow, PayoutRow } from "./earnings-store";
-import { EARNS_FOR_MS, joinedWallet } from "./index";
+import { joinedWallet } from "./index";
 import type { InviteStore } from "./store";
 
 // ---- reading the chain ------------------------------------------------------------
@@ -34,7 +35,7 @@ export interface ChainFee {
   sender: string | null;
   checkpoint: number;
   atMs: number;
-  /** the inviters' part of a swap's fee, by coin; empty when it paid none */
+  /** what a swap paid for the inviter, by coin; empty when it paid nothing */
   shares: Amounts;
 }
 
@@ -63,7 +64,7 @@ interface RawFee {
 /**
  * Whether a coin has this type, going by what the service calls it. Anybody can
  * mint a coin of `u64` or of a vector and send it here. Those can't be taken
- * apart as a coin's type, and must not stop the reading of everybody's fees.
+ * apart as a coin's type, and must not stop the reading of what everybody earned.
  */
 function isOf(coin: WalletCoin, type: string): boolean {
   try {
@@ -74,28 +75,37 @@ function isOf(coin: WalletCoin, type: string): boolean {
 }
 
 /**
- * What a transaction paid for inviters. It has to look like a swap's fee: for
- * the inviters' part, ReeF got its own three. So nobody can pass money through
- * the inviters' wallet and have it handed on to somebody.
+ * An inviter's part is 0.5% of the dollars swapped. It counts up to one part in
+ * this many of what moved in the swapper's own wallet: twice that, because the
+ * price may have changed between the quote and the swap.
  */
-export function feeFrom(raw: RawFee, wallets: FeeWallets, coins: readonly WalletCoin[]): ChainFee {
+const ONE_IN = 100n;
+
+/**
+ * What a transaction paid for an inviter. It has to look like a swap's part: it
+ * counts only up to a hundredth of the same dollars that came into the sender's
+ * own wallet, or left it, in that transaction. So of money that is only sent
+ * there, ReeF hands on a hundredth at most.
+ */
+export function feeFrom(raw: RawFee, inviters: string, coins: readonly WalletCoin[]): ChainFee {
   const e = raw.effects;
   const checkpoint = Number(e?.checkpoint?.sequenceNumber ?? NaN);
   const atMs = Date.parse(e?.timestamp ?? "");
-  // Something is missing from the answer: it is asked again later, so no fee is passed over.
-  if (!e?.status || !e.balanceChanges?.nodes || !Number.isSafeInteger(checkpoint) || !Number.isFinite(atMs)) throw new Error(`invite fees: the service's answer about ${raw.digest} isn't whole`);
+  // Something is missing from the answer: it is asked again later, so nothing is passed over.
+  if (!e?.status || !e.balanceChanges?.nodes || !Number.isSafeInteger(checkpoint) || !Number.isFinite(atMs)) throw new Error(`invite earnings: the service's answer about ${raw.digest} isn't whole`);
   const sender = raw.sender?.address ? normalizeSuiAddress(raw.sender.address) : null;
   const shares: Amounts = {};
-  if (e.status === "SUCCESS" && sender !== normalizeSuiAddress(wallets.inviters)) {
+  if (e.status === "SUCCESS" && sender !== null && sender !== normalizeSuiAddress(inviters)) {
     const got = (who: string, coin: WalletCoin) =>
       e.balanceChanges!.nodes!.reduce((sum, c) => {
         const mine = c.owner?.address && c.coinType?.repr && c.amount && normalizeSuiAddress(c.owner.address) === normalizeSuiAddress(who) && isOf(coin, c.coinType.repr);
         return mine ? sum + BigInt(c.amount!) : sum;
       }, 0n);
     for (const coin of coins) {
-      const forInviters = got(wallets.inviters, coin);
-      const most = got(wallets.reef, coin) / (INVITER_PART - 1n);
-      const share = forInviters < most ? forInviters : most;
+      const forInviter = got(inviters, coin);
+      const moved = got(sender, coin);
+      const most = (moved < 0n ? -moved : moved) / ONE_IN;
+      const share = forInviter < most ? forInviter : most;
       if (share > 0n) shares[coin.symbol] = share;
     }
   }
@@ -115,19 +125,19 @@ async function ask<T>(service: Service, query: string, variables: object): Promi
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query, variables }) },
     service.fetch,
   );
-  if (!res.ok) throw new Error(`invite fees: the service answered ${res.status}`);
+  if (!res.ok) throw new Error(`invite earnings: the service answered ${res.status}`);
   const body = (await res.json()) as { data?: T | null; errors?: { message?: string }[] };
-  if (!body.data || body.errors?.length) throw new Error(`invite fees: ${body.errors?.[0]?.message ?? "no answer"}`);
+  if (!body.data || body.errors?.length) throw new Error(`invite earnings: ${body.errors?.[0]?.message ?? "no answer"}`);
   return body.data;
 }
 
-/** Read fees off the chain. */
-export function createFeeReader(source: Service & { wallets: FeeWallets; coins: readonly WalletCoin[] }): ReadFees {
-  const to = normalizeSuiAddress(source.wallets.inviters);
+/** Read off the chain what swaps paid. */
+export function createFeeReader(source: Service & { inviters: string; coins: readonly WalletCoin[] }): ReadFees {
+  const to = normalizeSuiAddress(source.inviters);
   return async (since, after) => {
     const { transactions: page } = await ask<{ transactions?: { pageInfo?: { endCursor?: string | null; hasNextPage?: boolean | null } | null; nodes?: RawFee[] | null } | null }>(source, QUERY, { to, since, after });
-    if (!page?.nodes) throw new Error("invite fees: no answer");
-    return { found: page.nodes.map((n) => feeFrom(n, source.wallets, source.coins)), next: page.pageInfo?.hasNextPage && page.pageInfo.endCursor ? page.pageInfo.endCursor : null };
+    if (!page?.nodes) throw new Error("invite earnings: no answer");
+    return { found: page.nodes.map((n) => feeFrom(n, to, source.coins)), next: page.pageInfo?.hasNextPage && page.pageInfo.endCursor ? page.pageInfo.endCursor : null };
   };
 }
 
@@ -143,7 +153,7 @@ export function createLookUp(service: Service): LookUp {
       { digest },
     );
     const status = transaction?.effects?.status;
-    if (epoch?.epochId == null || (transaction && !status)) throw new Error(`invite fees: the service's answer about ${digest} isn't whole`);
+    if (epoch?.epochId == null || (transaction && !status)) throw new Error(`invite earnings: the service's answer about ${digest} isn't whole`);
     return { ran: !transaction ? null : status === "SUCCESS" ? "paid" : "void", epoch: BigInt(epoch.epochId) };
   };
 }
@@ -251,9 +261,7 @@ export interface EarningsDeps {
   readFees: ReadFees;
   /** null: what is earned can be read, and not paid out */
   payer: Payer | null;
-  /** ReeF's own wallet, for what no inviter is owed */
-  reef: string;
-  /** the dollars fees are paid in */
+  /** the dollars SUI is swapped with */
   coins: readonly WalletCoin[];
   now?: () => number;
   /** something went wrong that nobody has to be told about on a screen */
@@ -266,12 +274,8 @@ export interface Earnings {
   of(code: string): Promise<Earned>;
   /** Pay `code` what it is owed, to `to`. Whoever asks has shown that this wallet's invite it is. Null when payouts are off. */
   collect(code: string, to: string): Promise<(Earned & { paid: bigint }) | null>;
-  /**
-   * Read on, see payouts through that were cut off halfway, and pass on to ReeF
-   * what no inviter is owed, once it is worth a transfer. For after somebody was
-   * answered.
-   */
-  passOn(): Promise<void>;
+  /** Read on, and see payouts through that were cut off halfway, whoever they are to. For after somebody was answered. */
+  seeThrough(): Promise<void>;
 }
 
 /** The chain isn't read more often than this. */
@@ -280,25 +284,21 @@ const READ_EVERY_MS = 20_000;
 const READ_FOR_MS = 40_000;
 /** Whoever is waiting for an answer gets what is known after this long. */
 const WAIT_MS = 3_000;
-/** Who ReeF's own payouts are written down for. No invite's code is this short. */
-const REEF = "reef";
-/** What no inviter is owed is passed on from 5 dollars up. */
-const PASS_ON_FROM = 5_000_000n;
 
 const total = (amounts: Amounts): bigint => Object.values(amounts).reduce((sum, a) => sum + a, 0n);
 
-export function createEarnings({ store, invites, readFees, payer, reef, coins, now = Date.now, note = () => {}, waitMs = WAIT_MS }: EarningsDeps): Earnings {
+export function createEarnings({ store, invites, readFees, payer, coins, now = Date.now, note = () => {}, waitMs = WAIT_MS }: EarningsDeps): Earnings {
   let lastRead = -Infinity;
   let reading: Promise<void> | null = null;
 
-  /** Write down the fees that came in since the last time. What can't be read now is read later: the money is safe in the wallet. */
+  /** Write down what came in since the last time. What can't be read now is read later: the money is safe in the wallet. */
   function catchUp(): Promise<void> {
     if (reading) return reading;
     if (now() - lastRead < READ_EVERY_MS) return Promise.resolve();
     reading = readOn()
       .catch((e) => {
         lastRead = now();
-        note("reading fees", e);
+        note("reading the chain", e);
       })
       .finally(() => {
         reading = null;
@@ -306,7 +306,7 @@ export function createEarnings({ store, invites, readFees, payer, reef, coins, n
     return reading;
   }
 
-  /** The same, for somebody who is waiting: a slow answer from the chain is left to be read behind their back (`passOn` sees it through). */
+  /** The same, for somebody who is waiting: a slow answer from the chain is left to be read behind their back (`seeThrough` goes on with it). */
   const catchUpSoon = () =>
     new Promise<void>((done) => {
       const timer = setTimeout(done, waitMs);
@@ -350,8 +350,8 @@ export function createEarnings({ store, invites, readFees, payer, reef, coins, n
     const walletOf = new Map(await Promise.all(paying.map(async (f) => [f.digest, await joinedWallet(f.sender!)] as const)));
     const joins = await invites.joinsOf([...new Set(walletOf.values())]);
     return found.flatMap((f, i): FeeRow[] => {
-      const join = joins.get(walletOf.get(f.digest) ?? "");
-      const code = join && f.atMs >= join.createdAtMs && f.atMs < join.createdAtMs + EARNS_FOR_MS ? join.code : null;
+      // Whoever paid it was brought by this invite, so it is that inviter's. For how long swaps pay is for them to know (`InviteService.brought`).
+      const code = joins.get(walletOf.get(f.digest) ?? "")?.code ?? null;
       const rows = Object.entries(f.shares).map(([coin, share]) => ({ digest: f.digest, coin, code, share, checkpoint: f.checkpoint, atMs: f.atMs }));
       // The last one is always written down, so that the next reading starts from it.
       if (rows.length === 0 && i === found.length - 1) return [{ digest: f.digest, coin: coins[0]!.symbol, code: null, share: 0n, checkpoint: f.checkpoint, atMs: f.atMs }];
@@ -361,7 +361,7 @@ export function createEarnings({ store, invites, readFees, payer, reef, coins, n
 
   /** What `code` is owed in each coin. */
   async function owedTo(code: string) {
-    const [earned, out] = await Promise.all([store.earned(code === REEF ? null : code), store.paidOut(code)]);
+    const [earned, out] = await Promise.all([store.earned(code), store.paidOut(code)]);
     const owed = coins.map((coin) => ({ coin, amount: (earned[coin.symbol] ?? 0n) - (out[coin.symbol]?.amount ?? 0n), nth: out[coin.symbol]?.count ?? 0 }));
     return { earned: total(earned), owed };
   }
@@ -387,10 +387,10 @@ export function createEarnings({ store, invites, readFees, payer, reef, coins, n
   }
 
   /** Settle what was sent before, then pay what is owed on top of it. Gives back what arrived. */
-  async function pay(by: Payer, code: string, to: string, from: bigint): Promise<bigint> {
+  async function pay(by: Payer, code: string, to: string): Promise<bigint> {
     let paid = await finish(by, await store.open(code));
     for (const { coin, amount, nth } of (await owedTo(code)).owed) {
-      if (amount < from || amount < minSendAmount(coin)) continue;
+      if (amount < minSendAmount(coin)) continue;
       let signed: SignedPayout | null;
       try {
         signed = await by.sign(coin, amount, to);
@@ -419,14 +419,12 @@ export function createEarnings({ store, invites, readFees, payer, reef, coins, n
     async collect(code, to) {
       if (!payer) return null;
       await catchUpSoon();
-      const paid = await pay(payer, code, to, 0n);
+      const paid = await pay(payer, code, to);
       return { ...(await of(code)), paid };
     },
-    async passOn() {
+    async seeThrough() {
       await catchUp();
-      if (!payer) return;
-      await finish(payer, await store.openForAnyone());
-      await pay(payer, REEF, reef, PASS_ON_FROM);
+      if (payer) await finish(payer, await store.openForAnyone());
     },
   };
 }

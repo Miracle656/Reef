@@ -28,7 +28,7 @@ export const INVITE_PATH = "/i";
 /** An invite opened in a browser counts for this long, and a join that couldn't be sent is taken this long after. */
 export const INVITE_LASTS_MS = 30 * 24 * 3600_000;
 
-/** An inviter earns on somebody's swaps for six months after they joined: the longest six months there are. */
+/** An inviter earns on somebody's swaps for six months after they joined: the longest six months there are. After that their swaps pay nothing. */
 export const EARNS_FOR_MS = 184 * 24 * 3600_000;
 
 /** 8 bytes of fingerprint, always written with this many characters. */
@@ -79,14 +79,24 @@ export type SignedJoin = z.infer<typeof SignedJoinSchema>;
 
 export const InviteKeySchema = z.object({ key: z.string().regex(KEY) });
 
-/** What an inviter sends to be paid what they earned: the two things their invite is made of. */
-export const InviteCollectSchema = z.object({
+/**
+ * What a swap takes for the answer to "did an invite bring this wallet?".
+ * Undefined means wait. It waits for our server's word, but not once a try
+ * failed or it has waited long enough: then it goes on, and pays no inviter,
+ * until the server does say something.
+ */
+export const broughtSoFar = ({ answer, failed, late }: { answer: boolean | undefined; failed: boolean; late: boolean }): boolean | undefined => answer ?? (failed || late ? false : undefined);
+
+/** Which wallet is about to swap. */
+export const InviteWalletSchema = z.object({
   address: z
     .string()
     .regex(/^0x[0-9a-fA-F]{64}$/)
     .transform((a) => normalizeSuiAddress(a)),
-  credentialId: z.string().min(1).max(2048),
 });
+
+/** What an inviter sends to be paid what they earned: the two things their invite is made of. */
+export const InviteCollectSchema = InviteWalletSchema.extend({ credentialId: z.string().min(1).max(2048) });
 
 /** What an invite earned, as the server tells it: base units of a dollar, both kinds together. */
 export const InviteMoneySchema = z.object({

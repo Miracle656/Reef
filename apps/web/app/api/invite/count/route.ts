@@ -2,7 +2,7 @@
  * POST /api/invite/count   { key } -> { joined, money: { earned, ready, coming } | null }
  *
  * How many wallets were made through an invite, and what it earned (D-33; null
- * while ReeF takes no fee), for the one it belongs to: the key is theirs, and
+ * while that is switched off), for the one it belongs to: the key is theirs, and
  * isn't in the link (CLAUDE.md D-32). It is a POST so the key stays out of
  * addresses and logs.
  */

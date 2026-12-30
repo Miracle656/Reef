@@ -56,7 +56,7 @@ function whoOf(item: activity.ActivityItem): string {
   if (item.kind === "cashout") return "To your bank";
   // The address on the other side is the link's own, which nobody would recognise. Nor is the wallet a link names proof of who sent it.
   if (item.link) return "";
-  if (item.kind === "in" && item.counterparty !== null && item.counterparty === wallet.FEE_WALLETS?.inviters) return "From your invites";
+  if (item.kind === "in" && item.counterparty !== null && item.counterparty === wallet.INVITERS_WALLET) return "From your invites";
   return item.counterparty ? `${item.kind === "in" ? "From" : "To"} ${short(item.counterparty)}` : "";
 }
 

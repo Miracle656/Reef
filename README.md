@@ -48,8 +48,7 @@ connects you to other Sui apps, with every transaction shown to you before it is
   it can make a wallet on the spot and take the money, and until someone does the sender can take it
   back. No contract and no server holds it. See [`docs/claim-links.md`](docs/claim-links.md).
 - **Swap SUI and dollars** (USDC or USDSUI), either way, straight against DeepBook v3's public pool, with no account with
-  anyone. ReeF's fee is 0.5% of the dollars, taken inside the swap and shown before it is signed. The
-  least the swap may pay out is inside the signed transaction.
+  anyone. ReeF takes no fee. The least the swap may pay out is inside the signed transaction.
 - **Cash out to naira.** Through Linq, to a Nigerian bank account, without custody: the wallet
   sends the dollars itself to a one-time deposit address, and the payout follows what really
   arrived.
@@ -60,9 +59,10 @@ connects you to other Sui apps, with every transaction shown to you before it is
 - **Be a shop.** A public page with your prices, or a code for an exact amount. An order says paid
   only when the chain does, and the money goes straight to the shop's wallet.
 - **Invite people.** Every wallet has its own short link. Whoever makes a wallet through it is counted
-  once, and the inviter sees how many joined, not who. A quarter of ReeF's fee on their swaps is the
-  inviter's for six months, worked out from the chain and collected with one tap. The code gives away
-  neither the wallet's address nor what is in it.
+  once, and the inviter sees how many joined, not who. For six months 0.5% of what they swap goes to the
+  inviter, taken inside the swap and shown before it is signed. ReeF keeps none of it, and somebody who
+  came without an invite doesn't pay it. The code gives away neither the wallet's address nor what is
+  in it.
 - **Also:** receive with a QR code, scan a code to fill in "To", an activity list read from the
   chain, a price chart for each coin, SUI counted in the total at the order book's mid price, a
   quantum-safe second key (a preview), and a dark mode.
@@ -191,8 +191,8 @@ These read from the live networks and move nothing:
 ```bash
 pnpm --filter @umbra/indexer wallet:probe mainnet <address>   # balances, and that a dollar send is gasless
 pnpm --filter @umbra/indexer passkey:probe mainnet            # a node accepts the app's passkey signatures
-pnpm --filter @umbra/indexer swap:probe <address> <amount>    # simulates the app's exact swap, ReeF's fee included
-pnpm --filter @umbra/indexer invite:probe                     # reads fees, and tries payouts to inviters
+pnpm --filter @umbra/indexer swap:probe <address> <amount>    # simulates the app's exact swap, the inviter's part included
+pnpm --filter @umbra/indexer invite:probe                     # reads what inviters earned, and tries payouts to them
 ```
 
 ## What is and isn't proven
@@ -224,7 +224,7 @@ on-chain registry for the app list.
 | [`apps/web`](apps/web) | Next.js 15 web app, on Vercel. Also holds the feed's server (`/api/social`), cash-out, add money, shops, money links, reviews and the mini app host. |
 | [`apps/mobile`](apps/mobile) | Expo SDK 54 app: wallet, feed, and the browser for Sui apps. |
 | [`packages/move`](packages/move) | The feed's Move contracts, with 16 tests. |
-| [`packages/core`](packages/core) | Everything both apps share: the Sui client, transaction builders, passkey, wallet, swap, money links, shops, invites, the rules for naira in and out, apps and reviews. 674 tests. |
+| [`packages/core`](packages/core) | Everything both apps share: the Sui client, transaction builders, passkey, wallet, swap, money links, shops, invites, the rules for naira in and out, apps and reviews. 679 tests. |
 | [`packages/ui`](packages/ui) | Design tokens and the Tailwind v4 theme. |
 | [`packages/creator-coin`](packages/creator-coin) | A creator-coin template. |
 | [`services/indexer`](services/indexer) | The feed's server as a standalone service for local work: events into Postgres, a tRPC API, the sponsor endpoint. 36 tests. |

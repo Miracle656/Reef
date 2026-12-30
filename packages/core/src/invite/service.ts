@@ -6,19 +6,20 @@
  *    while the wallet is (see `invite.canonicalInviteBytes`).
  *  - A wallet counts once, for the invite it came with first.
  *  - The number is read with the inviter's key, not with the code in the link.
+ *  - A swap asks here first whether anybody earns on it. If not, it pays nothing.
  *  - What was earned is paid to the wallet the invite was made from, and to no
  *    other: the address is half of what the code is worked out from.
  *
  * What this can't tell is a person from a script, or a new wallet from an old
  * one: keys are free to make, so anyone could raise their own number, or invite
- * themselves. The number is worth nothing. What is earned comes out of a fee
- * that was really paid (`earnings.ts`), so inviting oneself is a quarter off
- * one's own fee, and never a way to be paid for nothing. What a friend swaps
- * before their join is counted earns nothing, though, so nobody may use up the
- * joins of a day for everybody else.
+ * themselves. The number is worth nothing. What is earned was really paid by
+ * whoever swapped (`earnings.ts`), so inviting oneself is paying oneself, and
+ * never a way to be paid for nothing. What a friend swaps before their join is
+ * counted earns nothing, though, so nobody may use up the joins of a day for
+ * everybody else.
  */
 import type { Earned, Earnings } from "./earnings";
-import { INVITE_LASTS_MS, InviteCollectSchema, InviteKeySchema, SignedJoinSchema, canonicalInviteBytes, inviteCode, inviteKey, joinedWallet, type InviteMoneySchema } from "./index";
+import { EARNS_FOR_MS, INVITE_LASTS_MS, InviteCollectSchema, InviteKeySchema, InviteWalletSchema, SignedJoinSchema, canonicalInviteBytes, inviteCode, inviteKey, joinedWallet, type InviteMoneySchema } from "./index";
 import type { InviteStore } from "./store";
 import type { z } from "zod";
 
@@ -40,7 +41,7 @@ export interface InviteDeps {
   dailyLimit?: number;
   /** joins taken in an hour from one caller */
   hourlyLimit?: number;
-  /** null while ReeF takes no fee: then there is nothing to earn */
+  /** null while it is switched off: then no swap pays an inviter, and there is nothing to earn */
   earnings?: Earnings | null;
 }
 
@@ -50,12 +51,14 @@ export type InviteMoneySent = z.input<typeof InviteMoneySchema>;
 export interface InviteService {
   /** Count a new wallet for the invite it signed for. Sending it again changes nothing. `caller`: the address on the network it comes from. */
   join(body: unknown, caller?: string): Promise<{ ok: true }>;
+  /** Whether an invite brought this wallet, and still earns on its swaps. That it did is no secret: such a swap pays the inviters' wallet, on a public chain. */
+  brought(body: unknown): Promise<{ brought: boolean }>;
   /** How many wallets joined through the invite this key belongs to, and what it earned. */
   joined(body: unknown): Promise<{ joined: number; money: InviteMoneySent | null }>;
   /** Pay an inviter what they earned, to the wallet their invite was made from. */
   collect(body: unknown): Promise<{ paid: string; money: InviteMoneySent }>;
-  /** Housekeeping, after somebody was answered: what no inviter is owed goes on to ReeF. */
-  passOn(): Promise<void>;
+  /** Housekeeping, after somebody was answered: reading on, and seeing payouts through that were cut off halfway. */
+  seeThrough(): Promise<void>;
 }
 
 const HOUR_MS = 3600_000;
@@ -106,6 +109,14 @@ export function createInviteService({ store, verifyOwner, now = Date.now, dailyL
       await store.add({ wallet, code: m.code, createdAtMs: now() });
       return { ok: true };
     },
+    async brought(body) {
+      const parsed = InviteWalletSchema.safeParse(body);
+      if (!parsed.success) throw new InviteError("bad_request", "That isn't a wallet.", 400);
+      if (!earnings) return { brought: false };
+      const wallet = await joinedWallet(parsed.data.address);
+      const join = (await store.joinsOf([wallet])).get(wallet);
+      return { brought: join !== undefined && now() < join.createdAtMs + EARNS_FOR_MS };
+    },
     async joined(body) {
       const parsed = InviteKeySchema.safeParse(body);
       if (!parsed.success) throw new InviteError("bad_request", "That isn't an invite's key.", 400);
@@ -122,6 +133,6 @@ export function createInviteService({ store, verifyOwner, now = Date.now, dailyL
       if (!got) throw new InviteError("closed", "Collecting is switched off right now. What you earned is still yours. Try again later.", 503);
       return { paid: String(got.paid), money: sent(got) };
     },
-    passOn: async () => earnings?.passOn(),
+    seeThrough: async () => earnings?.seeThrough(),
   };
 }

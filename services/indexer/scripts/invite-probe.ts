@@ -6,13 +6,14 @@
  * It signs nothing and sends nothing. `address` is whose dollars to build a
  * payout from (default: a large holder): the network builds and tries it out
  * for anybody. Checks that such a payout is free, runs out by itself, and
- * respects the network's minimum; that fees can be read off the chain; and that
- * what ran long ago is still known, so that no payout is taken for lost.
+ * respects the network's minimum; that what swaps paid can be read off the
+ * chain, and is counted to the last unit; and that what ran long ago is still
+ * known, so that no payout is taken for lost.
  */
-import { createFeeReader, createLookUp, createPayer } from "@umbra/core/server";
-import { createSuiClient, wallet } from "@umbra/core";
+import { createFeeReader, createLookUp, createPayer, feeFrom } from "@umbra/core/server";
+import { createSuiClient, swap, wallet } from "@umbra/core";
 import { Transaction } from "@mysten/sui/transactions";
-import { fromBase64 } from "@mysten/sui/utils";
+import { fromBase64, toBase64 } from "@mysten/sui/utils";
 
 const config = wallet.walletConfig("mainnet");
 const client = createSuiClient(config);
@@ -57,9 +58,9 @@ for (const [what, amount, pays] of cases) {
 }
 check("more than there is: nothing is made", (await made((there) => there + 1n)).payout === null);
 
-console.log("\n2. Fees, read off the chain");
-const wallets = wallet.FEE_WALLETS ?? { reef: to, inviters: from };
-const read = createFeeReader({ network: "mainnet", wallets, coins: config.coins.filter((c) => c.stable) });
+console.log("\n2. What swaps paid, read off the chain");
+const inviters = wallet.INVITERS_WALLET ?? from;
+const read = createFeeReader({ network: "mainnet", inviters, coins: config.coins.filter((c) => c.stable) });
 const first = await read(null, null);
 const seen = first.found.map((f) => f.checkpoint);
 check("what touched the wallet, oldest first", seen.every((c, i) => i === 0 || c >= seen[i - 1]!), `${seen.length} transactions, from checkpoint ${seen[0] ?? "none"}`);
@@ -72,9 +73,34 @@ if (last) {
   const again = await read(last.checkpoint - 1, null);
   check("reading on from a checkpoint starts with all of it", again.found[0]?.checkpoint === last.checkpoint && again.found.some((f) => f.digest === last.digest));
 }
-if (wallet.FEE_WALLETS) console.log("     inviters' part of the first page:", first.found.map((f) => JSON.stringify(f.shares, (_, v: unknown) => (typeof v === "bigint" ? String(v) : v))).join(" "));
+if (wallet.INVITERS_WALLET) console.log("     for inviters, on the first page:", first.found.map((f) => JSON.stringify(f.shares, (_, v: unknown) => (typeof v === "bigint" ? String(v) : v))).join(" "));
 
-console.log("\n3. What became of a transaction");
+console.log("\n3. The app's own swaps, tried out by the service that is read, and counted");
+const dollars = config.coins.filter((c) => c.stable);
+const trader = "0x9f63425709069336fec108bd4ba69a8f3d23e8ab237311f3ce58ae2bb0ed4d7f"; // a large holder: nothing is signed for it
+const holdings = await wallet.getWalletBalances(client, trader, config.coins);
+const heldOf = (symbol: string) => holdings.find((b) => b.coin.symbol === symbol)?.total ?? 0n;
+for (const side of ["sell", "buy"] as const) {
+  const market = swap.swapMarket(config, side, "USDC", inviters)!;
+  const rules = await swap.readSwapRules(swap.createSwapClient(client, market, trader), market);
+  const made = await swap.prepareSwap(client, market, trader, side === "sell" ? 1_400_000_000n : 2_500_000n, heldOf(market.from.symbol), heldOf("SUI"), rules);
+  const answer = (await (
+    await fetch("https://graphql.mainnet.sui.io/graphql", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        query: `query Try($t: JSON!) { simulateTransaction(transaction: $t) { effects { status balanceChanges { nodes { owner { address } amount coinType { repr } } } } } }`,
+        variables: { t: { bcs: { value: toBase64(made.bytes) } } },
+      }),
+    })
+  ).json()) as { data?: { simulateTransaction?: { effects?: Parameters<typeof feeFrom>[0]["effects"] } } };
+  // A swap that wasn't really sent has no time and no place on the chain.
+  const effects = { ...answer.data?.simulateTransaction?.effects, timestamp: new Date().toISOString(), checkpoint: { sequenceNumber: 1 } };
+  const counted = feeFrom({ digest: "tried", sender: { address: trader }, effects }, inviters, dollars).shares.USDC;
+  check(`${side}: what it pays the inviter is what is counted`, made.forInviter > 0n && counted === made.forInviter, `${made.forInviter} due, ${counted} counted`);
+}
+
+console.log("\n4. What became of a transaction");
 const [{ digest: long }] = ((await (
   await fetch("https://graphql.mainnet.sui.io/graphql", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: `{ transactions(first: 1, filter: { atCheckpoint: 250000000 }) { nodes { digest } } }` }) })
 ).json()) as { data: { transactions: { nodes: [{ digest: string }] } } }).data.transactions.nodes;

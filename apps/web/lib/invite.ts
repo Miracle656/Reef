@@ -9,9 +9,9 @@
  * Making a wallet comes first. Nothing here is waited for while one is made,
  * and nothing here can stop it: what can't be kept or sent is let go.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ANSWER_MS, PAYOUT_MS, fetchWithin, invite, type passkey } from "@umbra/core";
+import { ANSWER_MS, PAYOUT_MS, fetchWithin, invite, wallet, type passkey } from "@umbra/core";
 
 /** The invite opened last in this browser: `{ code, at }`. */
 const FROM = "reef:invite:from";
@@ -53,27 +53,53 @@ function drop(key: string) {
 
 // ---- somebody new ---------------------------------------------------------------
 
+/** Told when the invite remembered here changes. */
+const watching = new Set<() => void>();
+const tell = () => watching.forEach((changed) => changed());
+
 /** An invite was opened by somebody with no wallet here. It counts for whoever sent it if they make one, on whichever page they do. */
 export function rememberInvite(code: string): void {
-  if (invite.isInviteCode(code)) keep(FROM, { code, at: Date.now() });
+  if (!invite.isInviteCode(code)) return;
+  keep(FROM, { code, at: Date.now() });
+  tell();
 }
 
-/** They have a wallet already, so nobody brought them. */
-export const forgetInvite = (): void => drop(FROM);
+/** They have a wallet already, so nobody brought them, or they'd rather go without. */
+export function forgetInvite(): void {
+  drop(FROM);
+  tell();
+}
+
+/** The invite that a wallet made here now would join, or null. */
+function remembered(): string | null {
+  const from = read(FROM) as { code?: unknown; at?: unknown } | null;
+  if (typeof from?.code !== "string" || typeof from.at !== "number" || !invite.isInviteCode(from.code)) return null;
+  return Date.now() - from.at > invite.INVITE_LASTS_MS ? null : from.code;
+}
+
+/** Whether a wallet made here now would join an invite. It may have been opened in another tab, or before this page was come back to. False until the browser has been looked at. */
+export const useInvited = (): boolean =>
+  useSyncExternalStore(
+    (changed) => {
+      const elsewhere = ["storage", "pageshow", "focus"];
+      watching.add(changed);
+      elsewhere.forEach((event) => window.addEventListener(event, changed));
+      return () => {
+        watching.delete(changed);
+        elsewhere.forEach((event) => window.removeEventListener(event, changed));
+      };
+    },
+    () => remembered() !== null,
+    () => false,
+  );
 
 /**
  * What a wallet being made signs if an invite led to it, or null. It is asked
  * for between the tap and the passkey's prompt, so it doesn't wait for anything.
  */
 export function joinFor(owner: string): invite.InviteJoin | null {
-  const from = read(FROM) as { code?: unknown; at?: unknown } | null;
-  if (typeof from?.code !== "string" || typeof from.at !== "number" || !invite.isInviteCode(from.code)) return null;
-  const now = Date.now();
-  if (now - from.at > invite.INVITE_LASTS_MS) {
-    forgetInvite();
-    return null;
-  }
-  return { code: from.code, owner, timestamp: now };
+  const code = remembered();
+  return code === null ? null : { code, owner, timestamp: Date.now() };
 }
 
 /** The wallet is made: have it counted. Whatever goes wrong is tried again while the page is open, and when one is next opened here. */
@@ -97,7 +123,7 @@ const keepWaiting = (joins: invite.SignedJoin[]): void => (joins.length > 0 ? ke
 export const forgetJoins = (): void => drop(JOINS);
 
 let sending = false;
-/** What wasn't counted is sent again this much later: an inviter earns nothing on a swap made before it is. */
+/** What wasn't counted is sent again this much later: a swap made before it is pays the inviter nothing. */
 const AGAIN_MS = 5 * 60_000;
 let again: ReturnType<typeof setTimeout> | undefined;
 
@@ -137,6 +163,40 @@ async function settled(join: invite.SignedJoin): Promise<boolean> {
   }
 }
 
+// ---- somebody who swaps -----------------------------------------------------------
+
+/** A swap waits this long to hear whether somebody earns on it. */
+const LOOK_MS = 4_000;
+
+/**
+ * Whether an invite brought this wallet, and still earns on its swaps. Undefined
+ * while that is being asked, and for no longer than four seconds. No answer
+ * counts as no: a swap never depends on our server, and nobody pays for an
+ * invite that can't be looked up. The question stays open behind that, so a
+ * server that only had to wake up still has its say in the next price.
+ */
+export function useBrought(address: string): boolean | undefined {
+  const { data, failureCount } = useQuery({
+    queryKey: ["invite", "brought", address],
+    enabled: wallet.INVITERS_WALLET !== null,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    queryFn: async (): Promise<boolean> => {
+      const res = await post("/api/invite/brought", { address }, ANSWER_MS);
+      if (!res.ok) throw new Error(`Couldn't look up who invited this wallet (${res.status})`);
+      return ((await res.json()) as { brought?: unknown }).brought === true;
+    },
+  });
+  /** the wallet it has waited long enough for */
+  const [late, setLate] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(address), LOOK_MS);
+    return () => clearTimeout(timer);
+  }, [address]);
+  if (wallet.INVITERS_WALLET === null) return false;
+  return invite.broughtSoFar({ answer: data, failed: failureCount > 0, late: late === address });
+}
+
 // ---- the one who invites ----------------------------------------------------------
 
 export interface MyInvite {
@@ -167,7 +227,7 @@ export function useMyInvite(wallet: passkey.PasskeyWallet | null): MyInvite | nu
 export interface InviteTally {
   /** how many wallets were made through it */
   joined: number;
-  /** what it earned; null while ReeF takes no fee */
+  /** what it earned; null while that is switched off */
   money: invite.InviteMoney | null;
 }
 const tallyOf = (code: string | undefined) => ["invite", "tally", code];

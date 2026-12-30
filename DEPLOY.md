@@ -96,14 +96,14 @@ Limits built in: every request is proven to come from the wallet that owns the o
 
 ### Paying inviters (optional)
 
-Every swap pays ReeF's fee to the two wallets named in `packages/core/src/wallet/fee.ts` (CLAUDE.md D-33): ReeF's own, and the one inviters are paid from. The web app pays them itself, so it needs the second wallet's key, **server-side**, without a `NEXT_PUBLIC_` prefix:
+When somebody who came through an invite swaps, 0.5% of it goes to the wallet named in `packages/core/src/wallet/inviter.ts` (CLAUDE.md D-33), for whoever invited them. ReeF keeps none of it. The web app pays inviters out of that wallet itself, so it needs its key, **server-side**, without a `NEXT_PUBLIC_` prefix:
 
 | Var | What |
 |---|---|
-| `INVITE_POT_KEY` | The private key (`suiprivkey…`) of the second address in `FEE_WALLETS`. Without it, or with another wallet's key, nothing is paid out and what people earned waits for them |
+| `INVITE_POT_KEY` | The private key (`suiprivkey…`) of `INVITERS_WALLET`. Without it, or with another wallet's key, nothing is paid out and what people earned waits for them |
 | `DATABASE_URL` | The same Postgres as above. Holds `SwapFee` and `InvitePayout`, created automatically on first use |
 
-That wallet holds what inviters haven't collected yet. Don't keep anything else in it: what no inviter is owed is passed on to ReeF's own wallet from $5 up, and money that didn't come out of a swap is left where it is.
+That wallet holds what inviters haven't collected yet. Don't keep anything else in it, and don't take anything out: all that swaps paid into it is owed to somebody.
 
 ### After deploy — whitelist the domain (testnet app: or Google sign-in fails)
 - **Enoki dev portal:** add the Vercel domain (and any preview domains) to the app's allowed origins.

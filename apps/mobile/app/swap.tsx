@@ -125,7 +125,7 @@ export default function Swap() {
   if (!address) {
     return (
       <SignedOut tone="swap" title="Swap" words="SUI to dollars and back" note="The least you can get is written into what you sign.">
-        {`On DeepBook, Sui's public order book.${wallet.FEE_WALLETS ? ` ReeF's fee is ${wallet.SWAP_FEE_SAID}.` : ""}`}
+        On DeepBook, Sui&apos;s public order book. ReeF adds no fee.
       </SignedOut>
     );
   }
@@ -217,8 +217,8 @@ function SwapForm({ address, first, config, balances }: { address: string; first
   /** SUI in dollars at today's price; dollars say it themselves */
   const inDollars = (coin: wallet.WalletCoin, v: bigint) => (coin.stable || !price || v <= 0n ? "" : ` $${wallet.formatAmount((v * price) / 10n ** BigInt(coin.decimals), 6)}`);
   const dollar = swap.marketDollar(market);
-  /** always what one SUI comes to, whichever way the swap goes: the market's own price, before ReeF's fee */
-  const rateOf = (paid: bigint, got: bigint, reefFee: bigint, show: typeof amountText) => `1 ${sui.symbol} = ${show(dollar, swap.marketRate(market, paid, got, reefFee))}`;
+  /** always what one SUI comes to, whichever way the swap goes: the market's own price, before the inviter's part */
+  const rateOf = (paid: bigint, got: bigint, forInviter: bigint, show: typeof amountText) => `1 ${sui.symbol} = ${show(dollar, swap.marketRate(market, paid, got, forInviter))}`;
 
   const set = (v: string) => {
     setAmount(v);
@@ -354,10 +354,10 @@ function SwapForm({ address, first, config, balances }: { address: string; first
           <Fact label="At least" note="or the swap cancels itself">
             {amountText(to, p.minReceived)}
           </Fact>
-          <Fact label="Rate">{rateOf(p.paid, p.received, p.reefFee, amountText)}</Fact>
-          {market.fee ? (
-            <Fact label="ReeF's fee" note={wallet.SWAP_FEE_SAID}>
-              {amountText(dollar, p.reefFee)}
+          <Fact label="Rate">{rateOf(p.paid, p.received, p.forInviter, amountText)}</Fact>
+          {p.forInviter > 0n ? (
+            <Fact label="To your inviter" note={`${wallet.INVITER_SAID}, for your first six months`}>
+              {amountText(dollar, p.forInviter)}
             </Fact>
           ) : null}
           <Fact label="Network fee" last>
@@ -366,7 +366,7 @@ function SwapForm({ address, first, config, balances }: { address: string; first
         </View>
         <T size={15} color="soft" lh={1.35}>
           {rules.data && kept > 0n ? `This market trades ${sui.symbol} in steps of ${amountText(sui, rules.data.step, 2)}, so ${amountText(from, kept)} of what you entered stays in your wallet. ` : ""}
-          Trades on DeepBook, Sui&apos;s own exchange, at the price you see. {market.fee ? "" : "ReeF takes no fee. "}A swap can&apos;t be undone.
+          Trades on DeepBook, Sui&apos;s own exchange, at the price you see. ReeF takes no fee. A swap can&apos;t be undone.
         </T>
       </Job>
     );
@@ -497,8 +497,8 @@ function SwapForm({ address, first, config, balances }: { address: string; first
         {quote && quote.spend > 0n ? (
           <>
             <Facts>
-              <Small label="Rate">{rateOf(quote.spend, quote.receive, quote.reefFee, plainText)}</Small>
-              {market.fee ? <Small label={`ReeF's fee, ${wallet.SWAP_FEE_SAID}`}>{plainText(dollar, quote.reefFee)}</Small> : null}
+              <Small label="Rate">{rateOf(quote.spend, quote.receive, quote.forInviter, plainText)}</Small>
+              {quote.forInviter > 0n ? <Small label={`To your inviter, ${wallet.INVITER_SAID}`}>{plainText(dollar, quote.forInviter)}</Small> : null}
               <Small label="At least">{plainText(to, quote.least)}</Small>
             </Facts>
             {rules.data && (less || (!buying && typed === most)) ? (

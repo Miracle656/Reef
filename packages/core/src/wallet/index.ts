@@ -20,7 +20,7 @@ import { isValidSuiAddress, isValidSuiNSName, normalizeSuiAddress, normalizeSuiN
 import { fullnodeUrl, type SuiNetwork } from "../config";
 
 export * from "./run";
-export * from "./fee";
+export * from "./inviter";
 
 export type WalletNetwork = Extract<SuiNetwork, "mainnet" | "testnet">;
 

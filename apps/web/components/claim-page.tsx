@@ -8,6 +8,7 @@ import { passkeyRpId } from "@/lib/passkey";
 import type { LinkFacts } from "@/lib/server/claim-link";
 import { useClaimFlow, type ClaimFlow, type ShortLink } from "@/lib/use-claim";
 import { sendErrorMessage, walletClient } from "@/lib/wallet";
+import { InviteTerms } from "./invite-terms";
 import { OpenOutside } from "./open-outside";
 import { RollingText, zeroed } from "./rolling";
 import { Button, Input, Spinner } from "./ui";
@@ -330,6 +331,7 @@ function Where({ flow, onBack }: { flow: ClaimFlow; onBack: () => void }) {
           <Button size="lg" variant="outline" className="mt-2.5 w-full border-2 shadow-none" disabled={busy || blocker === "unknown"} onClick={signIn.find}>
             {doing === "find" ? <Spinner /> : null}I have a ReeF wallet
           </Button>
+          <InviteTerms className="mt-4 text-[14px] leading-snug" />
         </>
       )}
       {error ? <Trouble>{error}</Trouble> : null}

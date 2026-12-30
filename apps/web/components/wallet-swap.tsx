@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { swap, wallet } from "@umbra/core";
+import { useBrought } from "@/lib/invite";
 import { isPromptFailure } from "@/lib/wallet";
 import { swapErrorMessage, swapMarket, useSwapRules, useWalletSwap } from "@/lib/wallet-swap";
 import { CoinIcon } from "./coin-icon";
@@ -103,7 +104,10 @@ export function WalletSwap({
 }) {
   const { estimate, prepare, run, canSign } = useWalletSwap();
   /** which way the swap goes, and with which dollar; the arrow turns it round, the dollar's chip changes the dollar */
-  const [market, setMarket] = useState(swapMarket);
+  const [picked, setMarket] = useState(swapMarket);
+  /** somebody invited whoever swaps: 0.5% goes to them. Undefined until that is known, and no price is shown before */
+  const brought = useBrought(address);
+  const market = useMemo(() => picked && { ...picked, inviters: wallet.invitersFor(brought) }, [picked, brought]);
   const rules = useSwapRules(address, market);
   const [amount, setAmount] = useState("");
   const [step, setStep] = useState<Step>({ name: "form" });
@@ -144,6 +148,7 @@ export function WalletSwap({
       return;
     }
     setQuoting(true);
+    if (brought === undefined) return;
     const wait = setTimeout(async () => {
       try {
         const q = await estimate(market, address, typed!, held, heldSui, rules.data!);
@@ -164,7 +169,7 @@ export function WalletSwap({
     };
     // `typed` is derived from `amount`; listing the string keeps this from re-running on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [amount, held, heldSui, market, rules.data, address, estimate, step.name]);
+  }, [amount, held, heldSui, market, brought, rules.data, address, estimate, step.name]);
 
   if (!market || !from || !to) return null;
   const sui = swap.stepCoin(market);
@@ -183,8 +188,8 @@ export function WalletSwap({
   };
   const dollar = swap.marketDollar(market);
   const dollarsText = (v: bigint) => `${wallet.formatAmount(v, dollar.decimals, 4)} ${dollar.symbol}`;
-  /** always "1 SUI = x USDC", whichever way the swap goes: the market's own price, before ReeF's fee */
-  const rateText = (paid: bigint, got: bigint, reefFee: bigint) => `1 ${sui.symbol} = ${dollarsText(swap.marketRate(market, paid, got, reefFee))}`;
+  /** always "1 SUI = x USDC", whichever way the swap goes: the market's own price, before the inviter's part */
+  const rateText = (paid: bigint, got: bigint, forInviter: bigint) => `1 ${sui.symbol} = ${dollarsText(swap.marketRate(market, paid, got, forInviter))}`;
 
   function flip() {
     setMarket(swap.flipMarket(market!));
@@ -299,10 +304,10 @@ export function WalletSwap({
           <Fact label="At least" note="or the swap cancels itself">
             {toText(p.minReceived)}
           </Fact>
-          <Fact label="Rate">{rateText(p.paid, p.received, p.reefFee)}</Fact>
-          {market.fee ? (
-            <Fact label="ReeF's fee" note={wallet.SWAP_FEE_SAID}>
-              {dollarsText(p.reefFee)}
+          <Fact label="Rate">{rateText(p.paid, p.received, p.forInviter)}</Fact>
+          {p.forInviter > 0n ? (
+            <Fact label="To your inviter" note={`${wallet.INVITER_SAID}, for your first six months`}>
+              {dollarsText(p.forInviter)}
             </Fact>
           ) : null}
           <Fact label="Network fee">{p.fee === 0n ? "None" : `${wallet.formatAmount(p.fee, 9, 6)} SUI`}</Fact>
@@ -313,7 +318,7 @@ export function WalletSwap({
           </p>
         ) : null}
         <p className="mt-2 text-[15px] leading-snug text-ink-soft">
-          Trades on DeepBook, Sui&apos;s own exchange, at the price you see. {market.fee ? "" : "ReeF takes no fee. "}A swap can&apos;t be undone.
+          Trades on DeepBook, Sui&apos;s own exchange, at the price you see. ReeF takes no fee. A swap can&apos;t be undone.
         </p>
         <JobEnd>
           {viewOnly ? <p className="text-[15px] font-bold">Preview only: sign in on the live site to swap.</p> : null}
@@ -403,10 +408,10 @@ export function WalletSwap({
 
       {quote && quote.spend > 0n ? (
         <Facts>
-          <Small label="Rate">{rateText(quote.spend, quote.receive, quote.reefFee)}</Small>
-          {market.fee ? (
-            <Small label="ReeF's fee" note={wallet.SWAP_FEE_SAID}>
-              {dollarsText(quote.reefFee)}
+          <Small label="Rate">{rateText(quote.spend, quote.receive, quote.forInviter)}</Small>
+          {quote.forInviter > 0n ? (
+            <Small label="To your inviter" note={wallet.INVITER_SAID}>
+              {dollarsText(quote.forInviter)}
             </Small>
           ) : null}
           <Small label="At least">{toText(quote.least)}</Small>

@@ -27,7 +27,7 @@ function Crowd({ joined }: { joined: number }) {
   );
 }
 
-/** Dollars in base units, as this page says them: a quarter of a small fee can be a part of a cent. */
+/** Dollars in base units, as this page says them: half a percent of a small swap can be a part of a cent. */
 const said = (v: bigint) => money.formatAmount(v, 6, v >= 1_000_000n ? 2 : v >= 100n ? 4 : 6);
 
 /** What the page is about: what was earned once there is something, how many joined until then. */
@@ -42,7 +42,7 @@ function Tally({ tally, failed }: { tally: InviteTally | undefined; failed: bool
         <p className={line}>You’ve earned</p>
         <Big {...bigCoin(true, "", said(earned))} max={260} />
         <p className={`mt-1 ${line}`}>
-          {joined.toLocaleString("en-US")} {people} joined through your link. This is your quarter of ReeF’s fee on their swaps.
+          {joined.toLocaleString("en-US")} {people} joined through your link. This is your {money.INVITER_SAID} of what they swapped.
         </p>
       </>
     );
@@ -52,12 +52,12 @@ function Tally({ tally, failed }: { tally: InviteTally | undefined; failed: bool
       <>
         <Big text={joined.toLocaleString("en-US")} max={260} />
         <p className={`mt-1 ${line}`}>
-          {people} made a wallet through your link.{tally?.money ? " When they swap, a quarter of ReeF’s fee is yours." : ""}
+          {people} made a wallet through your link.{tally?.money ? ` When they swap, ${money.INVITER_SAID} of it is yours.` : ""}
         </p>
       </>
     );
   }
-  const none = tally?.money ? "When someone does, a quarter of ReeF’s fee on their swaps is yours, for six months." : "Each person who does fills a petal.";
+  const none = tally?.money ? `When someone does, ${money.INVITER_SAID} of what they swap is yours, for six months.` : "Each person who does fills a petal.";
   return (
     <>
       <p className="text-[46px] font-black leading-[0.98] tracking-[-0.03em] [text-wrap:balance] md:text-[72px]">{CARDS.invite.says.join(" ")}</p>
@@ -133,9 +133,9 @@ export function WalletInvite() {
             tone="invite"
             items={[
               ["Send it to anyone", "In a chat, in a post, in your bio. It is always the same link, so it can go everywhere."],
-              ["They make a wallet", "In the browser they opened it in, within 30 days. On an iPhone or in Safari, within a week. Each one counts once, for the last invite it opened."],
+              ["They make a wallet", "In the browser they opened it in, within 30 days. On an iPhone or in Safari, within a week. Each one counts once, for the last invite it opened. They can also choose to leave the invite out."],
               earns
-                ? ["You earn when they swap", `A quarter of ReeF’s ${money.SWAP_FEE_SAID} fee is yours, for their first six months. On a $100 swap that is 12.5 cents. They pay the same fee as everybody. Swaps in the phone app have no fee yet, so they earn you nothing.`]
+                ? ["You earn when they swap", `${money.INVITER_SAID} of what they swap is yours, for their first six months. On a $100 swap that is 50 cents. They pay it, and are told so before they join and before they swap. ReeF keeps none of it. Swaps in the phone app don’t count yet.`]
                 : ["Your number goes up", "By one for each new wallet."],
             ]}
           />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { wallet as money } from "@umbra/core";
 import { CARDS } from "@/lib/cards";
 import { rememberInvite, useMyInvite } from "@/lib/invite";
@@ -24,12 +24,12 @@ export function Invited({ code }: { code: string | null }) {
   const [made, setMade] = useState(false);
   useEffect(() => setLooked(true), []);
   // Only somebody without a wallet can be brought here. (What this browser holds is read as the page opens, so that signing out on it brings nobody.)
-  const asked = useRef(false);
+  const [asked, setAsked] = useState(false);
   useEffect(() => {
-    if (!looked || asked.current) return;
-    asked.current = true;
+    if (!looked || asked) return;
     if (code && !wallet) rememberInvite(code);
-  }, [looked, code, wallet]);
+    setAsked(true);
+  }, [looked, asked, code, wallet]);
 
   if (looked && wallet && made) {
     return (
@@ -72,13 +72,13 @@ export function Invited({ code }: { code: string | null }) {
     <Page step="new" title={CARDS.invited.name} words={CARDS.invited.says} art={<Places taken={3} you className="h-full w-full" />}>
       <p className={LEAD}>ReeF is a wallet for dollars. Send them for $0, get paid in them, or cash them out to naira.</p>
       <div className="mt-5 max-w-[560px]">
-        <PasskeySignIn size="lg" look="open" onMade={() => setMade(true)} />
+        <PasskeySignIn size="lg" look="open" invited={code !== null && !asked} onMade={() => setMade(true)} />
       </div>
       <p className="mt-3 max-w-[560px] text-[13px] leading-relaxed text-ink-soft">
         {!code
           ? "Part of this link is missing, so it won’t count for whoever sent it. Everything else works."
-          : money.FEE_WALLETS
-            ? `If you make a wallet, whoever sent you this link gets a quarter of ReeF’s ${money.SWAP_FEE_SAID} fee when you swap, for six months. You pay the same fee as everybody. They see how many people joined and what that earned them. Swaps on Sui are public, so from that they may be able to work out which wallet is yours.`
+          : money.INVITERS_WALLET
+            ? "Whoever sent you this link sees how many people joined and what that earned them. Swaps on Sui are public, so from that they may be able to work out which wallet is yours."
             : "If you make a wallet, it counts once for whoever sent you this link. They see a number, and nothing about you."}
       </p>
     </Page>

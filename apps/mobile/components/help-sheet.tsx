@@ -10,7 +10,7 @@ const TELEGRAM = "https://t.me/+hAmVJ0G74TA1MWVk";
 /** What people ask, answered as on the website's own page about ReeF (/docs). */
 const ASKED: readonly (readonly [question: string, answer: string])[] = [
   ["Does ReeF hold my money?", "No. The key is a passkey on your phone, and every transfer is signed there. We have no way to move or freeze it."],
-  ["What does it cost?", "A swap has a 0.5% fee for ReeF, shown before you confirm. ReeF adds no fee to anything else. Sending USDC and USDSUI costs no network fee at all. A swap also pays DeepBook's pool fee and a small network fee in SUI. For naira, the rate and what arrives are shown before you say yes."],
+  ["What does it cost?", "ReeF adds no fee to sends, swaps or Earn. Sending USDC and USDSUI costs no network fee at all. A swap pays DeepBook's pool fee and a small network fee in SUI. For naira, the rate and what arrives are shown before you say yes."],
   ["What if I lose my phone?", "Your wallet is its passkey, not the phone. If your password manager keeps a backup of it, sign in to that on the next phone and choose “I already have a wallet”. If the passkey itself is deleted, there is no way back yet."],
   ["Somebody asks for my seed phrase", "Your wallet has none. Whoever asks for one, or for a code from your phone, isn't from ReeF."],
   ["Where is my payment?", "Activity shows everything that came in and went out. The same payments are on Sui's public explorer: tap On Sui in your profile."],
