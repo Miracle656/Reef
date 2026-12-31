@@ -46,6 +46,9 @@ export async function POST(req: Request) {
     if (e instanceof OnrampError) return Response.json({ error: e.message, code: e.code }, { status: e.status, headers: NO_STORE });
     // Only the kind of error: a message could carry what the person typed.
     console.error("[onramp] unexpected error:", e instanceof Error ? e.name : typeof e);
-    return Response.json({ error: "Something went wrong on our side. If you already made a transfer, it is safe: check the order again in a minute.", code: "provider" }, { status: 500, headers: NO_STORE });
+    // Only somebody following an order can have paid: to anyone else, a word about transfers is a fright.
+    const following = (body as { message?: { action?: unknown } }).message?.action === "get";
+    const error = following ? "Something went wrong on our side. If you already made a transfer, it is safe: check the order again in a minute." : "Something went wrong on our side, and nothing was started. Try again in a minute.";
+    return Response.json({ error, code: "provider" }, { status: 500, headers: NO_STORE });
   }
 }

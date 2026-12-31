@@ -131,7 +131,7 @@ export async function cashoutCall<D extends Draft<cashout.CashoutMessage>>(
     try {
       signature = await passkey.signMessageWithPasskey(owner, walletPasskeyProvider(), cashout.canonicalCashoutSessionBytes(walletConfig.network, who, issuedAt));
     } catch (e) {
-      throw new Error(passkeyMessage(e, "confirm"));
+      throw new NotSignedError(passkeyMessage(e, "confirm"));
     }
     session = { issuedAt, signature };
     sessions.set(who, session);

@@ -7,8 +7,8 @@
  * accepted, any 11-digit NIN passes (except all zeros, which is refused, so the
  * refusal can be seen), an order comes back with made-up bank details, and its
  * status walks from pending to completed by the clock. Its ₦100 fee is inside
- * the naira and not named, as the real one was found to do. NO MONEY MOVES:
- * nothing is collected and no dollars are delivered.
+ * the naira and left out of the `fee` field, where the real one was found not to
+ * say so either. NO MONEY MOVES: nothing is collected and no dollars are delivered.
  */
 import { LinqOnrampError, type LinqOnrampClient } from "./linq";
 

@@ -44,7 +44,8 @@ const OrderSchema = z.object({
   accountName: z.string().min(1),
   amountNgn: z.number().positive(),
   amountStableCoin: z.number().positive(),
-  fee: z.number().nonnegative().optional(),
+  // Not what the naira is checked against, so a "none" written as null is no reason to turn the order down.
+  fee: z.number().nonnegative().nullish(),
   expiresAt: z.string().min(1),
   status: z.string(),
 });

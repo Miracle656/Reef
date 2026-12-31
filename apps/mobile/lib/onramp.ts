@@ -4,6 +4,7 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { ANSWER_MS, PAYOUT_MS, fetchWithin, onramp, passkey } from "@umbra/core";
 import { WALLET_API_URL, walletConfig } from "./config";
 import { passkeyMessage, walletPasskeyProvider } from "./passkey";
+import { NotSignedError } from "./wallet-actions";
 
 /**
  * The phone's side of "Add money": talks to ReeF's own `/api/onramp`, never to
@@ -86,7 +87,7 @@ export async function onrampCall<D extends OnrampDraft>(owner: passkey.PasskeyWa
     try {
       signature = await passkey.signMessageWithPasskey(owner, walletPasskeyProvider(), onramp.canonicalOnrampSessionBytes(walletConfig.network, who, issuedAt));
     } catch (e) {
-      throw new Error(passkeyMessage(e, "confirm"));
+      throw new NotSignedError(passkeyMessage(e, "confirm"));
     }
     session = { issuedAt, signature };
     sessions.set(who, session);

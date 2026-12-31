@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canonicalOnrampSessionBytes, normalizeOnrampStatus, tidyPhone, type OnrampMessage, type OnrampResponse } from "../onramp/index";
-import { LinqOnrampError, loggable, type LinqOnrampClient, type LinqOnrampOrder } from "../onramp/linq";
+import { createLinqOnrampClient, LinqOnrampError, loggable, type LinqOnrampClient, type LinqOnrampOrder } from "../onramp/linq";
 import { createMockLinqOnrampClient } from "../onramp/mock-linq";
 import { createOnrampService, OnrampError, type OnrampServiceConfig } from "../onramp/service";
 import { createMemoryOnrampStore } from "../onramp/store";
@@ -207,6 +207,27 @@ describe("add money: orders", () => {
     expect(await code(s.send(OWNER, { action: "create", orderId: ID2, amount: "5" }))).toBe("throttled");
   });
 
+  it("stops asking the provider after six tries in ten minutes that came to nothing", async () => {
+    // Every try is an order at the provider, with a bank account of its own, and a refused one isn't in our books.
+    const s = setup({ linq: { createOrder: async () => ({ ...order({}), amountNgn: 1 }) } });
+    await s.verified();
+    const go = () => code(s.send(OWNER, { action: "create", orderId: ID1, amount: "10" }));
+    for (let i = 0; i < 6; i++) expect(await go()).toBe("provider");
+    expect(await go()).toBe("throttled");
+    expect(s.calls.filter((c) => c.name === "createOrder")).toHaveLength(6);
+    await s.verified(OTHER);
+    expect(await code(s.send(OTHER, { action: "create", orderId: ID2, amount: "10" }))).toBe("provider");
+    s.tick(10 * 60_000 + 1);
+    expect(await go()).toBe("provider");
+  });
+
+  it("gives a known order back however many tries there have been", async () => {
+    const s = setup();
+    await s.verified();
+    for (let i = 0; i < 9; i++) expect(await code(s.send(OWNER, { action: "create", orderId: ID1, amount: "10" }))).toBe("ok");
+    expect(s.calls.filter((c) => c.name === "createOrder")).toHaveLength(1);
+  });
+
   const order = (over: Partial<LinqOnrampOrder>): LinqOnrampOrder => ({
     orderId: "L1",
     accountNumber: "0123456789",
@@ -269,17 +290,49 @@ describe("add money: orders", () => {
       expect(refused).toEqual([]);
     });
 
+    // To the naira: 5% either way, and the flat fee (or a larger one that is named, up to N2,000) on top.
     it.each([
-      ["twice the naira", { amountNgn: 3_662 }],
-      ["ten times the naira", { amountNgn: 18_310 }],
-      ["a hundred times the naira", { amountNgn: 193_000 }],
-      ["far too little naira", { amountNgn: 1_700 }],
-    ])("still refuses %s on a small order, and writes down what came", async (_what, over) => {
-      const s = small(over);
+      ["500", 801_546, undefined, "38646.00"],
+      ["500", 801_547, undefined, null],
+      ["500", 724_755, undefined, "0.00"],
+      ["500", 724_754, undefined, null],
+      ["1", 2_103, undefined, "577.20"],
+      ["1", 2_104, undefined, null],
+      ["5", 9_511, 1_500, "1882.00"],
+      ["5", 9_512, 1_500, null],
+      ["1", 3_500, 2_000, "1974.20"],
+      ["1", 3_500, 2_001, null],
+    ])("holds the limits: %s dollars for N%i with a fee of %s named", async (dollars, amountNgn, fee, shown) => {
+      const s = small({ amountStableCoin: Number(dollars), amountNgn, fee });
       await s.verified();
-      expect(await code(ask(s))).toBe("provider");
+      if (shown === null) expect(await code(ask(s, dollars))).toBe("provider");
+      else expect((await ask(s, dollars)).order).toMatchObject({ amountNgn: `${amountNgn}.00`, feeNgn: shown });
+    });
+
+    it.each([
+      ["not named", undefined],
+      ["0.07", 0.07],
+    ])("writes down what the provider asked for with each order, fee %s", async (said, fee) => {
+      const s = small({ fee });
+      await s.verified();
+      await ask(s);
+      expect(s.logs.at(-1)).toMatch(/^\[onramp\] created /);
+      expect(s.logs.at(-1)).toContain(`₦1,930.00 for 1.2 at 1525.8, fee ${said}`);
+    });
+
+    it.each([
+      ["twice the naira", "1.2", 3_662, "₦3,662.00"],
+      ["ten times the naira", "1.2", 18_310, "₦18,310.00"],
+      ["a hundred times the naira", "1.2", 193_000, "₦193,000.00"],
+      ["far too little naira", "1.2", 1_700, "₦1,700.00"],
+      // seven digits and more are taken out of the logs, unless they are written as money
+      ["a hundred times the naira", "10", 1_535_800, "₦1,535,800.00"],
+    ])("still refuses %s for %s dollars, and writes down what came", async (_what, dollars, amountNgn, written) => {
+      const s = small({ amountStableCoin: Number(dollars), amountNgn });
+      await s.verified();
+      expect(await code(ask(s, dollars))).toBe("provider");
       expect(await s.store.getOrder(ID1)).toBeNull();
-      expect(s.logs.at(-1)).toContain(`${over.amountNgn} for 1.2 at 1525.8, fee not named`);
+      expect(s.logs.at(-1)).toContain(`${written} for ${dollars} at 1525.8, fee not named`);
     });
   });
 
@@ -321,6 +374,17 @@ describe("add money: orders", () => {
 });
 
 describe("add money: helpers", () => {
+  it.each([
+    ["left out", {}],
+    ["null", { fee: null }],
+    ["0", { fee: 0 }],
+    ["100", { fee: 100 }],
+  ])("reads an order whose fee is %s", async (_what, over) => {
+    const answer = { orderId: "L1", accountNumber: "0123456789", bankName: "Test Bank", accountName: "Collections", amountNgn: 1930, amountStableCoin: 1.2, expiresAt: "2026-12-31T18:30:00Z", status: "pending", ...over };
+    const linq = createLinqOnrampClient({ apiKey: "none", baseUrl: "http://127.0.0.1:1", fetch: async () => new Response(JSON.stringify(answer)) });
+    expect(await linq.createOrder({ customerRef: "c", amountStableCoin: 1.2, walletAddress: OWNER, rate: 1525.8 })).toMatchObject({ amountNgn: 1930 });
+  });
+
   it("reads the provider's status words", () => {
     expect(normalizeOnrampStatus("pending")).toBe("awaiting_payment");
     expect(normalizeOnrampStatus("initiated")).toBe("awaiting_payment");

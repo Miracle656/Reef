@@ -23,6 +23,8 @@ type Step =
   | { name: "details" }
   /** and to check their NIN, once */
   | { name: "check" }
+  /** they are checked, and the order that comes after it didn't start */
+  | { name: "confirmed" }
   /** the bank details are on screen */
   | { name: "pay"; order: Order }
   /** the person says they have paid (or the provider has seen it) */
@@ -99,7 +101,7 @@ function AddMoney({ address, info }: { address: string; info: LiveInfo }) {
   const [paused, setPaused] = useState(false);
   const [how, setHow] = useState(false);
   /** one id per distinct request, so a retry after a dropped connection can't make a second order */
-  const pendingId = useRef<string | null>(null);
+  const pending = useRef<{ id: string; amount: string } | null>(null);
   const lastField = useRef<TextInput>(null);
   const emailField = useRef<TextInput>(null);
   const phoneField = useRef<TextInput>(null);
@@ -166,12 +168,28 @@ function AddMoney({ address, info }: { address: string; info: LiveInfo }) {
   }
 
   async function makeOrder() {
-    pendingId.current ??= Crypto.randomUUID();
-    const r = await api({ action: "create", orderId: pendingId.current, amount: cashout.fromHundredths(cents!) });
-    pendingId.current = null;
+    const wanted = cashout.fromHundredths(cents!);
+    // Another amount is another request.
+    if (pending.current?.amount !== wanted) pending.current = { id: Crypto.randomUUID(), amount: wanted };
+    const r = await api({ action: "create", orderId: pending.current.id, amount: wanted });
+    pending.current = null;
     activeOnrampOrder.set(address, r.order.id);
     setNowMs(Date.now());
-    setStep({ name: "pay", order: r.order });
+    // A retry can bring back an order that is over by now: nobody should be shown where to pay that one.
+    setStep(r.order.status === "awaiting_payment" ? { name: "pay", order: r.order } : { name: "status", order: r.order });
+  }
+
+  /**
+   * The order, right after the identity part. That part is over for good by then. If the order doesn't start,
+   * say both on a page of their own: under an emptied NIN field it reads as if the NIN had been refused.
+   */
+  async function orderAfterCheck() {
+    try {
+      await makeOrder();
+    } catch (e) {
+      setStep({ name: "confirmed" });
+      throw e;
+    }
   }
 
   /** After the amount: go to whatever this wallet still owes the provider, or straight to the bank details. */
@@ -188,7 +206,7 @@ function AddMoney({ address, info }: { address: string; info: LiveInfo }) {
       const tidy = onramp.tidyPhone(phone);
       if (!tidy) throw new OnrampApiError("Enter a Nigerian mobile number, like 0803 123 4567.", "bad_request", 400);
       const r = await api({ action: "profile", firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim().toLowerCase(), phone: tidy });
-      if (r.customer === "verified") return makeOrder();
+      if (r.customer === "verified") return orderAfterCheck();
       setStep({ name: "check" });
     });
 
@@ -197,7 +215,7 @@ function AddMoney({ address, info }: { address: string; info: LiveInfo }) {
       await api({ action: "kyc", nin });
       // It is passed on and kept nowhere, this field included.
       setNin("");
-      await makeOrder();
+      await orderAfterCheck();
     });
 
   const follow = (id: string) =>
@@ -222,7 +240,7 @@ function AddMoney({ address, info }: { address: string; info: LiveInfo }) {
     setResumable(null);
     setStep({ name: "amount" });
   };
-  /** A step back, with what was typed still there. */
+  /** A step back, with what was typed still there, all but the NIN. */
   const back = () => {
     setError(null);
     setNin("");
@@ -470,13 +488,40 @@ function AddMoney({ address, info }: { address: string; info: LiveInfo }) {
     );
   }
 
+  // ---- checked, but no order yet ----
+  if (step.name === "confirmed") {
+    return (
+      <Job
+        tone="add"
+        title={TITLE}
+        step="confirmed"
+        onBack={back}
+        held={busy}
+        top={
+          <>
+            <Sentence size={50}>You&apos;re confirmed</Sentence>
+            <T size={16.5} style={{ marginTop: 10 }}>
+              That part is done. You won&apos;t be asked for your details or your NIN again.
+            </T>
+          </>
+        }
+        foot={
+          <>
+            {error ? <Wrong>{error}</Wrong> : null}
+            <Main label={busy ? "One moment…" : "Try again"} busy={busy} disabled={!amountOk} onPress={() => void run(makeOrder)} />
+            <Quiet label="Change the amount" disabled={busy} onPress={back} />
+          </>
+        }
+      />
+    );
+  }
+
   // ---- the amount ----
   const quick = [10n, 20n, 50n, 100n].map((n) => n * 100n).filter((c) => c >= min && c <= max);
   const wrong = cents !== null && cents > 0n && cents < min ? `The smallest amount is ${dollars(min)}.` : cents !== null && cents > max ? `The most you can add at once is ${dollars(max)}.` : null;
   const set = (v: string) => {
     setAmount(v);
     setError(null);
-    pendingId.current = null;
   };
   return (
     <>

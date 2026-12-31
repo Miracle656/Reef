@@ -15,11 +15,12 @@
  *   because the provider rate-limits our whole key and a NIN attempt is scarce
  * - the provider's order is checked (the amount asked for, naira that adds up,
  *   a real account number, a deadline in the future) before bank details are shown,
- *   and the fee is read from the naira itself, so what the screen says adds up
+ *   and the fee shown is what the naira holds on top of the dollars at the rate, so
+ *   the screen adds up (a rate that moved the person's way leaves no fee to show)
  * - a status never moves backwards and a finished order never changes
  */
 import { toBaseUnits } from "../wallet/index";
-import { fromHundredths, toHundredths } from "../cashout/index";
+import { formatNgn, fromHundredths, toHundredths } from "../cashout/index";
 import {
   isOnrampTerminal,
   normalizeOnrampStatus,
@@ -101,6 +102,8 @@ const KYC_PER_OWNER = 3;
 const KYC_PER_HOUR_ALL = 40;
 /** details given: per wallet an hour */
 const PROFILE_PER_OWNER = 5;
+/** orders asked of the provider: per wallet in ten minutes. The counts in the store miss the ones that came to nothing. */
+const TRIES_PER_OWNER = 6;
 /** an order still unpaid this long after its deadline is called expired, whatever the provider says */
 const EXPIRY_GRACE_MS = 15 * 60_000;
 const MAX_KNOWN_SESSIONS = 500;
@@ -270,6 +273,9 @@ export function createOnrampService(deps: OnrampServiceDeps): OnrampService {
     }
   }
 
+  /** What the provider asked for, for the log. Written as money, because `loggable` takes out long runs of digits. */
+  const asked = (order: LinqOnrampOrder, askedRate: number) => `${formatNgn(order.amountNgn.toFixed(2))} for ${order.amountStableCoin} at ${askedRate}, fee ${order.fee ?? "not named"}`;
+
   /** Refuse to show bank details unless the provider's order is what was asked for. */
   function checkOrder(order: LinqOnrampOrder, askedCents: bigint, askedRate: number, id: string): { amountStable: bigint; expiresAtMs: number; fee: number } {
     const fail = (why: string): never => {
@@ -288,7 +294,7 @@ export function createOnrampService(deps: OnrampServiceDeps): OnrampService {
     // The flat fee is let in whether or not it is named. Nearly nothing on $5, it is more than 5% of anything
     // under $1.30, and every one of those was refused until 2026-12-31.
     if (order.amountNgn < worth - drift || order.amountNgn > worth + drift + Math.max(named, UNNAMED_FEE_NGN) + 1) {
-      fail(`naira doesn't add up: ${order.amountNgn} for ${order.amountStableCoin} at ${askedRate}, fee ${order.fee ?? "not named"}`);
+      fail(`naira doesn't add up: ${asked(order, askedRate)}`);
     }
     const expiresAtMs = Date.parse(order.expiresAt);
     if (!Number.isFinite(expiresAtMs) || expiresAtMs <= now() + 60_000) fail("deadline is missing or already here");
@@ -315,6 +321,7 @@ export function createOnrampService(deps: OnrampServiceDeps): OnrampService {
       throw new OnrampError("throttled", "You've started a few of these in a row. Pay one, or wait 10 minutes.", 429);
     }
     if ((await store.countOrdersSince(m.owner, t - DAY)) >= maxPerDay) throw new OnrampError("throttled", "You've reached today's limit. Try again tomorrow.", 429);
+    if (!allowed(`create:${m.owner}`, TRIES_PER_OWNER, TEN_MINUTES)) throw new OnrampError("throttled", "That's a few tries in a row. Wait 10 minutes, then try again.", 429);
 
     // The rate goes into the order, so it is read now, not from the cache.
     let askedRate: number;
@@ -353,7 +360,7 @@ export function createOnrampService(deps: OnrampServiceDeps): OnrampService {
     const inserted = await store.insertOrder(row);
     const saved = inserted ? row : await store.getOrder(m.orderId);
     if (!saved || saved.owner !== m.owner) throw new OnrampError("provider", "We couldn't save this order. Don't pay it. Try again.", 500);
-    log(`[onramp] created ${saved.id} linq=${saved.linqOrderId} owner=${saved.owner} ${saved.amountStable}`);
+    log(`[onramp] created ${saved.id} linq=${saved.linqOrderId} owner=${saved.owner} ${asked(order, askedRate)}`);
     return { action: "create", order: view(saved) };
   }
 
@@ -424,7 +431,7 @@ export function createOnrampService(deps: OnrampServiceDeps): OnrampService {
     if (!parsed.success) throw new OnrampError("bad_request", "That request isn't valid.", 400);
     const { message: m, session } = parsed.data;
     if (Math.abs(now() - m.timestamp) > maxSkew) throw new OnrampError("unauthorized", "That request is too old. Check your device's clock and try again.", 401);
-    if (now() - session.issuedAt > sessionMs || session.issuedAt - now() > maxSkew) throw new OnrampError("unauthorized", "Confirm it's you again to carry on.", 401);
+    if (now() - session.issuedAt > sessionMs || session.issuedAt - now() > maxSkew) throw new OnrampError("unauthorized", "Your passkey is needed once more. Try again.", 401);
     if (!(await sessionIsValid(m.owner, session.issuedAt, session.signature))) {
       throw new OnrampError("unauthorized", "We couldn't confirm this request came from your wallet. Sign in again and retry.", 401);
     }

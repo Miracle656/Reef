@@ -28,6 +28,8 @@ type Step =
   | { name: "details" }
   /** and to check their NIN, once */
   | { name: "check" }
+  /** they are checked, and the order that comes after it didn't start */
+  | { name: "confirmed" }
   /** the bank details are on screen */
   | { name: "pay"; order: Order }
   /** the person says they have paid (or the provider has seen it) */
@@ -111,7 +113,7 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [paused, setPaused] = useState(false);
   /** one id per distinct request, so a retry after a dropped connection can't make a second order */
-  const pendingId = useRef<string | null>(null);
+  const pending = useRef<{ id: string; amount: string } | null>(null);
 
   useEffect(() => setResumable(activeOnrampOrder.get(address)), [address]);
 
@@ -174,12 +176,28 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
   }
 
   async function makeOrder() {
-    pendingId.current ??= crypto.randomUUID();
-    const r = await api(address, { action: "create", orderId: pendingId.current, amount: cashout.fromHundredths(cents!) });
-    pendingId.current = null;
+    const wanted = cashout.fromHundredths(cents!);
+    // Another amount is another request.
+    if (pending.current?.amount !== wanted) pending.current = { id: crypto.randomUUID(), amount: wanted };
+    const r = await api(address, { action: "create", orderId: pending.current.id, amount: wanted });
+    pending.current = null;
     activeOnrampOrder.set(address, r.order.id);
     setNowMs(Date.now());
-    setStep({ name: "pay", order: r.order });
+    // A retry can bring back an order that is over by now: nobody should be shown where to pay that one.
+    setStep(r.order.status === "awaiting_payment" ? { name: "pay", order: r.order } : { name: "status", order: r.order });
+  }
+
+  /**
+   * The order, right after the identity part. That part is over for good by then. If the order doesn't start,
+   * say both on a page of their own: under an emptied NIN field it reads as if the NIN had been refused.
+   */
+  async function orderAfterCheck() {
+    try {
+      await makeOrder();
+    } catch (e) {
+      setStep({ name: "confirmed" });
+      throw e;
+    }
   }
 
   /** After the amount: go to whatever this wallet still owes the provider, or straight to the bank details. */
@@ -196,7 +214,7 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
       const tidy = onramp.tidyPhone(phone);
       if (!tidy) throw new OnrampApiError("Enter a Nigerian mobile number, like 0803 123 4567.", "bad_request", 400);
       const r = await api(address, { action: "profile", firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim().toLowerCase(), phone: tidy });
-      if (r.customer === "verified") return makeOrder();
+      if (r.customer === "verified") return orderAfterCheck();
       setStep({ name: "check" });
     });
 
@@ -205,7 +223,7 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
       await api(address, { action: "kyc", nin });
       // It is passed on and kept nowhere, this field included.
       setNin("");
-      await makeOrder();
+      await orderAfterCheck();
     });
 
   const resume = () =>
@@ -224,6 +242,11 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
       }
     });
 
+  const set = (v: string) => {
+    setAmount(v);
+    setError(null);
+  };
+
   const again = () => {
     setAmount("");
     setError(null);
@@ -231,9 +254,10 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
     setStep({ name: "amount" });
   };
 
-  /** A step back, with what was typed still there. */
+  /** A step back, with what was typed still there, all but the NIN. */
   const back = () => {
     setError(null);
+    setNin("");
     setStep({ name: "amount" });
   };
 
@@ -464,6 +488,35 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
     );
   }
 
+  // ---- checked, but no order yet ----
+  if (step.name === "confirmed") {
+    return (
+      <Job
+        tone="add"
+        title={TITLE}
+        step="confirmed"
+        onBack={busy ? undefined : back}
+        top={
+          <>
+            <h2 className={`${SAID} text-[56px] md:text-[88px]`}>You&apos;re confirmed</h2>
+            <p className="mt-3 max-w-[520px] text-[17px] font-medium leading-snug">That part is done. You won&apos;t be asked for your details or your NIN again.</p>
+          </>
+        }
+      >
+        <JobEnd>
+          {error ? <Wrong>{error}</Wrong> : null}
+          <Button size="lg" className="w-full" disabled={busy || viewOnly || !amountOk} onClick={() => run(makeOrder)}>
+            {busy ? <Spinner className="border-on-ink" /> : null}
+            {busy ? "One moment…" : "Try again"}
+          </Button>
+          <Button size="lg" variant="outline" className="w-full" disabled={busy} onClick={back}>
+            Change the amount
+          </Button>
+        </JobEnd>
+      </Job>
+    );
+  }
+
   // ---- the amount ----
   const quick = [10n, 20n, 50n, 100n].map((n) => n * 100n).filter((c) => c >= min && c <= max);
   const wrong = cents !== null && cents > 0n && cents < min ? `The smallest amount is ${dollars(min)}.` : cents !== null && cents > max ? `The most you can add at once is ${dollars(max)}.` : null;
@@ -475,14 +528,14 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
       top={
         <>
           <p className="text-[17px] font-bold">You get</p>
-          <BigInput label="Dollars to add" prefix="$" max={170} value={amount} onValue={(v) => (setAmount(v), setError(null))} />
+          <BigInput label="Dollars to add" prefix="$" max={170} value={amount} onValue={set} />
           <p aria-live="polite" className="mt-3 text-[15px] font-bold">
             {wrong ? <span className="text-danger">{wrong}</span> : `From ${dollars(min)} to ${dollars(max)}, as USDC in this wallet`}
           </p>
           {quick.length ? (
             <div className="mt-3 flex gap-2">
               {quick.map((c) => (
-                <Pill key={c.toString()} on={cents === c} aria-pressed={cents === c} onClick={() => (setAmount(cashout.fromHundredths(c)), setError(null))} className="min-w-0 flex-1">
+                <Pill key={c.toString()} on={cents === c} aria-pressed={cents === c} onClick={() => set(cashout.fromHundredths(c))} className="min-w-0 flex-1">
                   ${(c / 100n).toString()}
                 </Pill>
               ))}
