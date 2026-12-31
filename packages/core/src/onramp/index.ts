@@ -143,7 +143,7 @@ export interface OnrampOrderView {
   amountStable: string;
   /** naira to transfer, exactly, e.g. "15250.00" */
   amountNgn: string;
-  /** the provider's fee, already inside `amountNgn`, e.g. "100.00" */
+  /** the provider's fee, already inside `amountNgn`: what is left of it after the dollars at `rate`, e.g. "100.00" */
   feeNgn: string;
   /** naira per dollar, locked when the order was made */
   rate: string;

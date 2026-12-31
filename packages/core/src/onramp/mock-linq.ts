@@ -6,8 +6,9 @@
  * It behaves like the real API as far as the app can tell: any details are
  * accepted, any 11-digit NIN passes (except all zeros, which is refused, so the
  * refusal can be seen), an order comes back with made-up bank details, and its
- * status walks from pending to completed by the clock. NO MONEY MOVES: nothing
- * is collected and no dollars are delivered.
+ * status walks from pending to completed by the clock. Its ₦100 fee is inside
+ * the naira and not named, as the real one was found to do. NO MONEY MOVES:
+ * nothing is collected and no dollars are delivered.
  */
 import { LinqOnrampError, type LinqOnrampClient } from "./linq";
 
@@ -46,7 +47,6 @@ export function createMockLinqOnrampClient(opts: { rate?: number; now?: () => nu
         accountName: "ReeF Rehearsal",
         amountNgn: Math.round((amountStableCoin * asked + fee) * 100) / 100,
         amountStableCoin,
-        fee,
         expiresAt: new Date(now() + 30 * 60_000).toISOString(),
         status: "pending",
       };

@@ -233,6 +233,56 @@ describe("add money: orders", () => {
     expect(await s.store.getOrder(ID1)).toBeNull();
   });
 
+  describe("the provider's flat fee, which its answer doesn't always name", () => {
+    // Real figures, 2026-12-31: N1,930 asked for $1.20 at N1,525.80, and no word of the N100 inside it.
+    const RATE = 1525.8;
+    const small = (over: Partial<LinqOnrampOrder> = {}) => setup({ linq: { rate: async () => RATE, createOrder: async () => order({ amountStableCoin: 1.2, amountNgn: 1_930, fee: undefined, ...over }) } });
+    const ask = (s: ReturnType<typeof setup>, amount = "1.20") => s.send(OWNER, { action: "create", orderId: ID1, amount }) as Promise<Extract<OnrampResponse, { action: "create" }>>;
+
+    it.each([
+      ["leaves it out", {}],
+      ["says there is none", { fee: 0 }],
+      ["names it", { fee: 100 }],
+      ["names it in dollars", { fee: 0.07 }],
+    ])("takes a small order when the provider %s, and says what the fee is", async (_what, over) => {
+      const s = small(over);
+      await s.verified();
+      const r = await ask(s);
+      // $1.20 x 1525.80 = 1830.96, and 99.04 on top makes the 1930 that is asked for
+      expect(r.order).toMatchObject({ amountStable: "1200000", amountNgn: "1930.00", feeNgn: "99.04", rate: "1525.8" });
+    });
+
+    it("never shows a fee below nothing, when the rate has moved the person's way", async () => {
+      const s = small({ amountNgn: 1_815 });
+      await s.verified();
+      expect((await ask(s)).order).toMatchObject({ amountNgn: "1815.00", feeNgn: "0.00" });
+    });
+
+    it("takes every amount from the smallest one up", async () => {
+      const refused: string[] = [];
+      for (let cents = 100; cents <= 300; cents++) {
+        const dollars = cents / 100;
+        const s = small({ amountStableCoin: dollars, amountNgn: Math.floor(dollars * RATE) + 100 });
+        await s.verified();
+        if ((await code(ask(s, dollars.toFixed(2)))) !== "ok") refused.push(dollars.toFixed(2));
+      }
+      expect(refused).toEqual([]);
+    });
+
+    it.each([
+      ["twice the naira", { amountNgn: 3_662 }],
+      ["ten times the naira", { amountNgn: 18_310 }],
+      ["a hundred times the naira", { amountNgn: 193_000 }],
+      ["far too little naira", { amountNgn: 1_700 }],
+    ])("still refuses %s on a small order, and writes down what came", async (_what, over) => {
+      const s = small(over);
+      await s.verified();
+      expect(await code(ask(s))).toBe("provider");
+      expect(await s.store.getOrder(ID1)).toBeNull();
+      expect(s.logs.at(-1)).toContain(`${over.amountNgn} for 1.2 at 1525.8, fee not named`);
+    });
+  });
+
   it("follows an order to delivered, and never back", async () => {
     let status = "pending";
     const s = setup({ linq: { orderStatus: async () => ({ status }) } });

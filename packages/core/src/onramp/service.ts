@@ -14,7 +14,8 @@
  * - identity checks and orders are throttled per wallet and for everyone,
  *   because the provider rate-limits our whole key and a NIN attempt is scarce
  * - the provider's order is checked (the amount asked for, naira that adds up,
- *   a real account number, a deadline in the future) before bank details are shown
+ *   a real account number, a deadline in the future) before bank details are shown,
+ *   and the fee is read from the naira itself, so what the screen says adds up
  * - a status never moves backwards and a finished order never changes
  */
 import { toBaseUnits } from "../wallet/index";
@@ -104,6 +105,8 @@ const PROFILE_PER_OWNER = 5;
 const EXPIRY_GRACE_MS = 15 * 60_000;
 const MAX_KNOWN_SESSIONS = 500;
 const USDC_DECIMALS = 6;
+/** The provider puts a flat fee inside the naira (about ₦100 in December 2026) and its answer doesn't always name it. Up to this much on top is taken for that fee. */
+const UNNAMED_FEE_NGN = 500;
 
 const RANK: Record<OnrampStatus, number> = { awaiting_payment: 0, processing: 1, delivered: 2, failed: 2, expired: 2 };
 /** Forward only. "delivered" is final; anything else may still become "delivered", because money arriving is the strongest fact. */
@@ -276,15 +279,20 @@ export function createOnrampService(deps: OnrampServiceDeps): OnrampService {
     const amountStable = toBaseUnits(order.amountStableCoin.toFixed(USDC_DECIMALS), USDC_DECIMALS);
     if (amountStable !== askedCents * 10_000n) fail(`dollars are ${order.amountStableCoin}, asked ${fromHundredths(askedCents)}`);
     if (!/^\d{10}$/.test(order.accountNumber)) fail("account number isn't 10 digits");
-    const fee = order.fee ?? 0;
     // Naira = dollars x rate + fee. The provider may lock a slightly newer rate than the one we read; a
     // wrong scale (x100, seen once from this provider) or a silly fee must not reach the screen.
-    const expected = order.amountStableCoin * askedRate;
-    if (fee > Math.max(2_000, expected * 0.05)) fail(`fee is ${fee}`);
-    if (order.amountNgn < expected * 0.95 || order.amountNgn > expected * 1.05 + fee + 1) fail(`naira doesn't add up: ${order.amountNgn} for ${order.amountStableCoin} at ${askedRate}`);
+    const named = order.fee ?? 0;
+    const worth = order.amountStableCoin * askedRate;
+    const drift = worth * 0.05;
+    if (named > Math.max(2_000, drift)) fail(`fee is ${named}`);
+    // The flat fee is let in whether or not it is named. Nearly nothing on $5, it is more than 5% of anything
+    // under $1.30, and every one of those was refused until 2026-12-31.
+    if (order.amountNgn < worth - drift || order.amountNgn > worth + drift + Math.max(named, UNNAMED_FEE_NGN) + 1) {
+      fail(`naira doesn't add up: ${order.amountNgn} for ${order.amountStableCoin} at ${askedRate}, fee ${order.fee ?? "not named"}`);
+    }
     const expiresAtMs = Date.parse(order.expiresAt);
     if (!Number.isFinite(expiresAtMs) || expiresAtMs <= now() + 60_000) fail("deadline is missing or already here");
-    return { amountStable, expiresAtMs, fee };
+    return { amountStable, expiresAtMs, fee: Math.max(0, order.amountNgn - worth) };
   }
 
   async function create(m: Extract<OnrampMessage, { action: "create" }>): Promise<OnrampResponse> {
