@@ -23,6 +23,8 @@ export type OnrampInfo =
       maxCents: string;
       /** naira per dollar right now (an estimate; the order locks its own) */
       rate: number | null;
+      /** who to ask whether an email is somebody's (lib/google-trip.ts); null where there is nobody to ask */
+      google: string | null;
     };
 
 export function useOnrampInfo(address: string | null) {

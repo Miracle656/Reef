@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { cashout, onramp, wallet } from "@umbra/core";
 import { walletConfig } from "@/lib/config";
+import { dropAnswer, dropTrip, leaveForGoogle, waitingTrip, type Back } from "@/lib/google-trip";
 import { activeOnrampOrder, OnrampApiError, OnrampLockedError, useOnrampApi, useOnrampInfo, type OnrampInfo } from "@/lib/onramp";
 import { TONE } from "@/lib/tones";
 import { sendErrorMessage, useWalletOwner } from "@/lib/wallet";
@@ -26,6 +27,8 @@ type Step =
   | { name: "amount" }
   /** the provider needs to know who is paying: name, email, phone */
   | { name: "details" }
+  /** the provider has that email already, from another wallet: is it theirs? */
+  | { name: "yours" }
   /** and to check their NIN, once */
   | { name: "check" }
   /** they are checked, and the order that comes after it didn't start */
@@ -36,6 +39,8 @@ type Step =
   | { name: "status"; order: Order };
 
 const POLL_MS = 6_000;
+/** how long the button says Google is opening. A slow line needs a while. */
+const LEAVING_MS = 30_000;
 const formatNgn = cashout.formatNgn;
 const dollars = (cents: bigint) => `$${cashout.fromHundredths(cents)}`;
 const usd = (order: Order) => `$${wallet.formatAmount(BigInt(order.amountStable), 6)}`;
@@ -54,11 +59,33 @@ const STATUS_TEXT: Record<onramp.OnrampStatus, { title: string; body: string }> 
   expired: { title: "This order ran out of time", body: "No transfer arrived in time. If you paid after the deadline, our payment partner sends it back to your bank account." },
 };
 
+/** What to make of an answer from Google, as somebody comes back with it. The server looks for itself; this is only so that nobody confirms with their passkey for nothing. */
+function heard(back: Back | null): { proof: onramp.EmailProof | null; error: string | null } {
+  if (!back || back.answer === "none") return { proof: null, error: null };
+  const said = back.proof ? onramp.readUnproven(back.proof.token) : null;
+  if (!said?.email) return { proof: null, error: "Google didn't confirm it. Try again, or use a different email." };
+  if (!onramp.sameMailbox(said.email, back.trip.email)) return { proof: null, error: "That Google account has a different email. Choose the one with the email you typed." };
+  if (!onramp.isGooglesMailbox(said.email, said.hd)) return { proof: null, error: "Google can't speak for that email, because it isn't a Gmail address or one that Google runs. Use a different one, or contact support." };
+  return { proof: back.proof, error: null };
+}
+
 /** /wallet/add: the page, with its back button. */
 export function WalletAddMoney() {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const [back, setBack] = useState<Back | null>(null);
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    setBack(waitingTrip());
+    setMounted(true);
+    // Once they are on another page of ReeF, nothing typed here is left behind in the tab. Going to Google takes the
+    // whole site down and runs none of this. (The timer is for development, which opens every page twice.)
+    clearTimeout(leaving.current);
+    return () => {
+      leaving.current = setTimeout(dropTrip);
+    };
+  }, []);
+  const asked = useCallback(() => setBack(null), []);
   const { address, viewOnly } = useWalletOwner();
   useEffect(() => {
     if (!walletConfig) router.replace("/wallet");
@@ -68,12 +95,18 @@ export function WalletAddMoney() {
   const live = useRef<LiveInfo | null>(null);
   if (info.data?.available) live.current = info.data;
   const keep = mounted && viewOnly ? window.location.search : "";
+  const mine = back?.trip.owner === address ? back : null;
 
   if (mounted && walletConfig && !address) return <Door to="add" />;
   return (
     <JobPage href={`/wallet${keep}`}>
       {!mounted || !walletConfig || !address || info.isLoading ? (
         <JobSkeleton tone="add" title={TITLE} />
+      ) : !live.current && !info.data ? (
+        // Nobody said no: the question didn't get through.
+        <JobStuck tone="add" title={TITLE} body={mine ? "What you typed is still here." : undefined} onRetry={() => void info.refetch()}>
+          Couldn&apos;t load this page.
+        </JobStuck>
       ) : !live.current ? (
         <JobStuck
           tone="add"
@@ -84,7 +117,7 @@ export function WalletAddMoney() {
           Adding money by bank transfer isn&apos;t available yet
         </JobStuck>
       ) : (
-        <AddMoney address={address} info={live.current} viewOnly={viewOnly} onHome={() => router.push(`/wallet${keep}`)} />
+        <AddMoney key={address} address={address} info={live.current} viewOnly={viewOnly} back={mine} onAsked={asked} onHome={() => router.push(`/wallet${keep}`)} />
       )}
     </JobPage>
   );
@@ -93,22 +126,47 @@ export function WalletAddMoney() {
 /**
  * "Add money": naira by bank transfer -> USDC in this wallet.
  * amount -> (first time: your details, then a one-time NIN check) -> bank
- * details to pay -> status. The transfer goes to the payment partner's account
+ * details to pay -> status. Somebody checked in another wallet shows that the
+ * email is theirs in place of the NIN check. The transfer goes to the payment partner's account
  * for this one order and the dollars come straight to the wallet; ReeF never
  * holds either, and keeps none of the personal details typed here.
  */
-function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: LiveInfo; viewOnly: boolean; onHome: () => void }) {
+function AddMoney({
+  address,
+  info,
+  viewOnly,
+  back: trip,
+  onAsked,
+  onHome,
+}: {
+  address: string;
+  info: LiveInfo;
+  viewOnly: boolean;
+  /** somebody just back from Google, to go on from where they were */
+  back: Back | null;
+  /** the question is behind them, so `back` is over */
+  onAsked: () => void;
+  onHome: () => void;
+}) {
   const api = useOnrampApi();
   const qc = useQueryClient();
-  const [step, setStep] = useState<Step>({ name: "amount" });
-  const [amount, setAmount] = useState("");
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
+  const was = trip?.trip;
+  // Unless another tab got there first and a transfer is under way by now: then that is what there is to go on with.
+  const [asked] = useState(() => (activeOnrampOrder.get(address) ? null : trip));
+  const [step, setStep] = useState<Step>(asked ? { name: "yours" } : { name: "amount" });
+  const [amount, setAmount] = useState(was?.amount ?? "");
+  const [firstName, setFirstName] = useState(was?.firstName ?? "");
+  const [lastName, setLastName] = useState(was?.lastName ?? "");
+  const [email, setEmail] = useState(was?.email ?? "");
+  const [phone, setPhone] = useState(was?.phone ?? "");
+  /** this email is another one than they gave here first */
+  const [another, setAnother] = useState(was?.another ?? false);
+  /** Google's answer that the email is theirs, until it has been used or turned down */
+  const [proof, setProof] = useState(() => heard(asked).proof);
   const [nin, setNin] = useState("");
+  const [ninUsed, setNinUsed] = useState(was?.ninUsed ?? false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(() => heard(asked).error);
   const [resumable, setResumable] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [paused, setPaused] = useState(false);
@@ -163,15 +221,18 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
     }
   }, [status, address, qc]);
 
+  /** which press of a button is the last one: what an earlier one still does no longer shows */
+  const turn = useRef(0);
   async function run(work: () => Promise<void>) {
+    const mine = ++turn.current;
     setError(null);
     setBusy(true);
     try {
       await work();
     } catch (e) {
-      setError(errorText(e));
+      if (mine === turn.current) setError(errorText(e));
     } finally {
-      setBusy(false);
+      if (mine === turn.current) setBusy(false);
     }
   }
 
@@ -213,14 +274,89 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
     run(async () => {
       const tidy = onramp.tidyPhone(phone);
       if (!tidy) throw new OnrampApiError("Enter a Nigerian mobile number, like 0803 123 4567.", "bad_request", 400);
-      const r = await api(address, { action: "profile", firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim().toLowerCase(), phone: tidy });
-      if (r.customer === "verified") return orderAfterCheck();
+      let customer: onramp.OnrampCustomerState;
+      try {
+        ({ customer } = await api(address, { action: "profile", firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim().toLowerCase(), phone: tidy, ...(another ? { another } : {}), ...(proof ? { proof } : {}) }));
+      } catch (e) {
+        const code = e instanceof OnrampApiError ? e.code : null;
+        if (code === "email_known") return setStep({ name: "yours" });
+        if (code === "email_unproven") {
+          setProof(null);
+          dropAnswer();
+        }
+        // Nothing Google says changes these, so they are for the page with the email on it.
+        if (code === "email_taken" || code === "limit") {
+          setProof(null);
+          setStep({ name: "details" });
+        }
+        throw e;
+      }
+      if (customer === "verified") return orderAfterCheck();
       setStep({ name: "check" });
+      if (another) setError(ninUsed ? "There's no NIN check under that email either. Try another one, or contact support." : "There's no NIN check under that email. Try another one, or give your NIN here.");
     });
+
+  /** Off to Google, to show the email is theirs, and back to this step. */
+  const ask = () =>
+    run(async () => {
+      const mine = turn.current;
+      await leaveForGoogle(info.google!, { owner: address, amount, firstName, lastName, email: email.trim().toLowerCase(), phone, another, ninUsed }, trip !== null);
+      // The page is going, and the button stays as it is until it has.
+      await new Promise((gone) => setTimeout(gone, LEAVING_MS));
+      // They are back already, with the browser's own button.
+      if (mine !== turn.current) return;
+      // Still here. The browser may not have given up, and would take them away from whatever they do next.
+      window.stop();
+      throw new OnrampApiError("Google didn't open. Check your connection and try again.", "provider", 0);
+    });
+  // Back with the browser's own button, which shows the page as it was left: nothing is under way any more.
+  useEffect(() => {
+    const shown = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      turn.current++;
+      setBusy(false);
+      // Unless they went through with it and have a transfer under way by now. Then that is what there is to go on with.
+      const open = activeOnrampOrder.get(address);
+      if (!open) return;
+      setResumable(open);
+      setStep((s) => (s.name === "yours" ? { name: "amount" } : s));
+    };
+    window.addEventListener("pageshow", shown);
+    return () => window.removeEventListener("pageshow", shown);
+  }, [address]);
+
+  // Once the question is behind them, whatever came of it, nothing waits for an answer and Add money opens at its start the next time.
+  const asking = step.name === "yours";
+  useEffect(() => {
+    if (asking) return;
+    dropTrip();
+    onAsked();
+  }, [asking, onAsked]);
+
+  /** The email turned out to be the wrong one: the same page again, for a different one. */
+  const otherEmail = () => {
+    setError(null);
+    setProof(null);
+    setEmail("");
+    setStep({ name: "details" });
+  };
+  /** They were checked in another wallet, under another email than they gave here. */
+  const checkedElsewhere = () => {
+    setNin("");
+    setAnother(true);
+    otherEmail();
+  };
 
   const check = () =>
     run(async () => {
-      await api(address, { action: "kyc", nin });
+      try {
+        await api(address, { action: "kyc", nin });
+      } catch (e) {
+        if (!(e instanceof OnrampApiError) || e.code !== "nin_used") throw e;
+        setNinUsed(true);
+        // The server's words send people to this website. Here there is a button for it.
+        throw info.google ? new OnrampApiError("That NIN is already confirmed under another email. If you used it in another wallet, use the email from there. If not, contact support.", e.code, e.status) : e;
+      }
       // It is passed on and kept nowhere, this field included.
       setNin("");
       await orderAfterCheck();
@@ -405,8 +541,10 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
         right={<Once step={1} />}
         top={
           <>
-            <h2 className={`${SAID} text-[56px] md:text-[88px]`}>Who is paying?</h2>
-            <p className="mt-3 max-w-[520px] text-[17px] font-medium leading-snug">Our payment partner has to know who a bank transfer comes from. ReeF passes these on and doesn&apos;t keep them.</p>
+            <h2 className={`${SAID} text-[56px] md:text-[88px]`}>{another ? "Your other email" : "Who is paying?"}</h2>
+            <p className="mt-3 max-w-[520px] text-[17px] font-medium leading-snug">
+              {another ? "Give the email you used in the wallet that checked your NIN. That check then counts here too." : "Our payment partner has to know who a bank transfer comes from. ReeF passes these on and doesn't keep them."}
+            </p>
           </>
         }
       >
@@ -437,6 +575,58 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
           </Button>
           <Button size="lg" variant="outline" className="w-full" disabled={busy} onClick={back}>
             Back
+          </Button>
+        </JobEnd>
+      </Job>
+    );
+  }
+
+  // ---- an email they used in another wallet ----
+  if (step.name === "yours") {
+    return (
+      <Job
+        tone="add"
+        title={TITLE}
+        step={proof ? "yours-shown" : "yours"}
+        onBack={busy ? undefined : () => (setError(null), setProof(null), setStep({ name: "details" }))}
+        top={
+          <>
+            {proof ? <BigTick className="mb-6 h-24 w-24 @3xl:h-[132px] @3xl:w-[132px]" /> : null}
+            <h2 className={`${SAID} text-[56px] md:text-[88px]`}>{proof ? "It's yours" : "Is this email yours?"}</h2>
+            <span className="mt-5 block rounded-[24px] bg-[#15151a] px-5 py-4 text-[#f6f5f1]">
+              <Big text={email.trim().toLowerCase()} max={46} />
+            </span>
+            <p className="mt-4 max-w-[520px] text-[17px] font-medium leading-snug">
+              {proof ? "Google confirmed it. If you passed the NIN check in your other wallet, it counts here too." : "Our payment partner has it already, from another wallet. If you gave your NIN there, that check counts here too. If you never did, use a different email."}
+            </p>
+          </>
+        }
+      >
+        {proof ? null : (
+          <div className="@max-3xl:order-last @max-3xl:mt-8">
+            <Numbered
+              tone="add"
+              items={[
+                ["Continue with Google", "Choose the account with this email."],
+                ["Come straight back", "Google brings you here again. Your email is all we ask it for."],
+                ["No NIN again", "If you gave it in your other wallet, you go on to the bank details."],
+              ]}
+            />
+          </div>
+        )}
+        <JobEnd className={proof ? "" : "@max-3xl:mt-0"}>
+          {error ? <Wrong>{error}</Wrong> : null}
+          {proof || info.google ? null : <p className="text-[15px] font-bold">We can&apos;t ask Google about it right now. Use a different email, or try again later.</p>}
+          {proof ? (
+            <Button size="lg" className="w-full" disabled={busy || viewOnly} onClick={saveDetails}>
+              {busy ? <Spinner className="border-on-ink" /> : null}
+              {busy ? "One moment…" : "Continue"}
+            </Button>
+          ) : (
+            <WithGoogle busy={busy} disabled={busy || viewOnly || !info.google} onClick={ask} />
+          )}
+          <Button size="lg" variant="outline" className="w-full" disabled={busy} onClick={otherEmail}>
+            Use a different email
           </Button>
         </JobEnd>
       </Job>
@@ -474,15 +664,26 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
           />
         </label>
         <p className="mt-2.5 text-[15px] leading-snug text-ink-soft">Dial *346# on the phone line linked to your NIN to see it. A NIN works for one account only.</p>
+        {info.google && !ninUsed ? (
+          <button type="button" disabled={busy} onClick={checkedElsewhere} className="mt-1 min-h-11 self-start text-left text-[15px] font-bold underline decoration-2 underline-offset-4 disabled:opacity-45">
+            I passed this check in another wallet
+          </button>
+        ) : null}
         <JobEnd>
           {error ? <Wrong>{error}</Wrong> : null}
           <Button size="lg" className="w-full" disabled={busy || viewOnly || !onramp.isNin(nin)} onClick={check}>
             {busy ? <Spinner className="border-on-ink" /> : null}
             {busy ? "Checking, up to half a minute…" : "Check and continue"}
           </Button>
-          <Button size="lg" variant="outline" className="w-full" disabled={busy} onClick={back}>
-            Back
-          </Button>
+          {info.google && ninUsed ? (
+            <Button size="lg" variant="outline" className="w-full" disabled={busy} onClick={checkedElsewhere}>
+              Use a different email
+            </Button>
+          ) : (
+            <Button size="lg" variant="outline" className="w-full" disabled={busy} onClick={back}>
+              Back
+            </Button>
+          )}
         </JobEnd>
       </Job>
     );
@@ -591,6 +792,14 @@ function AddMoney({ address, info, viewOnly, onHome }: { address: string; info: 
 
 /** Which of the two first-time steps this is. */
 const Once = ({ step }: { step: 1 | 2 }) => <span className="inline-flex h-11 items-center rounded-full bg-black/10 px-4 text-[15px] font-bold">{step} of 2, once only</span>;
+
+/** Google's button by Google's rules: their own sign, untouched, on white, and these words. */
+const WithGoogle = ({ busy, ...props }: { busy: boolean; disabled: boolean; onClick: () => void }) => (
+  <button type="button" className="flex h-14 w-full select-none items-center justify-center gap-3 rounded-full border border-[#747775] bg-white px-7 text-base font-bold text-[#1f1f1f] transition-[transform,opacity] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45" {...props}>
+    {busy ? <Spinner /> : <img src="/google-g.png" alt="" width={22} height={22} />}
+    {busy ? "Opening Google…" : "Continue with Google"}
+  </button>
+);
 
 /** A bank by its own sign when it is one ReeF knows, or a plain one. */
 function Bank({ name, size }: { name: string; size: number }) {

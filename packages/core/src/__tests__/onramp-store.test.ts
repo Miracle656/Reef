@@ -51,6 +51,32 @@ function suite(name: string, make: () => Promise<OnrampStore>) {
       expect(await store.getCustomer(OTHER)).toBeNull();
     });
 
+    it("keeps a confirmed row when an unconfirmed one comes after it, and says so", async () => {
+      const c = { owner: `0x${"e".repeat(64)}`, network: "mainnet", customerRef: "first", verified: false, createdAtMs: 1, updatedAtMs: 1 };
+      expect(await store.putCustomer(c)).toBe(true);
+      expect(await store.putCustomer({ ...c, customerRef: "second", updatedAtMs: 2 })).toBe(true);
+      expect(await store.putCustomer({ ...c, customerRef: "second", verified: true, updatedAtMs: 3 })).toBe(true);
+      expect(await store.putCustomer({ ...c, customerRef: "third", updatedAtMs: 4 })).toBe(false);
+      expect(await store.getCustomer(c.owner)).toEqual({ ...c, customerRef: "second", verified: true, updatedAtMs: 3 });
+      expect(await store.putCustomer({ ...c, customerRef: "third", verified: true, updatedAtMs: 5 })).toBe(true);
+      expect(await store.getCustomer(c.owner)).toMatchObject({ customerRef: "third", verified: true });
+    });
+
+    it("lets so many wallets use one customer, and no more, asked all at once", async () => {
+      const wallet = (i: number) => `0x${(i + 16).toString(16).repeat(32)}`;
+      const row = (i: number, customerRef = "shared-1") => ({ owner: wallet(i), network: "mainnet", customerRef, verified: true, createdAtMs: 1, updatedAtMs: 1 });
+      const put = await Promise.all([0, 1, 2, 3, 4, 5].map((i) => store.putCustomer(row(i), 3)));
+      expect(put.filter(Boolean)).toHaveLength(3);
+      const kept = (await Promise.all([0, 1, 2, 3, 4, 5].map((i) => store.getCustomer(wallet(i))))).map(Boolean);
+      expect(kept).toEqual(put);
+      // one that has it already doesn't stand in its own way, and another customer has its own count
+      expect(await store.putCustomer({ ...row(put.indexOf(true)), updatedAtMs: 2 }, 3)).toBe(true);
+      expect(await store.putCustomer(row(put.indexOf(false)), 3)).toBe(false);
+      expect(await store.putCustomer(row(put.indexOf(false), "shared-"), 3)).toBe(true);
+      // and with no number there is no limit
+      expect(await store.putCustomer(row(6))).toBe(true);
+    });
+
     it("stores an order and reads back exactly what was stored", async () => {
       const r = row();
       expect(await store.insertOrder(r)).toBe(true);

@@ -4,12 +4,18 @@
  * transfer.
  *
  * It behaves like the real API as far as the app can tell: any details are
- * accepted, any 11-digit NIN passes (except all zeros, which is refused, so the
- * refusal can be seen), an order comes back with made-up bank details, and its
- * status walks from pending to completed by the clock. Its ₦100 fee is inside
+ * accepted, any 11-digit NIN passes, an order comes back with made-up bank
+ * details, and its status walks from pending to completed by the clock. What can
+ * go wrong can be seen too: an NIN of all zeros is refused, one of all ones is
+ * already used, an email that starts with "known" belongs to somebody who was
+ * checked in another wallet, and one that starts with "started" to somebody who
+ * began there and never gave a NIN. Like the real one, a reference it has seen
+ * gives the same customer back whatever email comes with it. Its ₦100 fee is inside
  * the naira and left out of the `fee` field, where the real one was found not to
  * say so either. NO MONEY MOVES: nothing is collected and no dollars are delivered.
  */
+import type { ProvenEmail } from "./google";
+import { emailProofNonce, isGooglesMailbox, readUnproven, type EmailProof } from "./index";
 import { LinqOnrampError, type LinqOnrampClient } from "./linq";
 
 export const MOCK_ONRAMP_PREFIX = "mock-onramp-";
@@ -22,14 +28,23 @@ export function createMockLinqOnrampClient(opts: { rate?: number; now?: () => nu
   let n = 0;
   return {
     async provisionCustomer(d) {
+      const created = !known.has(d.customerRef);
+      const before = /^(known|started)/i.exec(d.email)?.[1]?.toLowerCase();
+      if (created && before) {
+        const theirs = `another-wallet-${d.email.toLowerCase()}`;
+        known.add(theirs);
+        if (before === "known") verified.add(theirs);
+        throw new LinqOnrampError(409, `This email is already registered under customerRef "${theirs}"`, "email_already_in_use", theirs);
+      }
       known.add(d.customerRef);
-      return { customerRef: d.customerRef, verified: verified.has(d.customerRef) };
+      return { customerRef: d.customerRef, verified: verified.has(d.customerRef), created };
     },
     async customerStatus(customerRef) {
       return { customerRef, verified: verified.has(customerRef) };
     },
     async submitKyc(customerRef, nin) {
       if (/^0+$/.test(nin)) throw new LinqOnrampError(422, "NIN verification failed", "nin_verification_failed");
+      if (/^1+$/.test(nin)) throw new LinqOnrampError(409, "This NIN has already been used", "nin_already_used");
       verified.add(customerRef);
       return { customerRef, verified: true };
     },
@@ -57,5 +72,14 @@ export function createMockLinqOnrampClient(opts: { rate?: number; now?: () => nu
       const age = now() - made;
       return { status: age >= (opts.deliveredAfterMs ?? 45_000) ? "completed" : age >= (opts.processingAfterMs ?? 20_000) ? "processing" : "pending" };
     },
+  };
+}
+
+/** Google's part in a rehearsal: it takes the page's word, which nobody signed. NEVER where money moves. */
+export function createMockEmailCheck(): (owner: string, proof: EmailProof) => Promise<ProvenEmail> {
+  return async (owner, { token, salt }) => {
+    const { email, nonce, hd } = readUnproven(token);
+    if (!email || nonce !== (await emailProofNonce(owner, salt))) return { ok: false, why: "again" };
+    return isGooglesMailbox(email, hd) ? { ok: true, email } : { ok: false, why: "not-google" };
   };
 }

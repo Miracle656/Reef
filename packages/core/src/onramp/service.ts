@@ -11,6 +11,10 @@
  *   only by the wallet that made it
  * - the person's name, email, phone and NIN are passed to the provider and
  *   kept nowhere here: not stored, not logged, not returned
+ * - an identity the provider already has (from another wallet, or another app on
+ *   the same key) is used for this wallet only if it is confirmed already, and only
+ *   once its email is shown to be the person's own; knowing the email, or the NIN,
+ *   is not enough, and only they are told whether there is a check under it
  * - identity checks and orders are throttled per wallet and for everyone,
  *   because the provider rate-limits our whole key and a NIN attempt is scarce
  * - the provider's order is checked (the amount asked for, naira that adds up,
@@ -21,12 +25,15 @@
  */
 import { toBaseUnits } from "../wallet/index";
 import { formatNgn, fromHundredths, toHundredths } from "../cashout/index";
+import type { ProvenEmail } from "./google";
 import {
   isOnrampTerminal,
   normalizeOnrampStatus,
   ONRAMP_SESSION_MS,
   canonicalOnrampSessionBytes,
+  sameMailbox,
   SignedOnrampSchema,
+  type EmailProof,
   type OnrampCustomerState,
   type OnrampMessage,
   type OnrampOrderView,
@@ -36,7 +43,12 @@ import {
 import { LinqOnrampError, loggable, type LinqOnrampClient, type LinqOnrampOrder } from "./linq";
 import type { OnrampCustomerRow, OnrampOrderRow, OnrampStore } from "./store";
 
-export type OnrampErrorCode = "bad_request" | "unauthorized" | "not_found" | "limit" | "throttled" | "provider" | "unavailable" | "needs_details" | "needs_check" | "email_taken" | "nin_used" | "nin_failed";
+/**
+ * `email_known`: the provider already has this email, and the person can show it's theirs (send `proof` with the same details).
+ * `email_unproven`: the proof that came doesn't show it. `email_taken`: it has the email, and it can't be used here: there is no
+ * way to show whose it is, or nobody has been checked under it.
+ */
+export type OnrampErrorCode = "bad_request" | "unauthorized" | "not_found" | "limit" | "throttled" | "provider" | "unavailable" | "needs_details" | "needs_check" | "email_known" | "email_unproven" | "email_taken" | "nin_used" | "nin_failed";
 
 /** An error whose message is safe and useful to show the person. */
 export class OnrampError extends Error {
@@ -63,9 +75,9 @@ export interface OnrampServiceConfig {
   sessionMs?: number;
   /**
    * When the provider says an email already belongs to another of our
-   * customers, use that customer for this wallet. Off by default: it would let
-   * anyone who knows a checked person's email add money under that person's
-   * identity. On, it lets one person use the same identity from two wallets.
+   * customers, use that customer for this wallet without asking for proof.
+   * Leave it off: it lets anyone who knows a checked person's email add money
+   * under that person's identity. `provenEmail` is the safe way.
    */
   adoptExistingCustomer?: boolean;
   /** Wallets that may take over the customer their email already belongs to, when `adoptExistingCustomer` is off. Set by the operator, for people who passed the check through another product on the same key. */
@@ -79,6 +91,8 @@ export interface OnrampServiceDeps {
   linq: LinqOnrampClient;
   /** True iff `signature` is `owner`'s valid personal-message signature over `bytes`. */
   verifyOwner: (owner: string, bytes: Uint8Array, signature: string) => Promise<boolean>;
+  /** Whose mailbox somebody has shown to be theirs, for this wallet (`./google`). Without it, an email the provider already has is refused. Throws when it can't tell. */
+  provenEmail?: (owner: string, proof: EmailProof) => Promise<ProvenEmail>;
   config: OnrampServiceConfig;
   now?: () => number;
   log?: (message: string) => void;
@@ -100,8 +114,12 @@ const LIST_LIMIT = 10;
 /** identity checks: per wallet an hour, and for everyone an hour */
 const KYC_PER_OWNER = 3;
 const KYC_PER_HOUR_ALL = 40;
-/** details given: per wallet an hour */
-const PROFILE_PER_OWNER = 5;
+/** details given: per wallet an hour. An email the provider already has takes two: the question, and the proof. */
+const PROFILE_PER_OWNER = 8;
+/** One person can use the same identity from a few wallets. Not from any number, or the limits above and below, which are per wallet, would hold nobody. */
+const WALLETS_PER_PERSON = 5;
+/** how far past the reference in use one request looks */
+const REFS_AHEAD = 4;
 /** orders asked of the provider: per wallet in ten minutes. The counts in the store miss the ones that came to nothing. */
 const TRIES_PER_OWNER = 6;
 /** an order still unpaid this long after its deadline is called expired, whatever the provider says */
@@ -147,6 +165,20 @@ const refusedByProvider = (e: unknown): boolean => {
   return err !== null && err.status >= 400 && err.status < 500 && ![401, 403, 408, 429].includes(err.status);
 };
 
+/** Mailboxes Google doesn't run, so it can't say whose they are. Not all of them: for the rest its own answer tells. */
+const NOT_AT_GOOGLE = /@(yahoo|ymail|rocketmail|outlook|hotmail|live|msn|icloud|me|mac|aol|proton|protonmail)\.[a-z.]+$/;
+
+/**
+ * The references a wallet asks under. The first is its address. Somebody who gives another email gets the next one:
+ * under the one they had, the provider gives the same customer back and never looks at the email. Shorter than an
+ * address, and it can't be mistaken for one.
+ */
+const refAt = (owner: string, n: number): string => (n <= 1 ? owner : `reef_${owner.slice(2, 50)}_${n}`);
+const numberOf = (ref: string): number => Number(/^reef_[0-9a-f]{48}_(\d{1,4})$/.exec(ref)?.[1] ?? 1);
+const nextRef = (owner: string, ref: string): string => refAt(owner, numberOf(ref) + 1);
+/** Whether this wallet made that customer itself, under any of its references. */
+const isOwnRef = (owner: string, ref: string): boolean => ref === refAt(owner, numberOf(ref));
+
 const stateOf = (row: OnrampCustomerRow | null): OnrampCustomerState => (!row ? "none" : row.verified ? "verified" : "unverified");
 const dollars = (cents: bigint) => `$${fromHundredths(cents)}`;
 
@@ -187,11 +219,16 @@ export function createOnrampService(deps: OnrampServiceDeps): OnrampService {
     return ok;
   }
 
-  async function saveCustomer(owner: string, had: OnrampCustomerRow | null, customerRef: string, verified: boolean): Promise<OnrampCustomerRow> {
+  const rowFor = (owner: string, had: OnrampCustomerRow | null, customerRef: string, verified: boolean): OnrampCustomerRow => {
     const t = now();
-    const row: OnrampCustomerRow = { owner, network: config.network, customerRef, verified, createdAtMs: had?.createdAtMs ?? t, updatedAtMs: t };
-    await store.putCustomer(row);
-    return row;
+    return { owner, network: config.network, customerRef, verified, createdAtMs: had?.createdAtMs ?? t, updatedAtMs: t };
+  };
+
+  async function saveCustomer(owner: string, had: OnrampCustomerRow | null, customerRef: string, verified: boolean): Promise<OnrampCustomerRow> {
+    const row = rowFor(owner, had, customerRef, verified);
+    if (await store.putCustomer(row)) return row;
+    // Another request confirmed them while this one was waiting. That stands.
+    return (await store.getCustomer(owner)) ?? row;
   }
 
   /** The wallet's row, brought up to date with the provider when it isn't verified yet (the check may have landed without us hearing). */
@@ -211,32 +248,129 @@ export function createOnrampService(deps: OnrampServiceDeps): OnrampService {
     }
   }
 
+  /** Throws, saying why, unless the proof that came shows the email typed is the person's own. */
+  async function mustOwnEmail(m: Extract<OnrampMessage, { action: "profile" }>, proof: EmailProof): Promise<void> {
+    let said: ProvenEmail;
+    try {
+      said = await deps.provenEmail!(m.owner, proof);
+    } catch (e) {
+      log(`[onramp] couldn't read Google's answer for ${m.owner}: ${e instanceof Error ? e.name : typeof e}`);
+      throw new OnrampError("provider", "We couldn't check that with Google right now. Try again in a minute.", 502);
+    }
+    if (said.ok && sameMailbox(said.email, m.email)) return;
+    log(`[onramp] email not proven for ${m.owner}: ${said.ok ? "another mailbox" : said.why}`);
+    if (said.ok) throw new OnrampError("email_unproven", "That Google account has a different email. Choose the one with the email you typed.", 403);
+    if (said.why === "not-google") throw new OnrampError("email_unproven", "Google can't speak for that email, because it isn't a Gmail address or one that Google runs. Use a different one, or contact support.", 403);
+    throw new OnrampError("email_unproven", "Google's answer ran out. Ask it once more.", 403);
+  }
+
+  /** Whether the person behind a customer has been checked. Throws when the provider can't say. */
+  async function isChecked(customerRef: string): Promise<boolean> {
+    try {
+      return (await linq.customerStatus(customerRef)).verified;
+    } catch (e) {
+      if (asLinq(e)?.status === 404) return false;
+      log(`[onramp] customer status failed: ${said(e)}`);
+      throw new OnrampError("provider", "We couldn't check that email right now. Try again in a minute.", 502);
+    }
+  }
+
   async function profile(m: Extract<OnrampMessage, { action: "profile" }>): Promise<OnrampResponse> {
     const had = await store.getCustomer(m.owner);
     if (had?.verified) return { action: "profile", customer: "verified" };
     if (!allowed(`profile:${m.owner}`, PROFILE_PER_OWNER, HOUR)) throw new OnrampError("throttled", "Too many tries. Wait an hour and try again.", 429);
+    const keep = async (customerRef: string, verified: boolean): Promise<OnrampResponse> => ({ action: "profile", customer: stateOf(await saveCustomer(m.owner, had, customerRef, verified)) });
+
+    // This email may not be the one the wallet gave before. They say so, or they bring a proof of it: that other one
+    // can have been given while they were at Google.
+    const other = had !== null && (m.another === true || m.proof !== undefined);
+    // A check can land without us hearing. Nobody is moved off a customer that turns out to be confirmed.
+    if (other && (await isChecked(had.customerRef))) return keep(had.customerRef, true);
     // The same reference every time: the provider binds an identity to it, and one that drifts locks the person out.
-    const customerRef = had?.customerRef ?? m.owner;
+    // Only another email is asked about under a new one.
+    let customerRef = other ? nextRef(m.owner, had.customerRef) : (had?.customerRef ?? m.owner);
+    // For all we know a first email can be another one too: the answer to the one before it may have been lost.
+    const mustBeSeen = other || (had === null && deps.provenEmail !== undefined);
+    const ask = () => linq.provisionCustomer({ customerRef, firstName: m.firstName, lastName: m.lastName, email: m.email, phone: m.phone });
     try {
-      const c = await linq.provisionCustomer({ customerRef, firstName: m.firstName, lastName: m.lastName, email: m.email, phone: m.phone });
-      return { action: "profile", customer: stateOf(await saveCustomer(m.owner, had, c.customerRef, c.verified)) };
+      let c = await ask();
+      // Given back, not made: this reference was used before. That customer has the email given then, and nobody has
+      // looked at this one yet. (One that is confirmed is the end of it: it is this wallet's own.)
+      for (let tried = 1; mustBeSeen && !c.verified && c.created === false; tried++) {
+        // Somebody who has given a great many. The next press goes on from here.
+        if (tried === REFS_AHEAD) {
+          await keep(customerRef, false);
+          throw new Error("more references than are looked through at once");
+        }
+        customerRef = nextRef(m.owner, customerRef);
+        c = await ask();
+      }
+      return await keep(c.customerRef, c.verified);
     } catch (e) {
-      const existing = asLinq(e)?.existingCustomerRef;
-      if (existing && existing === customerRef) return { action: "profile", customer: stateOf(await saveCustomer(m.owner, had, customerRef, false)) };
-      if (existing || asLinq(e)?.code === "email_already_in_use") {
+      const err = asLinq(e);
+      const existing = err?.existingCustomerRef;
+      if (existing && existing === customerRef) return keep(customerRef, false);
+      // An email this wallet gave before. That customer is its own, so there is nothing to prove: back to it, with
+      // whatever came of its check.
+      if (existing && isOwnRef(m.owner, existing)) return keep(existing, await isChecked(existing));
+      const aboutEmail = err?.code === "email_already_in_use";
+      if (aboutEmail || (existing && !err?.code)) {
         if (existing && (config.adoptExistingCustomer || config.adoptOwners?.has(m.owner))) {
           const s = await linq.customerStatus(existing).catch(() => null);
           log(`[onramp] ${m.owner} adopted an existing customer`);
-          return { action: "profile", customer: stateOf(await saveCustomer(m.owner, had, existing, s?.verified ?? false)) };
+          return keep(existing, s?.verified ?? false);
+        }
+        // Only when the provider says it is the email: a customer it names over anything else, a phone number say, is
+        // somebody this email shows nothing about.
+        if (existing && aboutEmail && deps.provenEmail) {
+          if (NOT_AT_GOOGLE.test(m.email)) {
+            throw new OnrampError("email_taken", "Our payment partner already has that email, from another wallet, and only Gmail addresses can be checked here. Use a different email, or contact support.", 409);
+          }
+          // Whether there is a check under it is for its owner to hear, so nothing is said of that yet.
+          if (!m.proof) {
+            throw new OnrampError("email_known", "Our payment partner already has that email, from another wallet. If you gave your NIN there, open Add money on intodreef.xyz to use that check here. If not, use a different email.", 409);
+          }
+          await mustOwnEmail(m, m.proof);
+          // Only an identity that is confirmed already carries over. One that isn't may belong to a stranger who merely
+          // typed this email somewhere: a NIN checked under it would confirm that stranger's wallet along with this one.
+          if (!(await isChecked(existing))) {
+            throw new OnrampError("email_taken", "Your other wallet has that email, but no finished NIN check. Use a different email here.", 409);
+          }
+          if (!(await store.putCustomer(rowFor(m.owner, had, existing, true), WALLETS_PER_PERSON))) {
+            throw new OnrampError("limit", `You already add money to ${WALLETS_PER_PERSON} wallets with that email, and that's the most. Use one of those.`, 409);
+          }
+          log(`[onramp] ${m.owner} uses the identity it already had, email confirmed by Google`);
+          return { action: "profile", customer: "verified" };
         }
         throw new OnrampError("email_taken", "That email is already used by another account with our payment partner. Use a different email.", 409);
       }
-      log(`[onramp] details refused for ${m.owner}: ${said(e)}`);
+      log(`[onramp] details refused for ${m.owner}: ${said(e)}${err?.code ? ` (${loggable(err.code)})` : ""}`);
       if (refusedByProvider(e)) {
         throw new OnrampError("bad_request", "Our payment partner didn't accept those details. Check your name, email and phone number.", 400);
       }
       throw new OnrampError("provider", "We couldn't save your details right now. Try again in a minute.", 502);
     }
+  }
+
+  /**
+   * After a check whose outcome we didn't hear: the reference it went through under, if it did. With `any` that can be
+   * one of another email this wallet gave, before the one in use or after it (they can have gone back to that one).
+   */
+  async function passedUnder(owner: string, inUse: string, any: boolean): Promise<string | null> {
+    const ask = (ref: string) => linq.customerStatus(ref).catch(() => null);
+    if ((await ask(inUse))?.verified) return inUse;
+    if (!any) return null;
+    const at = numberOf(inUse);
+    for (let n = at - 1; n >= 1 && n >= at - REFS_AHEAD; n--) {
+      if ((await ask(refAt(owner, n)))?.verified) return refAt(owner, n);
+    }
+    for (let n = at + 1; n <= at + REFS_AHEAD; n++) {
+      const s = await ask(refAt(owner, n));
+      // They are made one after the other, so after the first that isn't there, there are none.
+      if (!s) return null;
+      if (s.verified) return refAt(owner, n);
+    }
+    return null;
   }
 
   async function kyc(m: Extract<OnrampMessage, { action: "kyc" }>): Promise<OnrampResponse> {
@@ -255,17 +389,21 @@ export function createOnrampService(deps: OnrampServiceDeps): OnrampService {
     } catch (e) {
       if (e instanceof OnrampError) throw e;
       const err = asLinq(e);
-      // The check may have gone through with only the answer lost. Ask by reference; the NIN is never sent again.
-      if (err && (err.transport || err.status >= 500)) {
-        const s = await linq.customerStatus(had.customerRef).catch(() => null);
-        if (s?.verified) {
-          await saveCustomer(m.owner, had, had.customerRef, true);
+      // The check may have gone through with only the answer lost, and then a second try finds the NIN used: by this
+      // very wallet, under this email or another it gave. Ask by reference; the NIN is never sent again.
+      const used = err?.code === "nin_already_used";
+      if (err && (err.transport || err.status >= 500 || used)) {
+        const passed = await passedUnder(m.owner, had.customerRef, used);
+        if (passed) {
+          await saveCustomer(m.owner, had, passed, true);
           return { action: "kyc", customer: "verified" };
         }
       }
       // Only the code and status are logged: the message could echo the number.
       log(`[onramp] identity check failed for ${m.owner}: HTTP ${err?.status ?? "?"} ${err?.code ?? err?.transport ?? "unknown"}`);
-      if (err?.code === "nin_already_used") throw new OnrampError("nin_used", "That NIN has already been used for another account. If it is yours, contact support.", 409);
+      if (used) {
+        throw new OnrampError("nin_used", deps.provenEmail ? "That NIN is already confirmed under another email. If you used it in another wallet, open Add money on intodreef.xyz and give the email from there. If not, contact support." : "That NIN has already been used for another account. If it is yours, contact support.", 409);
+      }
       if (err?.code === "invalid_nin_format") throw new OnrampError("bad_request", "A NIN is 11 digits. Check the number.", 400);
       if (err?.code === "nin_verification_failed" || err?.status === 422) throw new OnrampError("nin_failed", "That NIN couldn't be confirmed. Check the number and try again.", 422);
       if (err?.status === 429) throw new OnrampError("throttled", "Identity checks are busy right now. Try again in a few minutes.", 429);

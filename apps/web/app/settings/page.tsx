@@ -16,6 +16,7 @@ import { Button } from "@/components/ui";
 import { WalletMark } from "@/components/wallet-mark";
 import { forgetCashoutSessions } from "@/lib/cashout";
 import { forgetLinks, openKeptLinks } from "@/lib/claim-link";
+import { dropTrip } from "@/lib/google-trip";
 import { forgetOnrampSessions } from "@/lib/onramp";
 import { FEED, walletConfig } from "@/lib/config";
 import { forgetReactionSessions } from "@/lib/gasless";
@@ -97,6 +98,7 @@ function WalletSettings({ mounted }: { mounted: boolean }) {
     passkeyWallet.forget();
     forgetCashoutSessions();
     forgetOnrampSessions();
+    dropTrip();
     forgetLinks();
     forgetReactionSessions();
     walletLib.forgetLost();

@@ -15,7 +15,7 @@ import type { OnrampStatus } from "./index";
 export interface OnrampCustomerRow {
   owner: string;
   network: string;
-  /** the provider's reference for this person; usually the wallet address */
+  /** the provider's reference for this person; usually the wallet address. Several wallets can have the same one. */
   customerRef: string;
   verified: boolean;
   createdAtMs: number;
@@ -51,8 +51,12 @@ export interface OnrampStore {
   /** Create the tables if they aren't there. Safe to call on every cold start. */
   init(): Promise<void>;
   getCustomer(owner: string): Promise<OnrampCustomerRow | null>;
-  /** Insert or replace the wallet's row. */
-  putCustomer(row: OnrampCustomerRow): Promise<void>;
+  /**
+   * Insert or replace the wallet's row, and say whether that was done. Two things stand in the way:
+   * - the row that is there is confirmed and this one isn't: an answer that took longer is no reason to take that away
+   * - `most` other wallets or more use this customer already
+   */
+  putCustomer(row: OnrampCustomerRow, most?: number): Promise<boolean>;
   /** Insert unless an order with this id (or Linq id) exists. Returns whether it inserted. */
   insertOrder(row: OnrampOrderRow): Promise<boolean>;
   getOrder(id: string): Promise<OnrampOrderRow | null>;
@@ -167,12 +171,19 @@ export function createSqlOnrampStore(query: SqlQuery): OnrampStore {
       if (!r) return null;
       return { owner: String(r.owner), network: String(r.network), customerRef: String(r.customerRef), verified: r.verified === true || r.verified === "t" || r.verified === "true", createdAtMs: num(r.createdAtMs), updatedAtMs: num(r.updatedAtMs) };
     },
-    async putCustomer(row) {
-      await query(
-        `INSERT INTO ${CUSTOMER} ("owner", "network", "customerRef", "verified", "createdAtMs", "updatedAtMs") VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT ("owner") DO UPDATE SET "customerRef" = EXCLUDED."customerRef", "verified" = EXCLUDED."verified", "updatedAtMs" = EXCLUDED."updatedAtMs"`,
-        [row.owner, row.network, row.customerRef, row.verified, String(row.createdAtMs), String(row.updatedAtMs)],
+    async putCustomer(row, most) {
+      // Counted and written in one statement, so that many asking together, of several servers, can't all find room
+      // first and write after. (Two in the very same blink still can.)
+      const rows = await query(
+        `INSERT INTO ${CUSTOMER} ("owner", "network", "customerRef", "verified", "createdAtMs", "updatedAtMs")
+         SELECT $1::text, $2::text, $3::text, $4::boolean, $5::bigint, $6::bigint
+         WHERE $7::bigint IS NULL OR (SELECT COUNT(*) FROM ${CUSTOMER} WHERE "customerRef" = $3::text AND "owner" <> $1::text) < $7::bigint
+         ON CONFLICT ("owner") DO UPDATE SET "customerRef" = EXCLUDED."customerRef", "verified" = EXCLUDED."verified", "updatedAtMs" = EXCLUDED."updatedAtMs"
+         WHERE EXCLUDED."verified" OR NOT ${CUSTOMER}."verified"
+         RETURNING "owner"`,
+        [row.owner, row.network, row.customerRef, row.verified, String(row.createdAtMs), String(row.updatedAtMs), most === undefined ? null : String(most)],
       );
+      return rows.length === 1;
     },
     async insertOrder(row) {
       const rows = await query(
@@ -211,9 +222,12 @@ export function createMemoryOnrampStore(): OnrampStore {
       const r = customers.get(owner);
       return r ? { ...r } : null;
     },
-    async putCustomer(row) {
+    async putCustomer(row, most) {
       const had = customers.get(row.owner);
+      if (had?.verified && !row.verified) return false;
+      if (most !== undefined && [...customers.values()].filter((r) => r.customerRef === row.customerRef && r.owner !== row.owner).length >= most) return false;
       customers.set(row.owner, { ...row, createdAtMs: had?.createdAtMs ?? row.createdAtMs });
+      return true;
     },
     async insertOrder(row) {
       if (orders.has(row.id) || [...orders.values()].some((r) => r.linqOrderId === row.linqOrderId)) return false;

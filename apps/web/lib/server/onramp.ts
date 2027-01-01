@@ -15,22 +15,35 @@
  *   ONRAMP_ALLOWED_OWNERS      optional: only these wallets may use it (comma-separated full addresses).
  *                              Required for a rehearsal on mainnet, whose bank details are made up.
  *   ONRAMP_MIN_USD / ONRAMP_MAX_USD   per-order limits (default 1 / 500; Linq's own cap is 1000)
- *   ONRAMP_ADOPT_OWNERS        the same, for these wallets only (comma-separated full addresses)
- *   ONRAMP_ADOPT_EXISTING=1    let a wallet take over a customer its email already belongs to (see the service)
+ *   ONRAMP_ADOPT_OWNERS        these wallets (comma-separated full addresses) may use the identity their email already has at
+ *                              Linq without showing anything: for somebody whose email Google can't speak for, once you know it is them
+ *   ONRAMP_ADOPT_EXISTING=1    so may every wallet. Leave it off: anyone who knows an email gets the identity behind it.
  */
 import { neon } from "@neondatabase/serverless";
 import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { cashout, createSuiClient, wallet } from "@umbra/core";
 import { WALLET_NETWORK } from "@/lib/config";
-import { createLinqOnrampClient, createMemoryOnrampStore, createMockLinqOnrampClient, createOnrampService, createSqlOnrampStore, type OnrampService, type OnrampStore } from "@umbra/core/server";
+import { REHEARSAL } from "@/lib/google-trip";
+import { createGoogleEmailCheck, createLinqOnrampClient, createMemoryOnrampStore, createMockEmailCheck, createMockLinqOnrampClient, createOnrampService, createSqlOnrampStore, type OnrampService, type OnrampStore } from "@umbra/core/server";
 
 export interface OnrampInfo {
   mode: "live" | "mock";
   network: wallet.WalletNetwork;
   minCents: string;
   maxCents: string;
+  google: string | null;
 }
+
+/**
+ * The client at Google that asks "Is this email yours?" (D-26): `….apps.googleusercontent.com`, which is public. Null
+ * until it is made, and an email Linq already has is refused as it always was.
+ *
+ * It must be a client for this question alone, with https://intodreef.xyz/auth/native as its only address ("Authorized
+ * redirect URIs") and no JavaScript origins. The server believes answers given to this client and no other, so one can't
+ * be fetched through any other page. The phone app's client has more addresses, and its page there passes answers on.
+ */
+const GOOGLE_CLIENT: string | null = null;
 
 export type OnrampRuntime = { ok: true; service: OnrampService; info: OnrampInfo } | { ok: false; reason: string };
 
@@ -108,12 +121,13 @@ async function build(): Promise<OnrampRuntime> {
     linq,
     config: { network, minCents, maxCents, allowedOwners, adoptOwners, adoptExistingCustomer: process.env.ONRAMP_ADOPT_EXISTING?.trim() === "1" },
     log: (message) => console.log(message),
+    provenEmail: mock ? createMockEmailCheck() : GOOGLE_CLIENT ? createGoogleEmailCheck({ clientId: GOOGLE_CLIENT }) : undefined,
     verifyOwner: async (owner, bytes, signature) => {
       const publicKey = await verifyPersonalMessageSignature(bytes, signature, { client, address: owner });
       return normalizeSuiAddress(publicKey.toSuiAddress()) === normalizeSuiAddress(owner);
     },
   });
-  return { ok: true, service, info: { mode: mock ? "mock" : "live", network, minCents: minCents.toString(), maxCents: maxCents.toString() } };
+  return { ok: true, service, info: { mode: mock ? "mock" : "live", network, minCents: minCents.toString(), maxCents: maxCents.toString(), google: mock ? REHEARSAL : GOOGLE_CLIENT } };
 }
 
 let runtime: Promise<OnrampRuntime> | null = null;

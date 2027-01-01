@@ -9,6 +9,7 @@ export * from "./cashout/mock-linq";
 export * from "./cashout/service";
 export * from "./cashout/store";
 // add money (Linq onramp): API client, rules, storage. Holds the Linq API key.
+export * from "./onramp/google";
 export * from "./onramp/linq";
 export * from "./onramp/mock-linq";
 export * from "./onramp/service";

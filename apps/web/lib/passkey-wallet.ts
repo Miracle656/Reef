@@ -57,10 +57,16 @@ function subscribe(notify: () => void) {
   const onStorage = (e: StorageEvent) => {
     if (e.key === KEY || e.key === null) notify();
   };
+  // And a page the browser had put aside, shown again by its Back button: it heard nothing of what happened since.
+  const onShown = (e: PageTransitionEvent) => {
+    if (e.persisted) notify();
+  };
   window.addEventListener("storage", onStorage);
+  window.addEventListener("pageshow", onShown);
   return () => {
     listeners.delete(notify);
     window.removeEventListener("storage", onStorage);
+    window.removeEventListener("pageshow", onShown);
   };
 }
 

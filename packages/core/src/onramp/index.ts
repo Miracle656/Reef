@@ -75,6 +75,67 @@ export function tidyPhone(value: string): string | null {
   return m ? `0${m[1]}` : null;
 }
 
+// ---- an email the provider already has --------------------------------------
+
+/**
+ * The provider keeps an email, and a NIN, for the first customer that used it, and the key is shared with
+ * another wallet. So somebody checked there is refused here with the same email, and their NIN is refused with
+ * any other. They can use the identity they already have once the email is shown to be theirs. An email is no
+ * secret, so typing it shows nothing. Google's word does: the page sends them there and brings back a signed
+ * answer (an ID token), and the server reads it (`./google`).
+ */
+export interface EmailProof {
+  /** Google's signed answer */
+  token: string;
+  /** what was mixed into the nonce, see {@link emailProofNonce} */
+  salt: string;
+}
+
+/** Every nonce made here starts with this, so the page Google sends people back to can tell this answer from any other, and never hands it to an app. */
+export const EMAIL_PROOF_NONCE = "reef-add.";
+
+/**
+ * What Google is asked to put in its answer. It ties the answer to one wallet: one taken from somebody is no
+ * use to any other. The salt is for Google's side: without it, the wallet could be found by trying them all.
+ */
+export async function emailProofNonce(owner: string, salt: string): Promise<string> {
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(`reef:onramp:email:${owner}:${salt}`)));
+  return EMAIL_PROOF_NONCE + Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Whether Google can say whose mailbox this is. A Google account can be made with an address from elsewhere. Google
+ * checked it that day and not since, so it speaks only for the mailboxes it runs: Gmail, and a company's own domain
+ * on Google Workspace, which its answer names (`hd`).
+ * https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
+ */
+export const isGooglesMailbox = (email: string, hd: unknown): boolean => /@(gmail|googlemail)\.com$/i.test(email) || (typeof hd === "string" && hd !== "");
+
+/** What an answer says, without asking who signed it. Enough to sort answers and to warn somebody early; proof of nothing. */
+export function readUnproven(token: string): { email: string | null; nonce: string | null; hd: string | null } {
+  const text = (v: unknown): string | null => (typeof v === "string" ? v : null);
+  try {
+    const bytes = Uint8Array.from(atob(token.split(".")[1]!.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
+    const said = JSON.parse(new TextDecoder().decode(bytes)) as { email?: unknown; nonce?: unknown; hd?: unknown };
+    return { email: text(said.email), nonce: text(said.nonce), hd: text(said.hd) };
+  } catch {
+    return { email: null, nonce: null, hd: null };
+  }
+}
+
+/** Whether two addresses are one mailbox. Capitals never count; at Gmail, neither do dots nor anything after a "+". */
+export function sameMailbox(a: string, b: string): boolean {
+  const plain = (email: string): string | null => {
+    const m = /^([^\s@]+)@([^\s@]+)$/.exec(email.trim().toLowerCase());
+    if (!m) return null;
+    if (m[2] !== "gmail.com" && m[2] !== "googlemail.com") return `${m[1]}@${m[2]}`;
+    const name = m[1]!.replace(/\+.*$/, "").replaceAll(".", "");
+    return name ? `${name}@gmail.com` : null;
+  };
+  const one = plain(a);
+  return one !== null && one === plain(b);
+}
+
 // ---- requests ---------------------------------------------------------------
 
 /** A full, lower-case Sui address. */
@@ -93,7 +154,7 @@ const Name = z
 export const OnrampMessageSchema = z.discriminatedUnion("action", [
   /** Where this wallet stands: details given? checked? and its recent orders. */
   z.object({ action: z.literal("me"), owner: Owner, timestamp: Timestamp }),
-  /** Give the provider the person's details. Once per person. */
+  /** Give the provider the person's details. Once per person, and again with `proof` when it already has the email. */
   z.object({
     action: z.literal("profile"),
     owner: Owner,
@@ -101,6 +162,9 @@ export const OnrampMessageSchema = z.discriminatedUnion("action", [
     lastName: Name,
     email: z.string().trim().toLowerCase().email().max(120),
     phone: z.string().regex(/^0[789][01]\d{8}$/, "expected a Nigerian mobile number"),
+    /** This isn't the email this wallet gave before: that one turned out not to be the one their NIN is under. */
+    another: z.boolean().optional(),
+    proof: z.object({ token: z.string().min(1).max(4096), salt: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/) }).optional(),
     timestamp: Timestamp,
   }),
   /** Check the person's NIN. It is passed to the provider and kept nowhere. */

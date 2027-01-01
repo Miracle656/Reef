@@ -21,7 +21,7 @@ export class LinqOnrampError extends Error {
     message: string,
     /** Linq's machine-readable code ("nin_already_used"), when it sent one */
     readonly code?: string,
-    /** set when Linq names the customer an email already belongs to */
+    /** the customer Linq names in a refusal: with the code "email_already_in_use", the one that email already belongs to */
     readonly existingCustomerRef?: string,
     /** why no usable answer came: we gave up waiting, or the request never landed */
     readonly transport?: "timeout" | "unreachable",
@@ -62,6 +62,8 @@ export interface LinqCustomerDetails {
 export interface LinqCustomer {
   customerRef: string;
   verified: boolean;
+  /** false when Linq gave back one it had already under that reference, and didn't look at the details that came with it */
+  created?: boolean;
 }
 export type LinqOnrampOrder = z.infer<typeof OrderSchema>;
 
@@ -140,7 +142,7 @@ export function createLinqOnrampClient(config: LinqOnrampConfig): LinqOnrampClie
 
   const customer = (json: unknown, what: string): LinqCustomer => {
     const c = read(CustomerSchema, json, what);
-    return { customerRef: c.customerRef, verified: c.verified ?? false };
+    return { customerRef: c.customerRef, verified: c.verified ?? false, created: c.created };
   };
 
   return {
